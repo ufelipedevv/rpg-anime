@@ -28,8 +28,7 @@ var tamanho_tela_anterior := Vector2.ZERO
 
 func _ready() -> void:
 	randomize()
-	# Tudo vive dentro de "raiz" (1280x720). Com o celular em pé, a raiz gira
-	# 90 graus e preenche a tela inteira, sem faixas pretas nem aviso pra girar.
+	# Tudo vive dentro de "raiz" (1280x720), ajustada à tela sem girar o jogo.
 	raiz = Control.new()
 	raiz.size = Vector2(LARGURA, ALTURA)
 	raiz.pivot_offset = Vector2(LARGURA, ALTURA) / 2.0
@@ -57,15 +56,9 @@ func _ajustar_tela(forcar: bool) -> void:
 		return
 	tamanho_tela_anterior = tela
 	raiz.position = tela / 2.0 - raiz.pivot_offset
-	if tela.y > tela.x:
-		# Celular em pé: gira o jogo inteiro para deitado, tela toda.
-		raiz.rotation = PI / 2.0
-		var s := minf(tela.x / ALTURA, tela.y / LARGURA)
-		raiz.scale = Vector2(s, s)
-	else:
-		raiz.rotation = 0.0
-		var s := minf(tela.x / LARGURA, tela.y / ALTURA)
-		raiz.scale = Vector2(s, s)
+	raiz.rotation = 0.0
+	var s := minf(tela.x / LARGURA, tela.y / ALTURA)
+	raiz.scale = Vector2(s, s)
 
 # ---------- construção da interface ----------
 

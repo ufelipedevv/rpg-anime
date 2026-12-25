@@ -12,8 +12,8 @@ energia, críticos e IA inimiga simples.
    e toque no inimigo alvo. Vença derrubando os três inimigos.
 4. Também há exportação para Web (preset "Web", single-thread): no editor,
    use *Project > Export > Web*. A pasta `web/` gerada pode ir para qualquer
-   hospedagem estática. Com o celular em pé, o jogo gira sozinho e preenche
-   a tela toda, sem pedir para girar o aparelho.
+   hospedagem estática. É um jogo horizontal: em paisagem ele preenche a
+   tela; em retrato, o canvas apenas se ajusta à largura, sem girar o jogo.
 
 ## Estrutura
 
