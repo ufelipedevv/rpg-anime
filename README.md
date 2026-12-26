@@ -13,7 +13,7 @@ assíncrona com amigos, co-op) sem refazer a base — online **não** entra agor
 > ("Padroniza") e estão integrados. VFX foi isentado de aprovação prévia.
 > A v0.1 foi publicada em https://ufelipedevv.github.io/rpg-anime/ e o Felipe
 > rejeitou o visual ("muito feio, nem tem cenário, layout não dá para entender
-> nada"). A v0.2 é a reconstrução visual completa — **ainda não publicada**.
+> nada"). A v0.2 é a reconstrução visual completa — **publicada em 26/12/2026**.
 
 ## O que mudou na v0.2 (visual, núcleo intacto)
 
