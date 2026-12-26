@@ -1,0 +1,210 @@
+extends Control
+## Visual do heroi/inimigo na tela: sprite animado aprovado pelo Felipe
+## (26/12/2026) no AnimationSlot, com altura padronizada (idle 180 px) e
+## ancora nos pes sobre a sombra no chao -- ninguem flutua.
+## Heroi sem pack proprio reusa conjunto aprovado com recolor; inimigo usa
+## paleta sombria e olha para a esquerda (flip). Ver hero_sprites.gd.
+## (Nome do arquivo/cena mantido da estrutura v0.1 para nao quebrar paths.)
+
+const HeroSprites = preload("res://src/ui/hero_sprites.gd")
+const GameData = preload("res://src/data/game_data.gd")
+
+const GROUND_MARGIN: float = 14.0
+
+var _hero: Dictionary = {}
+var _base: String = ""
+var _tint: Color = Color(1, 1, 1)
+var _flip: bool = false
+var _info: Dictionary = {}
+var display_scale: float = 1.0 # batalha usa 0.85 p/ caber 3x3 sem cortar
+var _lunge_offset: float = 0.0:
+	set(value):
+		_lunge_offset = value
+		_layout()
+
+static var _aura_texture: Texture2D = null
+
+@onready var body: ColorRect = $Body
+@onready var initial_label: Label = $InitialLabel
+@onready var name_label: Label = $NameLabel
+@onready var note_label: Label = $NoteLabel
+@onready var aura: CPUParticles2D = $Aura
+@onready var animation_slot: AnimatedSprite2D = $AnimationSlot
+
+
+func _ready() -> void:
+	resized.connect(func() -> void:
+		_layout()
+		queue_redraw())
+	_setup_aura()
+	_apply()
+
+
+func set_hero(hero: Dictionary, flip: bool = false) -> void:
+	_hero = hero.duplicate(true)
+	_flip = flip
+	if is_node_ready():
+		_apply()
+
+
+func _apply() -> void:
+	if _hero.is_empty():
+		return
+	var hero_id: String = String(_hero.get("id", ""))
+	_base = HeroSprites.base_for(hero_id)
+	_tint = HeroSprites.tint_for(hero_id)
+	_info = HeroSprites.hero_info(_base)
+	var frames: SpriteFrames = HeroSprites.sprite_frames(_base) if _base != "" else null
+	if frames == null:
+		# Fallback geometrico (so se faltar sprite no manifest).
+		body.visible = true
+		initial_label.visible = true
+		name_label.visible = true
+		note_label.visible = true
+		animation_slot.visible = false
+		body.color = Color.html(String(_hero.get("color", "#888888")))
+		initial_label.text = String(_hero.get("name", "?")).substr(0, 1)
+		name_label.text = String(_hero.get("name", "Heroi"))
+		note_label.text = "sem sprite"
+		return
+	body.visible = false
+	initial_label.visible = false
+	name_label.visible = false
+	note_label.visible = false
+	animation_slot.visible = true
+	animation_slot.sprite_frames = frames
+	animation_slot.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	animation_slot.centered = false # offset=-eixo: o eixo (pes) cai na posicao
+	animation_slot.flip_h = _flip
+	animation_slot.modulate = _tint
+	var axis: Array = _info.get("axis", [0, 0])
+	animation_slot.offset = -Vector2(float(axis[0]), float(axis[1]))
+	aura.color = HeroSprites.energy_color(hero_id)
+	_layout()
+	queue_redraw()
+	play_anim("idle")
+
+
+func _layout() -> void:
+	if not is_node_ready() or _info.is_empty():
+		return
+	var scale_factor: float = float(_info.get("scale", 1.0)) * display_scale
+	animation_slot.scale = Vector2.ONE * scale_factor
+	# Posicao = ponto do eixo MUGEN; pes do idle ficam idle_base*escala
+	# abaixo do eixo, entao o eixo sobe isso para os pes tocarem o chao.
+	var feet_y: float = size.y - GROUND_MARGIN
+	animation_slot.position = Vector2(size.x * _anchor_x() + _lunge_offset,
+		feet_y - float(_info.get("idle_base_px", 0)) * scale_factor)
+	aura.position = Vector2(size.x * _anchor_x(), feet_y - 4.0)
+
+
+func _draw() -> void:
+	if _info.is_empty():
+		return
+	var center: Vector2 = Vector2(size.x * _anchor_x(), size.y - GROUND_MARGIN + 3.0)
+	draw_set_transform(center, 0.0, Vector2(1.0, 0.26))
+	draw_circle(Vector2.ZERO, 64.0, Color(0, 0, 0, 0.38))
+	var rarity: String = String(_hero.get("rarity", "comum"))
+	var ring_color: Color = Color.html(String(
+		GameData.RARITIES.get(rarity, {}).get("color", "#9aa0a6")))
+	ring_color.a = 0.55
+	draw_arc(Vector2.ZERO, 66.0, 0.0, TAU, 48, ring_color, 5.0)
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+
+func _setup_aura() -> void:
+	if _aura_texture == null:
+		var img: Image = Image.create(24, 24, false, Image.FORMAT_RGBA8)
+		for y in 24:
+			for x in 24:
+				var d: float = Vector2(x - 11.5, y - 11.5).length() / 11.5
+				img.set_pixel(x, y, Color(1, 1, 1, clampf(1.0 - d, 0.0, 1.0) ** 1.6))
+		_aura_texture = ImageTexture.create_from_image(img)
+	aura.texture = _aura_texture
+	aura.amount = 26 # teto por heroi; so emite com ultimate pronto
+	aura.lifetime = 0.75
+	aura.direction = Vector2(0, -1)
+	aura.spread = 16.0
+	aura.gravity = Vector2(0, -70)
+	aura.initial_velocity_min = 75.0
+	aura.initial_velocity_max = 140.0
+	aura.scale_amount_min = 0.7
+	aura.scale_amount_max = 1.5
+	aura.emission_shape = CPUParticles2D.EMISSION_SHAPE_RECTANGLE
+	aura.emission_rect_extents = Vector2(44, 4)
+	aura.local_coords = true
+	aura.emitting = false
+
+
+## Aura subindo + particulas orbitando = ultimate pronto (100 de energia).
+func set_ult_ready(ready: bool) -> void:
+	if is_node_ready():
+		aura.emitting = ready and animation_slot.visible
+
+
+## Toca animacao do conjunto aprovado. Retorna a duracao real em segundos
+## (ja dividida pelo speed_scale) para a tela sincronizar VFX/som.
+func play_anim(anim_name: String, speed_scale: float = 1.0) -> float:
+	if animation_slot.sprite_frames == null \
+			or not animation_slot.sprite_frames.has_animation(anim_name):
+		return 0.0
+	animation_slot.speed_scale = speed_scale
+	animation_slot.play(anim_name)
+	return HeroSprites.animation_duration(_base, anim_name) / maxf(speed_scale, 0.01)
+
+
+func current_anim() -> String:
+	return String(animation_slot.animation)
+
+
+## Flash branco no alvo + empurrao curto (game feel do impacto).
+func flash_hit(direction: float) -> void:
+	if not animation_slot.visible:
+		return
+	animation_slot.modulate = Color(2.2, 2.2, 2.2)
+	var tween: Tween = create_tween()
+	tween.tween_property(animation_slot, "modulate", _tint, 0.22)
+	var base_offset: float = _lunge_offset
+	var knock: Tween = create_tween()
+	knock.tween_property(self, "_lunge_offset", base_offset + direction * 16.0, 0.06)
+	knock.tween_property(self, "_lunge_offset", base_offset, 0.18)
+
+
+## Avanco em direcao ao alvo e volta (ataque basico/especial corpo a corpo).
+func lunge(direction: float, distance: float = 54.0, duration: float = 0.34) -> void:
+	var tween: Tween = create_tween()
+	tween.tween_property(self, "_lunge_offset", direction * distance, duration * 0.4) \
+		.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tween.tween_property(self, "_lunge_offset", 0.0, duration * 0.6) \
+		.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN_OUT)
+
+
+func feet_global() -> Vector2:
+	return global_position + Vector2(size.x * _anchor_x(), size.y - GROUND_MARGIN)
+
+
+func center_global() -> Vector2:
+	return feet_global() + Vector2(0, -92)
+
+
+## Inimigo espelhado estende o corpo para a direita do eixo; ancora a
+## esquerda do centro para nao cortar na borda da arena.
+func _anchor_x() -> float:
+	return 0.40 if _flip else 0.5
+
+
+func sprite_frames() -> SpriteFrames:
+	return animation_slot.sprite_frames
+
+
+func axis() -> Vector2:
+	var a: Array = _info.get("axis", [0, 0])
+	return Vector2(float(a[0]), float(a[1]))
+
+
+func sprite_scale() -> float:
+	return float(_info.get("scale", 1.0)) * display_scale
+
+
+func is_flipped() -> bool:
+	return _flip
