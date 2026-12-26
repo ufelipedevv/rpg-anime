@@ -1,8 +1,8 @@
-# RPG ANIME — Lendas em Turnos (v0.4)
+# RPG ANIME — Lendas em Turnos (v0.5)
 
 Jogo de fã **gratuito, sem monetização**, nomes fictícios. Godot **4.3.stable**
 (as skills instaladas miram 4.7/4.8 — aqui não se usa sintaxe/API mais nova).
-Publicado em https://ufelipedevv.github.io/rpg-anime/?v=0.4
+Publicado em https://ufelipedevv.github.io/rpg-anime/?v=0.5
 
 História básica, como o Felipe pediu: heróis de vários mundos reunidos numa
 arena contra chefões cada vez mais fortes. Monte a equipe, fique forte e suba.
@@ -14,6 +14,36 @@ assíncrona com amigos, co-op) sem refazer a base — online **não** entra agor
 > ("Padroniza"). VFX foi isentado de aprovação prévia. A v0.2 foi rejeitada
 > ("layout melhorou mas continua feio, sprites repetidos") — a v0.3 é a
 > reconstrução visual + conteúdo.
+
+## O que mudou na v0.5 (polimento e qualidade)
+
+Sem depender de sprite novo aprovado (o lote de prévias continua aguardando
+o ok do Felipe; nenhum sprite novo entrou):
+
+- **Carregamento leve medido** (`../v0.5/PERFORMANCE.md`): gerar os 15 sons
+  (~140 ms) e a trilha do hub (~460 ms) era síncrono antes da primeira tela.
+  Agora o áudio nasce sob demanda — efeitos depois da primeira tela, música
+  no primeiro toque (o navegador exige gesto) e trilhas novas geradas fora
+  do caminho da troca de tela. `.wav` antigos fora do export. Redraw de
+  sombra/combatente a 30 Hz e poeira ambiente a 20 Hz; teto de partículas
+  260→220 (reduzido 90→80) sem mudar a leitura do efeito.
+- **Game feel final**: todo botão afunda ao toque e volta com overshoot
+  (inclusive cartões do elenco), transição fade+subida entre telas, cut-in
+  de ultimate com dica "toque para pular", descrições de ação que cabem no
+  botão. Hit-stop/shake/números proporcionais já existiam e foram mantidos.
+- **Balanceamento fino** (`../v0.5/BALANCEAMENTO.md`, agora 80 seeds/cenário):
+  chefão do capítulo 2 mult 1,02→0,98 — vitória da equipe de referência
+  77,5%→92,5%, ainda 25 ações e 2,3 min estimados (não ficou fácil).
+  Batalha comum ~1,7–1,9 min estimados com decisão de 2–3 s; Torre andar 20
+  segue parede de progressão (37,5% na referência nível 12).
+- **Como jogar** em uma tela (hub e configurações): batalha, energia,
+  elementos, status, itens/nível, invocação/pity e Torre. **Créditos**
+  completos: autores/packs dos sprites, forma sombra, fonte Noto Sans
+  (SIL OFL) e Godot (MIT). Configurações testadas (shake/flash/partículas
+  separados chegam no VFX; volume e velocidade salvos).
+- **Visual conferido screenshot a screenshot**: crédito da escolha não
+  sobrepõe mais os cartões, nota da invocação não cai atrás do VOLTAR,
+  botões pequenos do hub cabem, nomes longos do elenco usam nome curto.
 
 ## O que mudou na v0.4
 
@@ -129,8 +159,8 @@ tela de escolha). Fontes/detalhes em `../v0.1/CREDITOS-SPRITES.md`.
 ## VFX exagerado (com orçamento de performance)
 
 `src/ui/vfx.gd`: camada visual separada da regra, pooling de verdade
-(partículas/aneis/raios/projéteis em arrays com teto de 260 partículas,
-90 no modo reduzido; números de dano são Labels reutilizados).
+(partículas/aneis/raios/projéteis em arrays com teto de 220 partículas,
+80 no modo reduzido; números de dano são Labels reutilizados).
 
 - Impacto: faísca, anel de choque, flash, número de dano saltando (crítico
   dourado maior), shake proporcional e hit-stop curto — pequeno no básico,
@@ -252,7 +282,7 @@ $GODOT --headless --path . --script res://tests/test_ui_smoke.gd  # telas
 $GODOT --headless --path . --script res://tests/test_assets.gd    # assets/VFX
 $GODOT --headless --path . --script res://tests/balance_table.gd  # balanceamento
 
-# screenshots reais em ../v0.4/capturas/
+# screenshots reais em ../v0.5/capturas/
 xvfb-run -a $GODOT --path . --resolution 1280x720 \
   --script res://tests/capture_screens.gd
 
@@ -268,10 +298,11 @@ Os testes retornam código de saída diferente de zero se algo falhar.
    Felipe (frente separada prepara as prévias; Tōran/Rúfio/Goji/Vejiro já
    têm prévia pronta aguardando aprovação).
 2. **Medir 60 FPS no moto g05 real** e teste completo do zero no link
-   publicado (aqui só deu para verificar build/testes/capturas). A geração
-   da trilha do hub na abertura custa ~0,5s; as outras são sob demanda.
+   publicado (aqui só deu para verificar build/testes/capturas). O custo de
+   abertura foi cortado na v0.5 (áudio sob demanda), mas FPS de verdade só
+   no aparelho dele.
 3. **Balanceamento fino com jogador humano**: a tabela é IA x IA; o chefão
-   do capítulo 2 é o mais duro para a equipe de referência (78%). Se o
-   Felipe travar nele, ajustar com o relato dele.
+   do capítulo 2 foi ajustado na v0.5 (92,5% na referência). Se o Felipe
+   travar ou achar fácil, ajustar com o relato dele.
 4. **Online** (raid assíncrona com amigos) depois da v1.0 offline provar
    diversão, com custo de servidor explicado antes.

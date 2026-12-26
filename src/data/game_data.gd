@@ -552,7 +552,7 @@ const CHAPTERS: Array = [
 			{"id": "cap2_3", "name": "Caçada Sombria", "enemies": ["enemy_fera", "enemy_fera", "enemy_lanca"],
 				"mult": 1.20, "crystals": 55, "first_bonus": 50, "xp": 70, "objective_xp": 40, "level": 6},
 			{"id": "cap2_boss", "name": "CHEFÃO: Gokun Negro", "enemies": ["boss_gokun_negro", "enemy_sombra", "enemy_veloz"],
-				"mult": 1.02, "crystals": 100, "first_bonus": 120, "xp": 110, "objective_xp": 90, "level": 7, "boss": true},
+				"mult": 0.98, "crystals": 100, "first_bonus": 120, "xp": 110, "objective_xp": 90, "level": 7, "boss": true},
 		],
 	},
 	{

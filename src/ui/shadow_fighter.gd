@@ -75,11 +75,19 @@ func current_anim() -> String:
 	return _anim
 
 
+var _redraw_acc: float = 0.0
+
+
 func _process(delta: float) -> void:
 	_t += delta
 	if _flash > 0.0:
 		_flash = maxf(0.0, _flash - delta * 4.0)
-	queue_redraw()
+	# v0.5: idle de sombra a 30 Hz (a colecao tem 20 sombras na tela);
+	# flash de dano redesenha na hora para nao perder o impacto.
+	_redraw_acc += delta
+	if _redraw_acc >= 0.033 or _flash > 0.0:
+		_redraw_acc = 0.0
+		queue_redraw()
 
 
 ## Animacoes procedurais curtas (sombra nao tem sprite): golpe avanca e

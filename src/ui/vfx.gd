@@ -12,8 +12,8 @@ extends Control
 const ShadowFighter = preload("res://src/ui/shadow_fighter.gd")
 const GameFont = preload("res://src/ui/game_font.gd")
 
-const MAX_PARTICLES: int = 260
-const MAX_PARTICLES_REDUCED: int = 90
+const MAX_PARTICLES: int = 220
+const MAX_PARTICLES_REDUCED: int = 80
 const MAX_RINGS: int = 24
 const MAX_BEAMS: int = 12
 const DAMAGE_LABEL_POOL: int = 14
@@ -43,6 +43,7 @@ var _cutin_shadow: Control = null
 var _cutin_band: ColorRect
 var _cutin_title: Label
 var _cutin_subtitle: Label
+var _cutin_hint: Label
 var _rng: RandomNumberGenerator = RandomNumberGenerator.new()
 
 
@@ -153,6 +154,8 @@ func damage_number(pos: Vector2, amount: int, crit: bool) -> void:
 	slot["vel"] = Vector2(_rng.randf_range(-30.0, 30.0), -150.0)
 	slot["life"] = 0.85
 	slot["max_life"] = 0.85
+	label.pivot_offset = label.size * 0.5
+	label.scale = Vector2.ONE * (1.55 if crit else 1.3)
 
 
 func flash(color: Color, alpha: float, strong: bool = false) -> void:
@@ -240,6 +243,15 @@ func _build_cutin() -> void:
 	_cutin_subtitle.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
 	_cutin_subtitle.add_theme_constant_override("outline_size", 8)
 	_cutin_root.add_child(_cutin_subtitle)
+	_cutin_hint = Label.new()
+	if GameFont.body() != null:
+		_cutin_hint.add_theme_font_override("font", GameFont.body())
+	_cutin_hint.add_theme_font_size_override("font_size", 19)
+	_cutin_hint.add_theme_color_override("font_color", Color(1, 1, 1, 0.9))
+	_cutin_hint.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
+	_cutin_hint.add_theme_constant_override("outline_size", 6)
+	_cutin_hint.text = "toque para pular ▸▸"
+	_cutin_root.add_child(_cutin_hint)
 
 
 ## Cut-in de ultimate: retrato grande + nome da tecnica, pulavel (clique/tecla
@@ -334,6 +346,8 @@ func _float_text(pos: Vector2, text: String, color: Color, font_size: int) -> vo
 	slot["vel"] = Vector2(0, -110.0)
 	slot["life"] = 1.0
 	slot["max_life"] = 1.0
+	label.pivot_offset = label.size * 0.5
+	label.scale = Vector2.ONE * 1.25
 
 
 ## Status aplicado/tick (v0.4): cada um com leitura propria.
@@ -417,6 +431,8 @@ func _update_cutin(delta: float) -> void:
 	_cutin_title.modulate.a = k
 	_cutin_subtitle.position = Vector2(view.x * 0.44 + 4, view.y * 0.615 + 66)
 	_cutin_subtitle.modulate.a = k
+	_cutin_hint.position = Vector2(view.x - 230.0, view.y - 44.0)
+	_cutin_hint.modulate.a = k * 0.9
 	if t >= duration:
 		_cutin = {}
 		_cutin_root.visible = false

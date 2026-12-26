@@ -1,5 +1,5 @@
 ; Engine configuration file.
-; RPG ANIME - Lendas em Turnos (v0.4)
+; RPG ANIME - Lendas em Turnos (v0.5)
 ; Godot 4.3.stable - nao usar sintaxe/API de versoes mais novas (skills miram 4.7/4.8).
 
 config_version=5
@@ -7,7 +7,7 @@ config_version=5
 [application]
 
 config/name="RPG ANIME - Lendas em Turnos"
-config/description="Jogo de fa gratuito. RPG de turnos 3x3 com invocacao na sorte. v0.4: status (queimadura/veneno/atordoamento/escudo), elementos x0,5/x1/x2, nivel/XP ate 20, tutorial guiado, musica original por tela e configuracoes de som/FX."
+config/description="Jogo de fa gratuito. RPG de turnos 3x3 com invocacao na sorte. v0.5 polimento: carregamento leve (audio sob demanda), transicoes, feedback de toque, tela como jogar, creditos completos e balanceamento fino do chefao do capitulo 2."
 run/main_scene="res://scenes/main.tscn"
 config/features=PackedStringArray("4.3", "GL Compatibility")
 config/icon="res://icon.svg"

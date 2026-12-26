@@ -107,7 +107,30 @@ static func big_button(text: String, base_color: Color, font_size: int = 24,
 	gloss.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	button.add_child(gloss)
 	button.clip_contents = true
+	add_press_feedback(button)
 	return button
+
+
+## Feedback de toque (v0.5): o botao afunda ao apertar e volta ao soltar
+## com um leve overshoot — nenhum botao "morto" ao toque, em tela nenhuma.
+static func add_press_feedback(button: Button) -> void:
+	button.resized.connect(func() -> void:
+		button.pivot_offset = button.size * 0.5)
+	button.button_down.connect(func() -> void:
+		if button.disabled:
+			return
+		button.pivot_offset = button.size * 0.5
+		var tw: Tween = button.create_tween()
+		tw.tween_property(button, "scale", Vector2(0.96, 0.94), 0.07) \
+			.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT))
+	button.button_up.connect(func() -> void:
+		var tw: Tween = button.create_tween()
+		tw.tween_property(button, "scale", Vector2.ONE, 0.16) \
+			.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT))
+	button.mouse_exited.connect(func() -> void:
+		if button.scale != Vector2.ONE:
+			var tw: Tween = button.create_tween()
+			tw.tween_property(button, "scale", Vector2.ONE, 0.12))
 
 
 ## Pílula de classe/raridade: "RARO" na cor da classe.

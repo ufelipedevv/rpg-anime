@@ -184,9 +184,15 @@ func _refresh_status_chips(c: Dictionary) -> void:
 	set_process(_is_current or _is_target or _shield_active)
 
 
+var _redraw_acc: float = 0.0
+
+
 func _process(delta: float) -> void:
 	_t += delta
-	queue_redraw()
+	_redraw_acc += delta
+	if _redraw_acc >= 0.033:
+		_redraw_acc = 0.0
+		queue_redraw()
 
 
 func _feet() -> Vector2:

@@ -127,9 +127,15 @@ class Motes:
 				"r": rng.randf_range(1.4, 3.2),
 			})
 
+	var _redraw_acc: float = 0.0
+
 	func _process(delta: float) -> void:
 		_t += delta
-		queue_redraw()
+		# v0.5: poeira ambiente a 20 Hz basta (menos redraw no moto g05).
+		_redraw_acc += delta
+		if _redraw_acc >= 0.05:
+			_redraw_acc = 0.0
+			queue_redraw()
 
 	func _draw() -> void:
 		if size.x <= 0.0:

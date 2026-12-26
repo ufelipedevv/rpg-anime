@@ -24,7 +24,7 @@ const ArenaBackground = preload("res://src/ui/arena_background.gd")
 const UiKit = preload("res://src/ui/ui_kit.gd")
 const CombatantView = preload("res://src/ui/combatant_view.gd")
 
-const VERSION_TEXT: String = "v0.4 — status, elementos, nível/XP, tutorial e música"
+const VERSION_TEXT: String = "v0.5 — polimento: carregamento leve, como jogar e balanceamento fino"
 # Formacao na arena (fracao da tela): [x dos pes, y dos pes, escala].
 const PLAYER_FORMATION: Array = [
 	[0.230, 0.795, 1.12], [0.125, 0.660, 0.94], [0.340, 0.648, 0.94],
@@ -181,6 +181,16 @@ func _new_screen(variant: String, music_track: String = "hub") -> Control:
 	var bg: Control = ArenaBackground.new()
 	bg.set_variant(variant)
 	root.add_child(bg)
+	# Transicao de tela (v0.5): fade + subida leve, nenhuma tela seca.
+	# So alpha/posicao do conteudo novo; nao bloqueia toque nem atrasa regra.
+	root.modulate.a = 0.0
+	root.position.y = 14.0
+	var tween: Tween = create_tween()
+	tween.set_parallel(true)
+	tween.tween_property(root, "modulate:a", 1.0, 0.24) \
+		.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tween.tween_property(root, "position:y", 0.0, 0.24) \
+		.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	return root
 
 
@@ -332,8 +342,12 @@ func _setup_audio() -> void:
 			AudioServer.add_bus(idx)
 			AudioServer.set_bus_name(idx, bus_name)
 			AudioServer.set_bus_send(idx, "Master")
-	audio_streams = SoundSynth.make_all()
-	music_streams = {"hub": SoundSynth.make_track("hub")}
+	# v0.5 (carregamento): gerar os 15 sons custava ~140 ms e a trilha do
+	# hub ~460 ms SINCRONOS antes da primeira tela (medido em desktop; no
+	# moto g05 e bem mais). Agora: sons nascem no primeiro uso/quadro livre
+	# e a musica so no primeiro toque (o navegador exige gesto p/ audio).
+	audio_streams = {}
+	music_streams = {}
 	for i in 8:
 		var player: AudioStreamPlayer = AudioStreamPlayer.new()
 		player.bus = "SFX"
@@ -345,6 +359,13 @@ func _setup_audio() -> void:
 		add_child(music_player)
 		music_players.append(music_player)
 	_apply_audio_settings()
+	call_deferred("_warmup_sfx")
+
+
+## Gera os efeitos depois da primeira tela ja desenhada.
+func _warmup_sfx() -> void:
+	if audio_streams.is_empty():
+		audio_streams = SoundSynth.make_all()
 
 
 func _apply_audio_settings() -> void:
@@ -375,11 +396,20 @@ func _apply_fx_settings() -> void:
 		vfx.reduce_particles = bool(save.data.get("reduce_particles", false))
 
 
+var _music_wanted: String = ""
+var _music_unlocked: bool = false
+
+
 func _play_music(track: String) -> void:
 	if music_players.is_empty():
 		return
+	_music_wanted = track
+	if not _music_unlocked:
+		return # espera o primeiro toque (autoplay do navegador)
 	if not music_streams.has(track):
-		music_streams[track] = SoundSynth.make_track(track)
+		# Gera fora do caminho da troca de tela: a transicao cobre a espera.
+		call_deferred("_generate_and_play_music", track)
+		return
 	if track == _music_track and music_players[_music_player_idx].playing:
 		return
 	_music_track = track
@@ -397,8 +427,16 @@ func _play_music(track: String) -> void:
 		tween.chain().tween_callback(old_player.stop)
 
 
+func _generate_and_play_music(track: String) -> void:
+	if not music_streams.has(track):
+		music_streams[track] = SoundSynth.make_track(track)
+	if _music_wanted == track and _music_unlocked:
+		_play_music(track)
+
+
 func _stop_music() -> void:
 	_music_track = ""
+	_music_wanted = ""
 	for player in music_players:
 		if player.playing:
 			var tween: Tween = create_tween()
@@ -407,6 +445,13 @@ func _stop_music() -> void:
 
 
 func _ensure_music_playing() -> void:
+	# Primeiro toque destrava o audio: gera a trilha da tela atual (uma vez).
+	if not _music_unlocked:
+		_music_unlocked = true
+		_warmup_sfx()
+		if _music_wanted != "":
+			_play_music(_music_wanted)
+		return
 	if _music_track == "" or music_players.is_empty():
 		return
 	var player: AudioStreamPlayer = music_players[_music_player_idx]
@@ -417,6 +462,8 @@ func _ensure_music_playing() -> void:
 
 
 func _play_sound(sound_name: String, volume_db: float = 0.0) -> void:
+	if audio_streams.is_empty():
+		_warmup_sfx()
 	var stream: AudioStream = audio_streams.get(sound_name)
 	if stream == null:
 		return
@@ -522,7 +569,7 @@ func show_choice() -> void:
 	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	root.add_child(_place(sub, view.x * 0.5 - 560, 74, 1120, 56))
 	var card_w: float = 378.0
-	var card_h: float = 512.0
+	var card_h: float = 492.0
 	var gap: float = 22.0
 	var x0: float = (view.x - (card_w * 3.0 + gap * 2.0)) * 0.5
 	var styles: Dictionary = {
@@ -551,7 +598,7 @@ func show_choice() -> void:
 		box.add_child(role)
 		# Palco com halo na cor do herói atrás do sprite.
 		var stage: Control = Control.new()
-		stage.custom_minimum_size = Vector2(card_w - 32, 168)
+		stage.custom_minimum_size = Vector2(card_w - 32, 138)
 		stage.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		stage.clip_contents = true
 		box.add_child(stage)
@@ -563,9 +610,9 @@ func show_choice() -> void:
 		halo_style.set_border_width_all(2)
 		halo.add_theme_stylebox_override("panel", halo_style)
 		halo.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		stage.add_child(_place(halo, (card_w - 32) * 0.5 - 114, 0, 168, 168))
-		var sprite: Control = _hero_view(hero_id, card_w - 32, 168, false, 0.82)
-		stage.add_child(sprite)
+		stage.add_child(_place(halo, (card_w - 32) * 0.5 - 69, 0, 138, 138))
+		var sprite: Control = _hero_view(hero_id, card_w - 32, 138, false, 0.72)
+		stage.add_child(_place(sprite, 0, 0, card_w - 32, 138))
 		var style: Label = UiKit.label(String(styles[hero_id][1]), 17, UiKit.MUTED, 3)
 		style.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		box.add_child(style)
@@ -720,11 +767,15 @@ func show_hub() -> void:
 	var row3: HBoxContainer = HBoxContainer.new()
 	row3.add_theme_constant_override("separation", 12)
 	menu.add_child(row3)
+	var help_btn: Button = _menu_button("Como jogar", "Regras em 1 tela",
+		Color.html("#3c445e"), 58, func() -> void: show_help())
+	help_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row3.add_child(help_btn)
 	var credits_btn: Button = _menu_button("Créditos", "Autores dos sprites",
 		Color.html("#3c445e"), 58, func() -> void: show_credits())
 	credits_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row3.add_child(credits_btn)
-	var settings_btn: Button = _menu_button("Configurações", "Som • FX • tutorial",
+	var settings_btn: Button = _menu_button("Configurações", "Som • FX",
 		Color.html("#3c445e"), 58, func() -> void: show_settings())
 	settings_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row3.add_child(settings_btn)
@@ -747,14 +798,14 @@ func _menu_button(title_text: String, subtitle_text: String, color: Color,
 	box.alignment = BoxContainer.ALIGNMENT_CENTER
 	box.add_theme_constant_override("separation", 1)
 	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var title_font: int = 27 if height >= 80 else 21
-	if title_text.length() > 12:
+	var title_font: int = 27 if height >= 80 else 18
+	if height >= 80 and title_text.length() > 12:
 		title_font = 22
 	var title_label: Label = UiKit.label(title_text, title_font,
 		Color.WHITE, 6, true)
 	title_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	box.add_child(title_label)
-	var sub_label: Label = UiKit.label(subtitle_text, 16 if height >= 80 else 14,
+	var sub_label: Label = UiKit.label(subtitle_text, 16 if height >= 80 else 12,
 		Color(1, 1, 1, 0.92), 4)
 	sub_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	sub_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -826,14 +877,25 @@ func show_settings() -> void:
 			_play_sound("click", -8.0)
 			show_settings())
 		speed_row.add_child(speed_btn)
+	var help_row: HBoxContainer = HBoxContainer.new()
+	help_row.add_theme_constant_override("separation", 10)
+	box.add_child(help_row)
+	var help_btn: Button = UiKit.big_button(
+		"Como jogar (regras)", Color.html("#1e8a7a"), 21, 58)
+	help_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	help_btn.pressed.connect(func() -> void:
+		_play_sound("click", -8.0)
+		show_help())
+	help_row.add_child(help_btn)
 	var tutorial_btn: Button = UiKit.big_button(
 		"Reativar tutorial da primeira batalha", Color.html("#2563c9"), 21, 58)
+	tutorial_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	tutorial_btn.pressed.connect(func() -> void:
 		save.data["tutorial_done"] = false
 		_persist()
 		_play_sound("click", -8.0)
-		tutorial_btn.text = "Tutorial reativado! Ele aparece na próxima batalha.")
-	box.add_child(tutorial_btn)
+		tutorial_btn.text = "Tutorial reativado! Próxima batalha.")
+	help_row.add_child(tutorial_btn)
 	var hint: Label = UiKit.label(
 		"Elementos: ▲ Fogo > » Vento > ■ Terra > ▼ Água > ▲ Fogo (vantagem x2, desvantagem x0,5).",
 		17, UiKit.MUTED, 3)
@@ -895,6 +957,51 @@ func _settings_toggle(label_text: String, save_key: String) -> Button:
 	return toggle
 
 
+# --------------------------------------------------------------- como jogar
+## Regras em uma tela (v0.5): tudo que o tutorial ensina, consultavel a
+## qualquer hora — energia, elementos, status, itens, sorte e Torre.
+func show_help() -> void:
+	battle_generation += 1
+	var root: Control = _new_screen("colecao")
+	var view: Vector2 = get_viewport_rect().size
+	var panel: PanelContainer = UiKit.panel(Color(0.05, 0.06, 0.15, 0.96),
+		UiKit.GOLD, 2, 20)
+	root.add_child(_place(panel, view.x * 0.5 - 560, 64, 1120, 496))
+	var box: VBoxContainer = VBoxContainer.new()
+	box.add_theme_constant_override("separation", 9)
+	panel.add_child(box)
+	box.add_child(_title("Como jogar", 40))
+	var columns: HBoxContainer = HBoxContainer.new()
+	columns.add_theme_constant_override("separation", 28)
+	box.add_child(columns)
+	var left: VBoxContainer = VBoxContainer.new()
+	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	left.add_theme_constant_override("separation", 9)
+	columns.add_child(left)
+	var right: VBoxContainer = VBoxContainer.new()
+	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	right.add_theme_constant_override("separation", 9)
+	columns.add_child(right)
+	var topics_left: Array = [
+		["A BATALHA", "Equipe de 3 contra 3. A fila no topo mostra a ordem dos turnos (quem é mais rápido age antes). Toque num inimigo para mirar nele."],
+		["ENERGIA", "Ataque básico +25 • Defender +20 e metade do dano • Especial custa 30/35 • Ultimate custa 100 (toque para pular a animação)."],
+		["ELEMENTOS", "▲ Fogo > » Vento > ■ Terra > ▼ Água > ▲ Fogo. Vantagem bate x2, desvantagem x0,5 — o botão avisa VANTAGEM x2!"],
+	]
+	var topics_right: Array = [
+		["STATUS", "Queimadura e Veneno tiram HP por turno, Atordoamento faz perder o turno e Escudo absorve dano. Especial/ultimate aplicam o status do herói."],
+		["ITENS E NÍVEL", "Cura, Energia e Revive têm estoque por batalha e gastam o turno. Vencer dá XP (nível até 20) e cristais."],
+		["INVOCAÇÃO E TORRE", "Cristal só jogando: Comum 55% • Incomum 27% • Raro 12% • Mítico 5% • Lendário 1%, com garantia (pity). Duplicata vira fragmentos → estrelas. A Torre sobe sem fim, chefão a cada 10 andares."],
+	]
+	for pair in [[left, topics_left], [right, topics_right]]:
+		var column: VBoxContainer = pair[0]
+		for topic in pair[1]:
+			column.add_child(UiKit.label(String(topic[0]), 19, UiKit.GOLD, 4, true))
+			var body: Label = UiKit.label(String(topic[1]), 17, Color.WHITE, 3)
+			body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			column.add_child(body)
+	_back_button(root, view.x * 0.5 - 170, view.y - 92, 340)
+
+
 # ------------------------------------------------------------------- créditos
 func show_credits() -> void:
 	battle_generation += 1
@@ -902,9 +1009,9 @@ func show_credits() -> void:
 	var view: Vector2 = get_viewport_rect().size
 	var panel: PanelContainer = UiKit.panel(Color(0.05, 0.06, 0.15, 0.95),
 		Color(1, 1, 1, 0.28), 2, 20)
-	root.add_child(_place(panel, view.x * 0.5 - 460, 60, 920, 520))
+	root.add_child(_place(panel, view.x * 0.5 - 520, 76, 1040, 472))
 	var box: VBoxContainer = VBoxContainer.new()
-	box.add_theme_constant_override("separation", 11)
+	box.add_theme_constant_override("separation", 10)
 	panel.add_child(box)
 	box.add_child(_title("Créditos", 40))
 	var lines: Array = [
@@ -913,10 +1020,11 @@ func show_credits() -> void:
 		"•  Gokun — sprite de Griever80 (pack JUS/chibi, 2006).",
 		"•  Naruko — sprite de YOUKAI (pack naruto-kun).",
 		"•  Ichirō — sprite de ikaruga (pack de espadachim, 2018).",
-		"Demais heróis, inimigos e chefões aparecem como forma sombra própria do projeto até cada sprite ser aprovado. Cenário, efeitos, sons e música são próprios/procedurais (trilhas originais geradas por código). Fonte: Noto Sans (SIL OFL).",
+		"Demais heróis, inimigos e chefões são forma sombra desenhada por código deste projeto, até cada sprite passar pela prévia e aprovação do Felipe — nenhum sprite entra sem o ok dele.",
+		"Cenário, efeitos, sons e música: próprios/procedurais, gerados por código (nenhuma música oficial de anime). Fonte: Noto Sans Black/Bold, licença SIL Open Font License. Feito com Godot Engine 4.3 (licença MIT).",
 	]
 	for line in lines:
-		var label: Label = UiKit.label(String(line), 20, Color.WHITE, 3)
+		var label: Label = UiKit.label(String(line), 19, Color.WHITE, 3)
 		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		box.add_child(label)
 	_back_button(root, view.x * 0.5 - 170, view.y - 92, 340)
@@ -1324,7 +1432,7 @@ func show_summon() -> void:
 		banner.add_child(banner_label)
 		var name_label: Label = UiKit.label(String(hero["name"]), 42, Color.WHITE, 8, true)
 		name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		root.add_child(_place(name_label, stage_cx - 310, 176, 620, 54))
+		root.add_child(_place(name_label, stage_cx - 300, 176, 600, 54))
 		var sprite: Control = _hero_view(hero_id, 400, 340, false, 1.55)
 		root.add_child(_place(sprite, stage_cx - 200, 232, 400, 340))
 		var note: String
@@ -1336,19 +1444,19 @@ func show_summon() -> void:
 			if bool(last_summon_result.get("star_up", false)):
 				note += "\n★ SUBIU DE ESTRELA! +6% HP e ATK ★"
 		else:
-			note = "Entrou no elenco! %s %s • status: %s." % [
+			note = "Entrou no elenco! %s %s • status %s." % [
 				GameData.element_icon(String(hero["element"])),
 				GameData.element_name(String(hero["element"])),
 				String(GameData.STATUS_DEFS[String(hero["status"])]["name"])]
 			if not HeroSprites.has_approved_sprite(hero_id):
-				note += " (forma sombra até o sprite ser aprovado)"
+				note += "\n(forma sombra até o sprite ser aprovado)"
 		if String(last_summon_result.get("pity_triggered", "")) != "":
 			note += "\nGarantia acionada: " + GameData.rarity_name(
 				String(last_summon_result["pity_triggered"])) + " ou melhor."
-		var note_label: Label = UiKit.label(note, 19, Color.html("#ffd98a"), 5)
+		var note_label: Label = UiKit.label(note, 18, Color.html("#ffd98a"), 5)
 		note_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		note_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		root.add_child(_place(note_label, stage_cx - 310, 578, 620, 64))
+		root.add_child(_place(note_label, stage_cx - 290, 572, 580, 56))
 	# Painel de chances + garantias.
 	var panel: PanelContainer = UiKit.panel(Color(0.05, 0.05, 0.14, 0.94),
 		Color.html("#b45cff"), 2, 20)
@@ -1579,20 +1687,22 @@ func _collection_card(hero_id: String, owned: bool, team_index: int) -> Button:
 		card.add_theme_stylebox_override(state, style)
 	card.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
 	card.clip_contents = true
+	UiKit.add_press_feedback(card)
 	var row: HBoxContainer = HBoxContainer.new()
 	row.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	row.add_theme_constant_override("separation", 6)
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	card.add_child(row)
-	var sprite: Control = _hero_view(hero_id, 86, 100, false, 0.52, not owned)
+	var sprite: Control = _hero_view(hero_id, 76, 100, false, 0.52, not owned)
 	row.add_child(sprite)
 	var info: VBoxContainer = VBoxContainer.new()
 	info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	info.alignment = BoxContainer.ALIGNMENT_CENTER
 	info.add_theme_constant_override("separation", 1)
 	row.add_child(info)
+	var hero_name: String = _short_name(hero_id) if owned else "???"
 	var name_label: Label = UiKit.label(
-		String(hero["name"]) if owned else "???", 17,
+		hero_name, 15 if hero_name.length() > 14 else 17,
 		Color.WHITE if owned else UiKit.MUTED, 4, true)
 	name_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	info.add_child(name_label)
@@ -2048,9 +2158,9 @@ func _refresh_action_panel(current: Dictionary, finished: bool) -> void:
 					GameData.element_of(hero_id),
 					String(target.get("element", "terra"))) if not target.is_empty() else 1.0
 				if mult_basic > 1.0:
-					desc += " • VANTAGEM x2!"
+					desc += " • x2!"
 				elif mult_basic < 1.0:
-					desc += " • desvantagem x0,5"
+					desc += " • x0,5"
 			"special", "ultimate":
 				var scope: String = "TODOS os inimigos" if String(ability["target"]) == "all_enemies" else "1 alvo"
 				desc = "%s • custa %d • %s" % [scope, cost,
@@ -2058,7 +2168,7 @@ func _refresh_action_panel(current: Dictionary, finished: bool) -> void:
 				if energy < cost:
 					desc = "Faltam %d de energia" % (cost - energy)
 			_:
-				desc = "Metade do dano • +%d energia" % int(ability["energy_gain"])
+				desc = "½ dano • +%d energia" % int(ability["energy_gain"])
 		var button: Button = _action_button(String(def[1]),
 			GameData.technique_name(hero_id, kind), desc, def[2],
 			kind == "ultimate" and energy >= 100)
@@ -2072,7 +2182,7 @@ func _refresh_action_panel(current: Dictionary, finished: bool) -> void:
 	var items_left: int = 0
 	for item_id in GameData.ITEM_ORDER:
 		items_left += int(battle.items.get(String(item_id), 0))
-	var item_button: Button = _action_button("+ ITENS", "Cura • Energia • Revive",
+	var item_button: Button = _action_button("+ ITENS", "Cura/Energia/Revive",
 		"%d restantes" % items_left, Color.html("#2e9e5b"), false)
 	item_button.set_meta("action_kind", "items")
 	if _tutorial_step >= 0 and TUTORIAL_HIGHLIGHT[_tutorial_step] == "items":
