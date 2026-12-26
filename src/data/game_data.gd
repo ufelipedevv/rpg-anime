@@ -58,11 +58,27 @@ const ABILITIES: Dictionary = {
 }
 
 # -------------------------------------------------------------------- itens
-# IDs estaveis ja reservados; uso em batalha entra em versão seguinte.
+# Uso em batalha (v0.3): estoque limitado por batalha, usar item gasta o
+# turno de quem usa. Sem loja: item e tatica, nao grind.
 const ITEMS: Dictionary = {
-	"item_cura": {"id": "item_cura", "name": "Poção de Cura", "heal": 120},
-	"item_energia": {"id": "item_energia", "name": "Cristal de Energia", "energy": 50},
-	"item_revive": {"id": "item_revive", "name": "Pena de Retorno", "revive_hp_percent": 30},
+	"item_cura": {"id": "item_cura", "name": "Poção de Cura", "icon": "+", "heal": 150,
+		"stock": 2, "description": "Cura 150 de HP do aliado mais ferido."},
+	"item_energia": {"id": "item_energia", "name": "Cristal de Energia", "icon": "◆", "energy": 50,
+		"stock": 2, "description": "+50 de energia para quem usa."},
+	"item_revive": {"id": "item_revive", "name": "Pena de Retorno", "icon": "★", "revive_hp_percent": 40,
+		"stock": 1, "description": "Levanta um aliado caído com 40% do HP."},
+}
+const ITEM_ORDER: Array = ["item_cura", "item_energia", "item_revive"]
+
+# ------------------------------------------------------------------ estrelas
+# Duplicata vira fragmentos (quantidade por classe); 10 fragmentos = 1
+# estrela, máximo 5. Cada estrela: +6% HP e +6% ATK. Comum 5 estrelas
+# compete com Raro sem estrela (regra do plano).
+const FRAGMENTS_PER_STAR: int = 10
+const MAX_STARS: int = 5
+const STAR_STAT_BONUS: float = 0.06
+const DUPLICATE_FRAGMENTS: Dictionary = {
+	"comum": 3, "incomum": 5, "raro": 8, "mitico": 12, "lendario": 20,
 }
 
 # -------------------------------------------------------------------- heróis
@@ -216,6 +232,50 @@ const HEROES: Dictionary = {
 		"description": "Age antes de você piscar.", "abilities": {"basic": "ability_basic", "special": "ability_special_single", "ultimate": "ability_ultimate_single"},
 		"technique_names": {"basic": "Corte Rápido", "special": "Dança de Lâminas", "ultimate": "Mil Cortes"},
 	},
+	# --- inimigos novos da v0.3 (formas sombra proprias, sem reusar heroi) ---
+	"enemy_lanca": {
+		"id": "enemy_lanca", "name": "Lanceiro Sombrio", "rarity": "comum", "summonable": false,
+		"hp": 320, "atk": 56, "def": 24, "speed": 96, "color": "#3a4a6a",
+		"description": "Alcance longo, paciência curta.", "abilities": {"basic": "ability_basic", "special": "ability_special_single", "ultimate": "ability_ultimate_single"},
+		"technique_names": {"basic": "Estocada", "special": "Lança Negra", "ultimate": "Chuva de Lanças"},
+	},
+	"enemy_fera": {
+		"id": "enemy_fera", "name": "Fera da Arena", "rarity": "comum", "summonable": false,
+		"hp": 350, "atk": 58, "def": 22, "speed": 104, "color": "#6a3a2e",
+		"description": "Garras e instinto.", "abilities": {"basic": "ability_basic", "special": "ability_special_single", "ultimate": "ability_ultimate_area"},
+		"technique_names": {"basic": "Garrada", "special": "Bote", "ultimate": "Fúria Selvagem"},
+	},
+	"enemy_mago": {
+		"id": "enemy_mago", "name": "Mago do Eclipse", "rarity": "incomum", "summonable": false,
+		"hp": 290, "atk": 62, "def": 20, "speed": 92, "color": "#4a2e6a",
+		"description": "Magia de área.", "abilities": {"basic": "ability_basic", "special": "ability_special_area", "ultimate": "ability_ultimate_area"},
+		"technique_names": {"basic": "Fagulha Negra", "special": "Nova Sombria", "ultimate": "Eclipse Total"},
+	},
+	"enemy_guardiao": {
+		"id": "enemy_guardiao", "name": "Guardião de Pedra", "rarity": "incomum", "summonable": false,
+		"hp": 460, "atk": 50, "def": 42, "speed": 64, "color": "#4a4a52",
+		"description": "Muralha viva.", "abilities": {"basic": "ability_basic", "special": "ability_special_single", "ultimate": "ability_ultimate_area"},
+		"technique_names": {"basic": "Soco de Pedra", "special": "Impacto", "ultimate": "Terremoto"},
+	},
+	# --- chefoes (silhueta/sombra estilizada honesta ate sprite aprovado) ---
+	"boss_celus": {
+		"id": "boss_celus", "name": "Celus Sombrio", "rarity": "mitico", "summonable": false,
+		"hp": 700, "atk": 58, "def": 34, "speed": 98, "color": "#3f7d4f", "boss": true, "scale": 1.26,
+		"description": "O bioandroide perfeito, em forma de sombra.", "abilities": {"basic": "ability_basic", "special": "ability_special_area", "ultimate": "ability_ultimate_area"},
+		"technique_names": {"basic": "Golpe Perfeito", "special": "Onda Bio", "ultimate": "Explosão Perfeita"},
+	},
+	"boss_gokun_negro": {
+		"id": "boss_gokun_negro", "name": "Gokun Negro", "rarity": "mitico", "summonable": false,
+		"hp": 760, "atk": 63, "def": 36, "speed": 112, "color": "#2e2e4a", "boss": true, "scale": 1.22,
+		"description": "A sombra do heroi, caçando a arena.", "abilities": {"basic": "ability_basic", "special": "ability_special_single", "ultimate": "ability_ultimate_area"},
+		"technique_names": {"basic": "Soco Negro", "special": "Onda Negra", "ultimate": "Eclipse do Herói"},
+	},
+	"boss_sukun": {
+		"id": "boss_sukun", "name": "Sukun Sombrio", "rarity": "lendario", "summonable": false,
+		"hp": 800, "atk": 67, "def": 38, "speed": 104, "color": "#7d2e3a", "boss": true, "scale": 1.30,
+		"description": "O rei das maldições, em forma de sombra.", "abilities": {"basic": "ability_basic", "special": "ability_special_area", "ultimate": "ability_ultimate_area"},
+		"technique_names": {"basic": "Corte Invisível", "special": "Desmantelar", "ultimate": "Santuario Malevolente"},
+	},
 }
 
 const STARTER_IDS: Array = ["hero_gokun", "hero_naruko", "hero_ichiro"]
@@ -274,3 +334,157 @@ static func summon_pool(rarity: String) -> Array:
 			pool.append(String(hero_id))
 	pool.sort()
 	return pool
+
+
+# ---------------------------------------------------------------- capítulos
+# Mapa de nos: 3 capítulos x 4 batalhas (3 fases + chefão). Historia basica
+# de arena: dialogo curto e pulável antes/depois do chefão. Recompensa em
+# cristais (so jogando); primeira vez paga bônus.
+const CHAPTERS: Array = [
+	{
+		"id": "cap1", "name": "Capítulo 1 — A Arena Desperta", "variant": "capitulo",
+		"nodes": [
+			{"id": "cap1_1", "name": "Sombras no Portão", "enemies": ["enemy_veloz", "enemy_sombra", "enemy_sombra"],
+				"mult": 0.85, "crystals": 30, "first_bonus": 30},
+			{"id": "cap1_2", "name": "Garras e Lanças", "enemies": ["enemy_fera", "enemy_lanca", "enemy_veloz"],
+				"mult": 0.95, "crystals": 35, "first_bonus": 30},
+			{"id": "cap1_3", "name": "O Mago do Eclipse", "enemies": ["enemy_mago", "enemy_brutamontes", "enemy_lanca"],
+				"mult": 1.05, "crystals": 40, "first_bonus": 40},
+			{"id": "cap1_boss", "name": "CHEFÃO: Celus Sombrio", "enemies": ["boss_celus", "enemy_sombra", "enemy_veloz"],
+				"mult": 0.92, "crystals": 80, "first_bonus": 100, "boss": true},
+		],
+	},
+	{
+		"id": "cap2", "name": "Capítulo 2 — O Herói Negro", "variant": "invocacao",
+		"nodes": [
+			{"id": "cap2_1", "name": "Ecos da Arena", "enemies": ["enemy_lanca", "enemy_fera", "enemy_mago"],
+				"mult": 1.05, "crystals": 45, "first_bonus": 40},
+			{"id": "cap2_2", "name": "Muralha Viva", "enemies": ["enemy_guardiao", "enemy_mago", "enemy_veloz"],
+				"mult": 1.12, "crystals": 50, "first_bonus": 40},
+			{"id": "cap2_3", "name": "Caçada Sombria", "enemies": ["enemy_fera", "enemy_fera", "enemy_lanca"],
+				"mult": 1.20, "crystals": 55, "first_bonus": 50},
+			{"id": "cap2_boss", "name": "CHEFÃO: Gokun Negro", "enemies": ["boss_gokun_negro", "enemy_sombra", "enemy_veloz"],
+				"mult": 1.02, "crystals": 100, "first_bonus": 120, "boss": true},
+		],
+	},
+	{
+		"id": "cap3", "name": "Capítulo 3 — O Rei das Maldições", "variant": "chefão",
+		"nodes": [
+			{"id": "cap3_1", "name": "Território Maldito", "enemies": ["enemy_mago", "enemy_guardiao", "enemy_fera"],
+				"mult": 1.25, "crystals": 60, "first_bonus": 50},
+			{"id": "cap3_2", "name": "Trono de Sombras", "enemies": ["enemy_guardiao", "enemy_lanca", "enemy_mago"],
+				"mult": 1.32, "crystals": 65, "first_bonus": 60},
+			{"id": "cap3_3", "name": "Última Guarda", "enemies": ["enemy_fera", "enemy_guardiao", "enemy_veloz"],
+				"mult": 1.40, "crystals": 70, "first_bonus": 60},
+			{"id": "cap3_boss", "name": "CHEFÃO: Sukun Sombrio", "enemies": ["boss_sukun", "enemy_lanca", "enemy_mago"],
+				"mult": 1.05, "crystals": 140, "first_bonus": 160, "boss": true},
+		],
+	},
+]
+
+# Diálogos curtos (história básica de arena, pulável). speaker = hero_id
+# (retrato) ou "" para narrador.
+const DIALOGUES: Dictionary = {
+	"intro": [
+		{"speaker": "", "name": "Arena", "text": "Heróis de vários mundos foram reunidos numa arena. Chefões cada vez mais fortes esperam no topo."},
+		{"speaker": "", "name": "Arena", "text": "Monte sua equipe, invoque heróis na sorte e suba. Cristais só vêm jogando."},
+	],
+	"cap1_boss_pre": [
+		{"speaker": "boss_celus", "name": "Celus Sombrio", "text": "Então vocês são os heróis da arena... Perfeito. Vou absorver cada um."},
+		{"speaker": "", "name": "Sua equipe", "text": "Ele fica mais forte na metade da vida. Guarde o ultimate e os itens!"},
+	],
+	"cap1_boss_pos": [
+		{"speaker": "", "name": "Arena", "text": "Celus Sombrio caiu! A Torre foi liberada: andares sem fim, chefão a cada 10."},
+	],
+	"cap2_boss_pre": [
+		{"speaker": "boss_gokun_negro", "name": "Gokun Negro", "text": "Eu sou o herói que a arena temia. Venham, se tiverem coragem."},
+	],
+	"cap2_boss_pos": [
+		{"speaker": "", "name": "Arena", "text": "A sombra do herói se desfez. Só resta o rei das maldições."},
+	],
+	"cap3_boss_pre": [
+		{"speaker": "boss_sukun", "name": "Sukun Sombrio", "text": "Divirtam-me, heróis. Ou virem poeira no meu santuário."},
+	],
+	"cap3_boss_pos": [
+		{"speaker": "", "name": "Arena", "text": "VOCÊS VENCERAM A ARENA! A Torre continua aberta para quem quer subir mais."},
+	],
+	"torre_intro": [
+		{"speaker": "", "name": "Torre", "text": "Andares sem fim. Cada andar, inimigos mais fortes. A cada 10, um chefão. Até onde sua equipe chega?"},
+	],
+}
+
+
+static func chapter_node(node_id: String) -> Dictionary:
+	for chapter in CHAPTERS:
+		for node in chapter["nodes"]:
+			if String(node["id"]) == node_id:
+				var out: Dictionary = (node as Dictionary).duplicate(true)
+				out["chapter_id"] = String(chapter["id"])
+				out["chapter_name"] = String(chapter["name"])
+				out["variant"] = String(chapter["variant"])
+				return out
+	return {}
+
+
+static func all_node_ids() -> Array:
+	var ids: Array = []
+	for chapter in CHAPTERS:
+		for node in chapter["nodes"]:
+			ids.append(String(node["id"]))
+	return ids
+
+
+## Nó liberado se e o primeiro ou se o anterior foi vencido.
+static func node_unlocked(node_id: String, cleared: Dictionary) -> bool:
+	var ids: Array = all_node_ids()
+	var idx: int = ids.find(node_id)
+	if idx <= 0:
+		return idx == 0
+	return bool(cleared.get(String(ids[idx - 1]), false))
+
+
+static func next_node_id(node_id: String) -> String:
+	var ids: Array = all_node_ids()
+	var idx: int = ids.find(node_id)
+	if idx < 0 or idx + 1 >= ids.size():
+		return ""
+	return String(ids[idx + 1])
+
+
+# --------------------------------------------------------------------- Torre
+# Andares infinitos: multiplicador cresce 3% por andar; a cada 10, chefão
+# (rotaciona os 3) + 2 sombras. Recompensa cresce com o andar.
+const TOWER_ENEMY_ROTATION: Array = [
+	["enemy_veloz", "enemy_sombra", "enemy_lanca"],
+	["enemy_fera", "enemy_mago", "enemy_sombra"],
+	["enemy_brutamontes", "enemy_lanca", "enemy_veloz"],
+	["enemy_guardiao", "enemy_fera", "enemy_mago"],
+	["enemy_mago", "enemy_lanca", "enemy_fera"],
+]
+const TOWER_BOSS_ROTATION: Array = ["boss_celus", "boss_gokun_negro", "boss_sukun"]
+
+
+static func tower_floor(floor_number: int) -> Dictionary:
+	var f: int = maxi(1, floor_number)
+	var is_boss: bool = f % 10 == 0
+	var enemies: Array
+	if is_boss:
+		var boss_id: String = String(TOWER_BOSS_ROTATION[(f / 10 - 1) % TOWER_BOSS_ROTATION.size()])
+		enemies = [boss_id, "enemy_sombra", "enemy_lanca"]
+	else:
+		enemies = (TOWER_ENEMY_ROTATION[(f - 1) % TOWER_ENEMY_ROTATION.size()] as Array).duplicate()
+	return {
+		"floor": f, "boss": is_boss, "enemies": enemies,
+		"mult": 0.82 + 0.03 * float(f - 1) + (0.10 if is_boss else 0.0),
+		"crystals": (60 + f * 4) if is_boss else (20 + f * 2),
+		"name": ("CHEFÃO do andar %d" % f) if is_boss else ("Andar %d" % f),
+	}
+
+
+# ------------------------------------------------------------------ estrelas
+static func stars_for_fragments(fragments: int) -> int:
+	return mini(MAX_STARS, maxi(0, fragments) / FRAGMENTS_PER_STAR)
+
+
+static func star_multiplier(stars: int) -> float:
+	return 1.0 + STAR_STAT_BONUS * float(clampi(stars, 0, MAX_STARS))

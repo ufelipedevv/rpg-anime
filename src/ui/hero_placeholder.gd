@@ -8,6 +8,7 @@ extends Control
 
 const HeroSprites = preload("res://src/ui/hero_sprites.gd")
 const GameData = preload("res://src/data/game_data.gd")
+const ShadowFighter = preload("res://src/ui/shadow_fighter.gd")
 
 const GROUND_MARGIN: float = 14.0
 
@@ -24,6 +25,7 @@ var _lunge_offset: float = 0.0:
 		_layout()
 
 static var _aura_texture: Texture2D = null
+var _shadow: Control = null # forma sombra (sem sprite aprovado)
 
 @onready var body: ColorRect = $Body
 @onready var initial_label: Label = $InitialLabel
@@ -58,17 +60,26 @@ func _apply() -> void:
 	_info = HeroSprites.hero_info(_base)
 	var frames: SpriteFrames = HeroSprites.sprite_frames(_base) if _base != "" else null
 	if frames == null:
-		# Fallback geometrico (so se faltar sprite no manifest).
-		body.visible = true
-		initial_label.visible = true
-		name_label.visible = true
-		note_label.visible = true
+		# Sem sprite aprovado: forma sombra própria (v0.3), nunca corpo
+		# repetido de outro herói.
+		body.visible = false
+		initial_label.visible = false
+		name_label.visible = false
+		note_label.visible = false
 		animation_slot.visible = false
-		body.color = Color.html(String(_hero.get("color", "#888888")))
-		initial_label.text = String(_hero.get("name", "?")).substr(0, 1)
-		name_label.text = String(_hero.get("name", "Heroi"))
-		note_label.text = "sem sprite"
+		if _shadow == null:
+			_shadow = ShadowFighter.new()
+			add_child(_shadow)
+		_shadow.visible = true
+		_shadow.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		_shadow.display_scale = display_scale
+		_shadow.set_hero(_hero, _flip, silhouette)
+		aura.color = HeroSprites.energy_color(hero_id)
+		_layout()
+		queue_redraw()
 		return
+	if _shadow != null:
+		_shadow.visible = false
 	body.visible = false
 	initial_label.visible = false
 	name_label.visible = false
@@ -88,7 +99,16 @@ func _apply() -> void:
 
 
 func _layout() -> void:
-	if not is_node_ready() or _info.is_empty():
+	if not is_node_ready():
+		return
+	if _shadow != null and _shadow.visible:
+		_shadow.display_scale = display_scale
+		_shadow.position = Vector2(_lunge_offset, 0)
+		_shadow.size = size
+		var feet_y2: float = size.y - GROUND_MARGIN * display_scale
+		aura.position = Vector2(size.x * _anchor_x(), feet_y2 - 4.0)
+		return
+	if _info.is_empty():
 		return
 	var scale_factor: float = float(_info.get("scale", 1.0)) * display_scale
 	animation_slot.scale = Vector2.ONE * scale_factor
@@ -101,8 +121,8 @@ func _layout() -> void:
 
 
 func _draw() -> void:
-	if _info.is_empty():
-		return
+	if _info.is_empty() or (_shadow != null and _shadow.visible):
+		return # a sombra desenha o proprio chao/anel
 	var center: Vector2 = Vector2(size.x * _anchor_x(),
 		size.y - GROUND_MARGIN * display_scale + 3.0)
 	draw_set_transform(center, 0.0, Vector2(1.0, 0.26))
@@ -142,12 +162,15 @@ func _setup_aura() -> void:
 ## Aura subindo + particulas orbitando = ultimate pronto (100 de energia).
 func set_ult_ready(ready: bool) -> void:
 	if is_node_ready():
-		aura.emitting = ready and animation_slot.visible
+		aura.emitting = ready and (animation_slot.visible
+			or (_shadow != null and _shadow.visible))
 
 
 ## Toca animacao do conjunto aprovado. Retorna a duracao real em segundos
 ## (ja dividida pelo speed_scale) para a tela sincronizar VFX/som.
 func play_anim(anim_name: String, speed_scale: float = 1.0) -> float:
+	if _shadow != null and _shadow.visible:
+		return _shadow.play_anim(anim_name, speed_scale)
 	if animation_slot == null or animation_slot.sprite_frames == null \
 			or not animation_slot.sprite_frames.has_animation(anim_name):
 		return 0.0
@@ -157,6 +180,8 @@ func play_anim(anim_name: String, speed_scale: float = 1.0) -> float:
 
 
 func current_anim() -> String:
+	if _shadow != null and _shadow.visible:
+		return _shadow.current_anim()
 	if animation_slot == null:
 		return ""
 	return String(animation_slot.animation)
@@ -164,7 +189,16 @@ func current_anim() -> String:
 
 ## Flash branco no alvo + empurrao curto (game feel do impacto).
 func flash_hit(direction: float) -> void:
-	if silhouette or animation_slot == null or not animation_slot.visible:
+	if silhouette:
+		return
+	if _shadow != null and _shadow.visible:
+		_shadow.flash_hit(direction)
+		var base_off: float = _lunge_offset
+		var knock2: Tween = create_tween()
+		knock2.tween_property(self, "_lunge_offset", base_off + direction * 16.0, 0.06)
+		knock2.tween_property(self, "_lunge_offset", base_off, 0.18)
+		return
+	if animation_slot == null or not animation_slot.visible:
 		return
 	animation_slot.modulate = Color(2.2, 2.2, 2.2)
 	var tween: Tween = create_tween()
@@ -200,7 +234,17 @@ func _anchor_x() -> float:
 
 
 func sprite_frames() -> SpriteFrames:
+	if _shadow != null and _shadow.visible:
+		return null # cut-in de sombra usa o proprio lutador-sombra
 	return animation_slot.sprite_frames if animation_slot != null else null
+
+
+func is_shadow() -> bool:
+	return _shadow != null and _shadow.visible
+
+
+func shadow_fighter() -> Control:
+	return _shadow
 
 
 func axis() -> Vector2:

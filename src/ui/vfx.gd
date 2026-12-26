@@ -9,6 +9,9 @@ extends Control
 ##   Flash forte no maximo ~3x/s (limite de fotossensibilidade).
 ## VFX foi isentado de aprovacao previa pelo Felipe (26/12/2026).
 
+const ShadowFighter = preload("res://src/ui/shadow_fighter.gd")
+const GameFont = preload("res://src/ui/game_font.gd")
+
 const MAX_PARTICLES: int = 260
 const MAX_PARTICLES_REDUCED: int = 90
 const MAX_RINGS: int = 24
@@ -33,6 +36,7 @@ var _cutin: Dictionary = {}
 var _cutin_root: Control
 var _cutin_dim: ColorRect
 var _cutin_sprite: AnimatedSprite2D
+var _cutin_shadow: Control = null
 var _cutin_band: ColorRect
 var _cutin_title: Label
 var _cutin_subtitle: Label
@@ -49,6 +53,8 @@ func _ready() -> void:
 		label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
 		label.add_theme_constant_override("outline_size", 8)
+		if GameFont.display() != null:
+			label.add_theme_font_override("font", GameFont.display())
 		add_child(label)
 		_damage_labels.append({"label": label, "pos": Vector2.ZERO,
 			"vel": Vector2.ZERO, "life": 0.0, "max_life": 1.0})
@@ -217,12 +223,16 @@ func _build_cutin() -> void:
 	_cutin_sprite.centered = false
 	_cutin_root.add_child(_cutin_sprite)
 	_cutin_title = Label.new()
+	if GameFont.display() != null:
+		_cutin_title.add_theme_font_override("font", GameFont.display())
 	_cutin_title.add_theme_font_size_override("font_size", 54)
 	_cutin_title.add_theme_color_override("font_color", Color(1, 1, 1))
 	_cutin_title.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
 	_cutin_title.add_theme_constant_override("outline_size", 10)
 	_cutin_root.add_child(_cutin_title)
 	_cutin_subtitle = Label.new()
+	if GameFont.display() != null:
+		_cutin_subtitle.add_theme_font_override("font", GameFont.display())
 	_cutin_subtitle.add_theme_font_size_override("font_size", 30)
 	_cutin_subtitle.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
 	_cutin_subtitle.add_theme_constant_override("outline_size", 8)
@@ -237,6 +247,9 @@ func show_cutin(frames: SpriteFrames, axis: Vector2, sprite_scale: float,
 	_cutin = {"t": 0.0, "duration": duration, "color": color, "flip": flip}
 	_cutin_root.visible = true
 	_cutin_band.color = Color(color.r, color.g, color.b, 0.85)
+	if _cutin_shadow != null:
+		_cutin_shadow.visible = false
+	_cutin_sprite.visible = true
 	_cutin_sprite.sprite_frames = frames
 	_cutin_sprite.offset = -axis
 	_cutin_sprite.scale = Vector2.ONE * sprite_scale * 2.1
@@ -248,6 +261,76 @@ func show_cutin(frames: SpriteFrames, axis: Vector2, sprite_scale: float,
 	_cutin_subtitle.text = hero_name
 	_cutin_subtitle.add_theme_color_override("font_color", color)
 	_update_cutin(0.0)
+
+
+## Cut-in de ultimate de heroi-sombra: silhueta gigante + nome da tecnica.
+func show_cutin_shadow(hero: Dictionary, flip: bool, technique: String,
+		color: Color, duration: float = 1.05) -> void:
+	_cutin = {"t": 0.0, "duration": duration, "color": color, "flip": flip,
+		"shadow": true}
+	_cutin_root.visible = true
+	_cutin_band.color = Color(color.r, color.g, color.b, 0.85)
+	_cutin_sprite.visible = false
+	if _cutin_shadow == null:
+		_cutin_shadow = ShadowFighter.new()
+		_cutin_root.add_child(_cutin_shadow)
+	_cutin_shadow.visible = true
+	_cutin_shadow.display_scale = 2.6
+	_cutin_shadow.size = Vector2(560, 540)
+	_cutin_shadow.set_hero(hero, flip)
+	_cutin_shadow.play_anim("ultimate")
+	_cutin_title.text = technique.to_upper()
+	_cutin_subtitle.text = String(hero.get("name", ""))
+	_cutin_subtitle.add_theme_color_override("font_color", color)
+	_update_cutin(0.0)
+
+
+## Cura: cruzes verdes subindo + numero verde.
+func heal_fx(pos: Vector2, amount: int) -> void:
+	aura_burst(pos + Vector2(0, 40), Color.html("#3ddc6e"), 22)
+	ring(pos + Vector2(0, 30), Color.html("#3ddc6e"), 80.0, 5.0, 0.45)
+	_float_text(pos, "+%d" % amount, Color.html("#5aff8a"), 34)
+
+
+## Revive: pilar de luz dourado + anel grande.
+func revive_fx(pos: Vector2) -> void:
+	beam(pos + Vector2(0, -340), pos + Vector2(0, 30), Color.html("#ffd23f"), 46.0, 0.7)
+	aura_burst(pos + Vector2(0, 40), Color.html("#ffd23f"), 34)
+	ring(pos + Vector2(0, 30), Color.html("#ffd23f"), 120.0, 7.0, 0.6)
+	flash(Color.html("#ffd23f"), 0.18, true)
+	_float_text(pos, "VOLTOU!", Color.html("#ffd23f"), 36)
+
+
+## Chefao muda de fase: explosao de aura + aviso.
+func boss_phase_fx(pos: Vector2, color: Color) -> void:
+	burst(pos, color, 40, 420.0, 7.0, 0.7)
+	sparks(pos, color, 18, 640.0)
+	ring(pos, color, 170.0, 9.0, 0.55)
+	ring(pos, Color(1, 1, 1, 0.85), 110.0, 5.0, 0.45)
+	flash(color, 0.22, true)
+	shake(11.0)
+	_float_text(pos + Vector2(0, -70), "FASE 2!", Color.html("#ff5a5a"), 44)
+
+
+func _float_text(pos: Vector2, text: String, color: Color, font_size: int) -> void:
+	var slot: Dictionary = {}
+	for entry in _damage_labels:
+		if float(entry["life"]) <= 0.0:
+			slot = entry
+			break
+	if slot.is_empty():
+		slot = _damage_labels[0]
+	var label: Label = slot["label"]
+	label.text = text
+	label.add_theme_font_size_override("font_size", font_size)
+	label.add_theme_color_override("font_color", color)
+	slot["pos"] = pos + Vector2(0, -60)
+	label.size = label.get_minimum_size()
+	label.position = (slot["pos"] as Vector2) - label.size * 0.5
+	label.visible = true
+	slot["vel"] = Vector2(0, -110.0)
+	slot["life"] = 1.0
+	slot["max_life"] = 1.0
 
 
 func cutin_active() -> bool:
@@ -279,6 +362,8 @@ func _update_cutin(delta: float) -> void:
 	if flip:
 		sprite_x = view.x - sprite_x
 	_cutin_sprite.position = Vector2(sprite_x, view.y * 0.86)
+	if _cutin_shadow != null and _cutin_shadow.visible:
+		_cutin_shadow.position = Vector2(sprite_x - 280.0, view.y * 0.86 - 520.0)
 	_cutin_band.position = Vector2(0, view.y * 0.60)
 	_cutin_band.size = Vector2(view.x * k, 128)
 	_cutin_title.position = Vector2(view.x * 0.44, view.y * 0.615)

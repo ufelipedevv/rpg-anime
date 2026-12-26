@@ -1,13 +1,13 @@
 extends RefCounted
 ## Save versionado e serializável (JSON). Pronto para, no futuro, o mesmo
 ## formato ir para servidor sem mudar IDs nem campos.
-## Versão atual: 1. Migracao: versão antiga ganha campos novos com padrao;
+## Versão atual: 2 (v0.3: capitulos, Torre, velocidade de batalha). Migracao: versão antiga ganha campos novos com padrao;
 ## versão mais nova que a conhecida e recusada (nao apaga progresso).
 
 const GameData = preload("res://src/data/game_data.gd")
 const SummonCore = preload("res://src/core/summon_core.gd")
 
-const CURRENT_VERSION: int = 1
+const CURRENT_VERSION: int = 2
 const SAVE_PATH: String = "user://save_v1.json"
 
 var data: Dictionary = {}
@@ -29,6 +29,11 @@ static func default_data() -> Dictionary:
 		"wins": 0,
 		"reduce_fx": false, # acessibilidade: reduzir shake/flash/particulas
 		"losses": 0,
+		"cleared_nodes": {}, # node_id -> true (mapa de capitulos v0.3)
+		"tower_best": 0, # maior andar vencido na Torre
+		"tower_floor": 1, # proximo andar a tentar
+		"battle_speed": 1, # 1 ou 2 (animacoes da batalha)
+		"seen_dialogues": {}, # dialogue_id -> true
 	}
 
 

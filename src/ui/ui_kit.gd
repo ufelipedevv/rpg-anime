@@ -5,6 +5,8 @@ extends RefCounted
 
 const GameData = preload("res://src/data/game_data.gd")
 const HeroSprites = preload("res://src/ui/hero_sprites.gd")
+const ShadowFighter = preload("res://src/ui/shadow_fighter.gd")
+const GameFont = preload("res://src/ui/game_font.gd")
 
 const INK: Color = Color(0.98, 0.98, 1.0)
 const MUTED: Color = Color(0.78, 0.80, 0.90)
@@ -18,10 +20,14 @@ static func rarity_color(rarity: String) -> Color:
 	return Color.html(String(GameData.RARITIES.get(rarity, {}).get("color", "#9aa0a6")))
 
 
+## display=true usa a fonte Black (titulos/botoes); texto corrido usa Bold.
 static func label(text: String, font_size: int = 20, color: Color = INK,
-		outline: int = 0) -> Label:
+		outline: int = 0, display: bool = false) -> Label:
 	var l: Label = Label.new()
 	l.text = text
+	var font: Font = GameFont.display() if display else GameFont.body()
+	if font != null:
+		l.add_theme_font_override("font", font)
 	l.add_theme_font_size_override("font_size", font_size)
 	l.add_theme_color_override("font_color", color)
 	if outline > 0:
@@ -64,6 +70,8 @@ static func big_button(text: String, base_color: Color, font_size: int = 24,
 	var button: Button = Button.new()
 	button.text = text
 	button.custom_minimum_size = Vector2(0, min_height)
+	if GameFont.display() != null:
+		button.add_theme_font_override("font", GameFont.display())
 	button.add_theme_font_size_override("font_size", font_size)
 	button.add_theme_color_override("font_color", Color.WHITE)
 	button.add_theme_color_override("font_hover_color", Color.WHITE)
@@ -91,6 +99,14 @@ static func big_button(text: String, base_color: Color, font_size: int = 24,
 	button.add_theme_stylebox_override("pressed", pressed)
 	button.add_theme_stylebox_override("disabled", disabled)
 	button.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	# Brilho de vidro na metade de cima (visual mobile premium).
+	var gloss: ColorRect = ColorRect.new()
+	gloss.color = Color(1, 1, 1, 0.16)
+	gloss.set_anchors_preset(Control.PRESET_TOP_WIDE)
+	gloss.offset_bottom = min_height * 0.42
+	gloss.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	button.add_child(gloss)
+	button.clip_contents = true
 	return button
 
 
@@ -178,6 +194,11 @@ static func hp_color(fraction: float) -> Color:
 static func portrait_texture(hero_id: String) -> Texture2D:
 	if _portrait_cache.has(hero_id):
 		return _portrait_cache[hero_id]
+	if not HeroSprites.has_approved_sprite(hero_id):
+		var shadow_tex: Texture2D = ShadowFighter.portrait_texture(hero_id,
+			HeroSprites.energy_color(hero_id))
+		_portrait_cache[hero_id] = shadow_tex
+		return shadow_tex
 	var base: String = HeroSprites.base_for(hero_id)
 	var frames: SpriteFrames = HeroSprites.sprite_frames(base) if base != "" else null
 	if frames == null or not frames.has_animation("idle"):
@@ -209,3 +230,40 @@ static func portrait(hero_id: String, size_px: float, flip: bool = false,
 	else:
 		rect.modulate = HeroSprites.tint_for(hero_id)
 	return rect
+
+
+## Estrelas do heroi: "★★★☆☆" (fragmentos viram estrela, v0.3).
+static func stars_text(stars: int) -> String:
+	var out: String = ""
+	for i in GameData.MAX_STARS:
+		out += "★" if i < stars else "☆"
+	return out
+
+
+## Barra de progresso fina com rotulo (pity, fragmentos).
+static func progress_bar(fraction: float, fill: Color, height: float = 12.0) -> Control:
+	var holder: Control = Control.new()
+	holder.custom_minimum_size = Vector2(0, height)
+	holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var bg: Panel = Panel.new()
+	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var bg_style: StyleBoxFlat = StyleBoxFlat.new()
+	bg_style.bg_color = Color(0.03, 0.03, 0.09, 0.9)
+	bg_style.set_corner_radius_all(int(height * 0.5))
+	bg_style.border_color = Color(1, 1, 1, 0.28)
+	bg_style.set_border_width_all(1)
+	bg.add_theme_stylebox_override("panel", bg_style)
+	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	holder.add_child(bg)
+	var fill_panel: Panel = Panel.new()
+	fill_panel.set_anchors_preset(Control.PRESET_CENTER_LEFT)
+	fill_panel.anchor_right = clampf(fraction, 0.0, 1.0)
+	fill_panel.offset_top = -height * 0.5
+	fill_panel.offset_bottom = height * 0.5
+	var fill_style: StyleBoxFlat = StyleBoxFlat.new()
+	fill_style.bg_color = fill
+	fill_style.set_corner_radius_all(int(height * 0.5))
+	fill_panel.add_theme_stylebox_override("panel", fill_style)
+	fill_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	holder.add_child(fill_panel)
+	return holder

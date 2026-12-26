@@ -10,41 +10,26 @@ extends RefCounted
 ## Canvas unico por heroi com o eixo MUGEN (pes) em posicao fixa: todo frame
 ## de toda animacao compartilha a mesma ancora, ninguem flutua nem pula.
 ##
-## Heroi sem pack proprio (comuns/incomuns/etc. e inimigos da arena) reusa um
-## dos 3 conjuntos aprovados com recolor (plano: generico usa sprite
-## recolorido; inimigo usa paleta sombria). Sprite NOVO continua exigindo
-## previa aprovada pelo Felipe antes de entrar.
+## Heroi sem sprite aprovado vira forma sombra propria (shadow_fighter.gd).
+## Sprite NOVO continua exigindo previa aprovada pelo Felipe antes de entrar.
 
 const MANIFEST_PATH: String = "res://assets/heroes/manifest.json"
 const GameData = preload("res://src/data/game_data.gd")
 
-# hero_id -> [conjunto base, tint]. Sem tint = cor original do pack.
+# SOMENTE os 3 iniciais aprovados pelo Felipe tem sprite. Todo o resto e
+# forma sombra propria (shadow_fighter.gd) ate a previa ser aprovada --
+# v0.3 acabou com o recolor de corpo repetido que ele rejeitou.
 const SPRITE_MAP: Dictionary = {
 	"hero_gokun": ["gokun", Color(1, 1, 1)],
 	"hero_naruko": ["naruko", Color(1, 1, 1)],
 	"hero_ichiro": ["ichiro", Color(1, 1, 1)],
-	"hero_ninja_aprendiz": ["naruko", Color(0.75, 0.85, 1.0)],
-	"hero_pirata_novato": ["ichiro", Color(1.0, 0.8, 0.65)],
-	"hero_guerreiro_ki": ["gokun", Color(0.85, 0.95, 1.0)],
-	"hero_shinigami_aprendiz": ["ichiro", Color(0.8, 0.8, 0.95)],
-	"hero_cacador_novato": ["gokun", Color(0.8, 1.0, 0.8)],
-	"hero_feiticeiro_aprendiz": ["naruko", Color(0.9, 0.75, 1.0)],
-	"hero_gonn": ["gokun", Color(0.75, 1.0, 0.75)],
-	"hero_renjiro": ["ichiro", Color(1.0, 0.7, 0.6)],
-	"hero_zoron": ["ichiro", Color(0.7, 1.0, 0.85)],
-	"hero_edu": ["naruko", Color(1.0, 0.75, 0.75)],
-	"hero_rufio": ["gokun", Color(1.0, 0.75, 0.75)],
-	"hero_jin": ["ichiro", Color(0.75, 0.7, 1.0)],
-	"hero_toran": ["ichiro", Color(0.85, 0.8, 1.0)],
-	"hero_goji": ["gokun", Color(0.8, 0.85, 1.0)],
-	"hero_vejiro": ["gokun", Color(0.8, 0.75, 1.0)],
-	"hero_gokun_is": ["gokun", Color(1.15, 1.15, 1.25)],
-	"hero_saito": ["naruko", Color(1.1, 1.05, 0.8)],
-	# Inimigos: mesmo sprite, paleta sombria (modulate escuro azulado).
-	"enemy_veloz": ["naruko", Color(0.55, 0.60, 0.88)],
-	"enemy_sombra": ["ichiro", Color(0.50, 0.53, 0.80)],
-	"enemy_brutamontes": ["gokun", Color(0.68, 0.56, 0.72)],
 }
+const APPROVED_IDS: Array = ["hero_gokun", "hero_naruko", "hero_ichiro"]
+
+
+static func has_approved_sprite(hero_id: String) -> bool:
+	return APPROVED_IDS.has(hero_id)
+
 
 static var _manifest: Dictionary = {}
 static var _frames_cache: Dictionary = {}
@@ -113,13 +98,10 @@ static func animation_duration(base: String, anim_name: String) -> float:
 	return ticks / 60.0
 
 
-## Cor de energia/VFX por heroi (aura, projetil, raio).
+## Cor de energia/VFX por heroi (aura, projetil, raio): cor de identidade
+## do heroi, clareada se for escura demais para brilhar na arena.
 static func energy_color(hero_id: String) -> Color:
-	match base_for(hero_id):
-		"gokun":
-			return Color.html("#ffb02e")
-		"naruko":
-			return Color.html("#3fa7ff")
-		"ichiro":
-			return Color.html("#b45cff")
-	return Color.html(String(GameData.get_hero(hero_id).get("color", "#ffffff")))
+	var c: Color = Color.html(String(GameData.get_hero(hero_id).get("color", "#ffffff")))
+	if c.get_luminance() < 0.25:
+		c = c.lightened(0.5)
+	return c

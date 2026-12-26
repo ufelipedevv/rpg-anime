@@ -54,6 +54,36 @@ const PALETTES: Dictionary = {
 		"stone": "#554a78", "stone_light": "#8478ab", "stone_dark": "#382f57",
 		"accent": "#b45cff", "mote": "#d9c2ff",
 	},
+	"capitulo": {
+		"sky": ["#0d2a3a", "#14505e", "#2e7d6e", "#ffb36b"],
+		"sun": "#ffe3a3", "sun_core": "#fff8e0", "sun_y": 0.36, "sun_r": 0.135,
+		"cloud": "#123a4a", "cloud_lit": "#ffd0a0",
+		"mount_far": "#1e4a52", "mount_near": "#122e3a",
+		"stand": ["#1d4450", "#245260", "#193a46", "#2c5e6c", "#152e3a"],
+		"wall": "#10262e", "banner": ["#ffb02e", "#43d17c", "#ff5a7a", "#3fa7ff"],
+		"stone": "#5a6e66", "stone_light": "#8ba396", "stone_dark": "#3a4a44",
+		"accent": "#43d17c", "mote": "#d9ffd9",
+	},
+	"torre": {
+		"sky": ["#05081f", "#101a44", "#24356e", "#4a3a7d"],
+		"sun": "#dfe8ff", "sun_core": "#ffffff", "sun_y": 0.26, "sun_r": 0.095,
+		"cloud": "#0e1638", "cloud_lit": "#8aa8e0",
+		"mount_far": "#1c2a5e", "mount_near": "#101a3d",
+		"stand": ["#1a2450", "#212c60", "#161e44", "#28346e", "#121838"],
+		"wall": "#0d1330", "banner": ["#f5b921", "#b45cff", "#3fa7ff", "#ff5a7a"],
+		"stone": "#4a5478", "stone_light": "#7787b0", "stone_dark": "#2e3654",
+		"accent": "#f5b921", "mote": "#ffe9b0",
+	},
+	"chefao": {
+		"sky": ["#160a1e", "#2e0f2e", "#5e1a3a", "#c94a3a"],
+		"sun": "#ffb08a", "sun_core": "#ffe0c9", "sun_y": 0.38, "sun_r": 0.15,
+		"cloud": "#200e2c", "cloud_lit": "#ff8a6a",
+		"mount_far": "#3d1a3d", "mount_near": "#24102a",
+		"stand": ["#33163d", "#3f1c4a", "#2a1233", "#4a2254", "#200e29"],
+		"wall": "#1a0b21", "banner": ["#ff4a4a", "#f5b921", "#b45cff", "#ff8c2e"],
+		"stone": "#5e4a5e", "stone_light": "#8d728d", "stone_dark": "#3d2e3d",
+		"accent": "#ff4a4a", "mote": "#ffb0a0",
+	},
 	"colecao": {
 		"sky": ["#0c1838", "#1a2c5e", "#2c447d", "#5a5a8a"],
 		"sun": "#dfe8ff", "sun_core": "#ffffff", "sun_y": 0.32, "sun_r": 0.10,
@@ -207,7 +237,9 @@ func _draw() -> void:
 	var plat_ry: float = h * 0.205
 
 	_draw_sky(pal, w, h, horizon)
+	_draw_sun_rays(pal, w, h)
 	_draw_sun(pal, w, h)
+	_draw_birds(w, h)
 	_draw_clouds(pal, w, h)
 	_draw_mountains(pal, w, h, horizon)
 	_draw_stands(pal, center, plat_rx, plat_ry, h)
@@ -218,6 +250,7 @@ func _draw() -> void:
 	var accent: Color = Color.html(String(pal["accent"]))
 	draw_texture_rect(_glow_texture, glow_rect, false,
 		Color(accent.r, accent.g, accent.b, 0.16))
+	_draw_foreground(pal, w, h)
 	draw_texture_rect(_vignette_texture, Rect2(Vector2.ZERO, size), false,
 		Color(0.02, 0.01, 0.08, 0.85))
 
@@ -491,3 +524,70 @@ func _draw_platform(pal: Dictionary, center: Vector2, rx: float, ry: float,
 	draw_texture_rect(_glow_texture,
 		Rect2(center - Vector2(w * 0.30, h * 0.16), Vector2(w * 0.60, h * 0.32)),
 		false, Color(1.0, 0.75, 0.45, 0.20))
+
+
+## Raios de luz saindo do sol/lua (profundidade de anime).
+func _draw_sun_rays(pal: Dictionary, w: float, h: float) -> void:
+	var pos: Vector2 = Vector2(w * 0.5, h * float(pal["sun_y"]))
+	var sun: Color = Color.html(String(pal["sun"]))
+	for i in 12:
+		var a: float = float(i) / 12.0 * TAU + 0.13
+		var spread: float = 0.045
+		var len: float = h * (0.85 if i % 2 == 0 else 0.6)
+		var pts: PackedVector2Array = PackedVector2Array([
+			pos,
+			pos + Vector2(cos(a - spread), sin(a - spread)) * len,
+			pos + Vector2(cos(a + spread), sin(a + spread)) * len])
+		draw_colored_polygon(pts, Color(sun.r, sun.g, sun.b, 0.05))
+
+
+func _draw_birds(w: float, h: float) -> void:
+	var bird: Color = Color(0.05, 0.05, 0.14, 0.75)
+	var spots: Array = [[0.22, 0.18, 9.0], [0.28, 0.14, 7.0], [0.74, 0.16, 8.0],
+		[0.80, 0.21, 6.0], [0.66, 0.11, 6.0]]
+	for spot in spots:
+		var c: Vector2 = Vector2(float(spot[0]) * w, float(spot[1]) * h)
+		var s: float = float(spot[2])
+		draw_polyline(PackedVector2Array([c + Vector2(-s, 0), c + Vector2(-s * 0.3, -s * 0.45),
+			c, c + Vector2(s * 0.3, -s * 0.45), c + Vector2(s, 0)]), bird, 2.4)
+
+
+## Primeiro plano: pedras e capim silhueta nos cantos + lanternas penduradas.
+func _draw_foreground(pal: Dictionary, w: float, h: float) -> void:
+	var dark: Color = Color.html(String(pal["wall"])).darkened(0.35)
+	dark.a = 0.92
+	for side in [-1.0, 1.0]:
+		var base_x: float = w * 0.5 + side * w * 0.5
+		var rock: PackedVector2Array = PackedVector2Array([
+			Vector2(base_x, h), Vector2(base_x - side * w * 0.10, h),
+			Vector2(base_x - side * w * 0.075, h * 0.93),
+			Vector2(base_x - side * w * 0.035, h * 0.905),
+			Vector2(base_x, h * 0.94)])
+		draw_colored_polygon(rock, dark)
+		var rng: RandomNumberGenerator = RandomNumberGenerator.new()
+		rng.seed = 99 if side < 0.0 else 123
+		for i in 26:
+			var gx: float = base_x - side * rng.randf_range(0.0, w * 0.085)
+			var gh: float = rng.randf_range(h * 0.03, h * 0.085)
+			var lean: float = rng.randf_range(-9.0, 9.0)
+			draw_line(Vector2(gx, h + 2), Vector2(gx + lean, h - gh), dark, 3.2)
+	# Cordao de lanternas no topo (festival da arena).
+	var accent: Color = Color.html(String(pal["accent"]))
+	for row in 2:
+		var y0: float = h * (0.018 + 0.042 * float(row))
+		var sag: float = h * 0.045
+		var prev: Vector2 = Vector2(-10, y0)
+		for i in range(1, 25):
+			var frac: float = float(i) / 24.0
+			var pos: Vector2 = Vector2(frac * w, y0 + sin(frac * PI) * sag)
+			draw_line(prev, pos, Color(0.05, 0.04, 0.12, 0.8), 2.0)
+			prev = pos
+			if i % 2 == 0 and i < 24:
+				var warm: Color = Color(1.0, 0.72, 0.35) if (i / 2 + row) % 3 != 0 else accent
+				draw_texture_rect(_glow_texture,
+					Rect2(pos - Vector2(26, 26), Vector2(52, 52)), false,
+					Color(warm.r, warm.g, warm.b, 0.38))
+				draw_set_transform(pos + Vector2(0, 9), 0.0, Vector2(0.78, 1.0))
+				draw_circle(Vector2.ZERO, 7.0, Color(warm.r, warm.g, warm.b, 0.9))
+				draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+				draw_rect(Rect2(pos + Vector2(-4, -2), Vector2(8, 4)), dark)

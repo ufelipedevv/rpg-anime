@@ -22,6 +22,8 @@ var winner: String = "" # "" | "player" | "enemy"
 var action_count: int = 0
 var seed_value: int = 0
 var rng: RandomNumberGenerator = RandomNumberGenerator.new()
+var items: Dictionary = {} # item_id -> estoque restante (limitado por batalha)
+var enemy_mult: float = 1.0
 
 
 ## Formula pura (testavel com numero exato):
@@ -36,37 +38,56 @@ static func calculate_damage(atk: int, power: float, defense: int, variance: flo
 	return maxi(1, int(round(raw)))
 
 
-func setup(player_hero_ids: Array, enemy_hero_ids: Array, battle_seed: int) -> void:
+## options (v0.3): {"enemy_mult": float, "player_stars": {hero_id: estrelas}}
+func setup(player_hero_ids: Array, enemy_hero_ids: Array, battle_seed: int,
+		options: Dictionary = {}) -> void:
 	seed_value = battle_seed
 	rng.seed = battle_seed
 	combatants.clear()
 	winner = ""
 	action_count = 0
 	round_number = 1
+	enemy_mult = float(options.get("enemy_mult", 1.0))
+	var player_stars: Dictionary = options.get("player_stars", {})
+	items.clear()
+	for item_id in GameData.ITEM_ORDER:
+		items[String(item_id)] = int(GameData.ITEMS[item_id]["stock"])
 	for i in player_hero_ids.size():
-		combatants.append(_make_combatant("player", i, String(player_hero_ids[i])))
+		var hero_id: String = String(player_hero_ids[i])
+		combatants.append(_make_combatant("player", i, hero_id,
+			GameData.star_multiplier(int(player_stars.get(hero_id, 0)))))
 	for i in enemy_hero_ids.size():
-		combatants.append(_make_combatant("enemy", i, String(enemy_hero_ids[i])))
+		combatants.append(_make_combatant("enemy", i, String(enemy_hero_ids[i]),
+			enemy_mult))
 	queue = _sorted_alive_uids()
 	_advance_to_next()
 
 
-func _make_combatant(team: String, slot: int, hero_id: String) -> Dictionary:
+func _make_combatant(team: String, slot: int, hero_id: String,
+		stat_mult: float = 1.0) -> Dictionary:
 	var hero: Dictionary = GameData.get_hero(hero_id)
+	# Balanceamento v0.3 (tabela automatica): inimigo com +35% HP e -30% ATK
+	# para a batalha durar 2-4 min sem apagar a equipe.
+	var hp_factor: float = stat_mult * (1.35 if team == "enemy" else 1.0)
+	var hp: int = int(round(float(hero.get("hp", 100)) * hp_factor))
 	return {
 		"uid": "%s_%d:%s" % [team, slot, hero_id],
 		"hero_id": hero_id,
 		"name": String(hero.get("name", hero_id)),
 		"team": team,
 		"slot": slot,
-		"hp": int(hero.get("hp", 100)),
-		"max_hp": int(hero.get("hp", 100)),
-		"atk": int(hero.get("atk", 10)),
+		"hp": hp,
+		"max_hp": hp,
+		"atk": int(round(float(hero.get("atk", 10)) * (1.0 + (stat_mult - 1.0) * 0.55)
+			* (0.70 if team == "enemy" else 1.0))),
 		"def": int(hero.get("def", 0)),
 		"speed": int(hero.get("speed", 50)),
 		"energy": STARTING_ENERGY,
 		"defending": false,
 		"alive": true,
+		"boss": bool(hero.get("boss", false)),
+		"scale": float(hero.get("scale", 1.0)),
+		"phase2": false,
 	}
 
 
@@ -220,6 +241,16 @@ func apply_action(actor_uid: String, kind: String, target_uid: String = "") -> D
 					"type": "defeated", "target_uid": String(target["uid"]),
 					"target_name": String(target["name"]),
 				})
+			elif bool(target.get("boss", false)) and not bool(target.get("phase2", false)) \
+					and int(target["hp"]) * 2 <= int(target["max_hp"]):
+				# Chefao muda na metade da vida (meta do plano): +25% ATK, aura nova.
+				target["phase2"] = true
+				target["atk"] = int(round(float(target["atk"]) * 1.25))
+				target["energy"] = clampi(int(target["energy"]) + 40, 0, MAX_ENERGY)
+				events.append({
+					"type": "boss_phase", "target_uid": String(target["uid"]),
+					"target_name": String(target["name"]),
+				})
 
 	_check_winner()
 	if not is_finished():
@@ -244,6 +275,86 @@ func _resolve_targets(actor: Dictionary, ability: Dictionary, target_uid: String
 	return [opponents[0]]
 
 
+## Itens de batalha (v0.3): estoque limitado, usar gasta o turno.
+## Alvo automatico inteligente: cura = aliado vivo mais ferido;
+## energia = quem usa; revive = primeiro aliado caido.
+func can_use_item(actor_uid: String, item_id: String) -> Dictionary:
+	if is_finished():
+		return {"ok": false, "error": "batalha_encerrada"}
+	var actor: Dictionary = get_combatant(actor_uid)
+	if actor.is_empty() or not bool(actor["alive"]) or actor_uid != current_uid:
+		return {"ok": false, "error": "nao_e_o_turno"}
+	if not GameData.ITEMS.has(item_id) or int(items.get(item_id, 0)) <= 0:
+		return {"ok": false, "error": "sem_item"}
+	if item_id == "item_revive" and _first_fallen_ally(actor).is_empty():
+		return {"ok": false, "error": "ninguem_caido"}
+	if item_id == "item_cura" and _most_hurt_ally(actor).is_empty():
+		return {"ok": false, "error": "ninguem_ferido"}
+	return {"ok": true, "error": ""}
+
+
+func _most_hurt_ally(actor: Dictionary) -> Dictionary:
+	var best: Dictionary = {}
+	var best_frac: float = 1.0
+	for c in combatants:
+		if String(c["team"]) == String(actor["team"]) and bool(c["alive"]):
+			var frac: float = float(c["hp"]) / float(maxi(1, int(c["max_hp"])))
+			if frac < best_frac:
+				best_frac = frac
+				best = c
+	return best if best_frac < 0.999 else {}
+
+
+func _first_fallen_ally(actor: Dictionary) -> Dictionary:
+	for c in combatants:
+		if String(c["team"]) == String(actor["team"]) and not bool(c["alive"]):
+			return c
+	return {}
+
+
+func apply_item(actor_uid: String, item_id: String) -> Dictionary:
+	var check: Dictionary = can_use_item(actor_uid, item_id)
+	if not bool(check["ok"]):
+		return {"ok": false, "error": String(check["error"]), "events": [], "winner": winner}
+	var actor: Dictionary = get_combatant(actor_uid)
+	var item: Dictionary = GameData.ITEMS[item_id]
+	items[item_id] = int(items[item_id]) - 1
+	action_count += 1
+	var events: Array = []
+	var target: Dictionary = actor
+	match item_id:
+		"item_cura":
+			target = _most_hurt_ally(actor)
+			var healed: int = mini(int(item["heal"]), int(target["max_hp"]) - int(target["hp"]))
+			target["hp"] = int(target["hp"]) + healed
+			events.append({"type": "heal", "actor_uid": actor_uid,
+				"actor_name": String(actor["name"]), "target_uid": String(target["uid"]),
+				"target_name": String(target["name"]), "amount": healed,
+				"technique": String(item["name"])})
+		"item_energia":
+			actor["energy"] = clampi(int(actor["energy"]) + int(item["energy"]), 0, MAX_ENERGY)
+			events.append({"type": "energy", "actor_uid": actor_uid,
+				"actor_name": String(actor["name"]), "target_uid": actor_uid,
+				"target_name": String(actor["name"]), "amount": int(item["energy"]),
+				"technique": String(item["name"])})
+		"item_revive":
+			target = _first_fallen_ally(actor)
+			target["alive"] = true
+			target["hp"] = maxi(1, int(round(float(target["max_hp"]) *
+				float(item["revive_hp_percent"]) / 100.0)))
+			target["energy"] = STARTING_ENERGY
+			events.append({"type": "revive", "actor_uid": actor_uid,
+				"actor_name": String(actor["name"]), "target_uid": String(target["uid"]),
+				"target_name": String(target["name"]), "amount": int(target["hp"]),
+				"technique": String(item["name"])})
+	_check_winner()
+	if not is_finished():
+		_advance_to_next()
+	else:
+		current_uid = ""
+	return {"ok": true, "error": "", "events": events, "winner": winner}
+
+
 ## IA simples (inimigo comum): ultimate se cheio, especial as vezes, senao
 ## básico no alvo vivo mais fraco. Erra como jogador medio: 30% mira aleatorio.
 func choose_ai_action(actor_uid: String) -> Dictionary:
@@ -254,7 +365,7 @@ func choose_ai_action(actor_uid: String) -> Dictionary:
 	var energy: int = int(actor["energy"])
 	if energy >= MAX_ENERGY:
 		kind = "ultimate"
-	elif energy >= 35 and rng.randf() < 0.55:
+	elif energy >= 35 and rng.randf() < 0.40:
 		kind = "special"
 	var opponents: Array = []
 	for c in combatants:
@@ -275,7 +386,9 @@ func choose_ai_action(actor_uid: String) -> Dictionary:
 # ------------------------------------------------------------- serialização
 func to_dict() -> Dictionary:
 	return {
-		"version": 1,
+		"version": 2,
+		"items": items.duplicate(),
+		"enemy_mult": enemy_mult,
 		"seed": seed_value,
 		"rng_state": str(rng.state), # string: int64 não cabe exato em JSON number
 		"combatants": combatants.duplicate(true),
@@ -288,8 +401,10 @@ func to_dict() -> Dictionary:
 
 
 func from_dict(data: Dictionary) -> bool:
-	if int(data.get("version", 0)) != 1:
+	if int(data.get("version", 0)) < 1 or int(data.get("version", 0)) > 2:
 		return false
+	items = (data.get("items", {}) as Dictionary).duplicate()
+	enemy_mult = float(data.get("enemy_mult", 1.0))
 	seed_value = int(data.get("seed", 0))
 	rng.seed = seed_value
 	rng.state = int(String(data.get("rng_state", "0")))
