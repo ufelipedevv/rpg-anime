@@ -1,13 +1,14 @@
 extends RefCounted
 ## Save versionado e serializável (JSON). Pronto para, no futuro, o mesmo
 ## formato ir para servidor sem mudar IDs nem campos.
-## Versão atual: 2 (v0.3: capitulos, Torre, velocidade de batalha). Migracao: versão antiga ganha campos novos com padrao;
-## versão mais nova que a conhecida e recusada (nao apaga progresso).
+## Versão atual: 3 (v0.4: XP/nivel por heroi, tutorial, volumes e acessibilidade
+## separada). Migracao: versão antiga ganha campos novos com padrao e nada se
+## perde; versão mais nova que a conhecida e recusada (nao apaga progresso).
 
 const GameData = preload("res://src/data/game_data.gd")
 const SummonCore = preload("res://src/core/summon_core.gd")
 
-const CURRENT_VERSION: int = 2
+const CURRENT_VERSION: int = 3
 const SAVE_PATH: String = "user://save_v1.json"
 
 var data: Dictionary = {}
@@ -34,6 +35,13 @@ static func default_data() -> Dictionary:
 		"tower_floor": 1, # proximo andar a tentar
 		"battle_speed": 1, # 1 ou 2 (animacoes da batalha)
 		"seen_dialogues": {}, # dialogue_id -> true
+		"hero_xp": {}, # hero_id -> XP total (nivel derivado pela curva, v0.4)
+		"tutorial_done": false, # tutorial guiado da primeira batalha
+		"music_volume": 70, # 0-100 (bus Music)
+		"sfx_volume": 90, # 0-100 (bus SFX)
+		"reduce_shake": false,
+		"reduce_flash": false,
+		"reduce_particles": false,
 	}
 
 
@@ -56,6 +64,16 @@ func from_dict(raw: Dictionary) -> bool:
 	for key in pity.keys():
 		pity[key] = int(raw_pity.get(key, 0))
 	merged["pity"] = pity
+	# v0.3 -> v0.4: o toggle unico "reduce_fx" vira tres opcoes separadas,
+	# herdando o valor antigo quando as novas ainda nao existem no save.
+	if bool(raw.get("reduce_fx", false)):
+		for key in ["reduce_shake", "reduce_flash", "reduce_particles"]:
+			if not raw.has(key):
+				merged[key] = true
+	# Quem ja jogou (vitoria/derrota no save antigo) nao precisa de tutorial.
+	if not raw.has("tutorial_done") and (int(merged.get("wins", 0)) > 0
+			or int(merged.get("losses", 0)) > 0):
+		merged["tutorial_done"] = true
 	data = merged
 	return true
 

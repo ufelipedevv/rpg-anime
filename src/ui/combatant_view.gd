@@ -30,6 +30,8 @@ var _name_label: Label
 var _hp_bar: Control
 var _energy_bar: Control
 var _tag_label: Label # "ALVO" / "DEFESA" / "CAÍDO"
+var _status_row: HBoxContainer # chips de status ativo (v0.4)
+var _shield_active: bool = false
 
 
 func _init() -> void:
@@ -54,8 +56,8 @@ func setup(combatant: Dictionary, display_scale: float) -> void:
 	_hero_node.set_hero(hero, is_enemy)
 	# Placa: nome + classe, HP e energia com número dentro.
 	_plate = UiKit.panel(Color(0.05, 0.05, 0.14, 0.88), UiKit.rarity_color(String(hero["rarity"])), 2, 12, 9, 5)
-	_plate.position = Vector2((VIEW_W - 220.0) * 0.5, ARROW_ZONE)
-	_plate.size = Vector2(220, PLATE_H)
+	_plate.position = Vector2((VIEW_W - 238.0) * 0.5, ARROW_ZONE)
+	_plate.size = Vector2(238, PLATE_H)
 	_plate.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_plate)
 	var box: VBoxContainer = VBoxContainer.new()
@@ -67,20 +69,29 @@ func setup(combatant: Dictionary, display_scale: float) -> void:
 	name_row.alignment = BoxContainer.ALIGNMENT_CENTER
 	name_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	box.add_child(name_row)
-	_name_label = UiKit.label(String(combatant["name"]), 14, Color.WHITE, 4, true)
+	_name_label = UiKit.label("%s · Nv %d" % [GameData.short_name(hero_id),
+		int(combatant.get("level", 1))], 14, Color.WHITE, 4, true)
 	_name_label.clip_text = true
 	_name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	name_row.add_child(_name_label)
-	name_row.add_child(UiKit.rarity_pill(String(hero["rarity"]), 10))
+	name_row.add_child(UiKit.element_pill(String(combatant.get("element",
+		hero.get("element", "terra"))), 11))
 	_hp_bar = UiKit.stat_bar(int(combatant["hp"]), int(combatant["max_hp"]),
 		UiKit.hp_color(1.0), 17.0, "", 13)
 	box.add_child(_hp_bar)
 	_energy_bar = UiKit.stat_bar(int(combatant["energy"]), 100,
 		Color.html("#3fa7ff"), 11.0, "", 10)
 	box.add_child(_energy_bar)
+	_status_row = HBoxContainer.new()
+	_status_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	_status_row.add_theme_constant_override("separation", 5)
+	_status_row.position = Vector2(0, ARROW_ZONE + PLATE_H + 3.0)
+	_status_row.size = Vector2(VIEW_W, 22)
+	_status_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_status_row)
 	_tag_label = UiKit.label("", 16, Color.html("#ff5a5a"), 6)
-	_tag_label.position = Vector2(0, ARROW_ZONE + PLATE_H + 2.0)
+	_tag_label.position = Vector2(0, ARROW_ZONE + PLATE_H + 27.0)
 	_tag_label.size = Vector2(VIEW_W, 24)
 	_tag_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	add_child(_tag_label)
@@ -143,9 +154,34 @@ func update_state(c: Dictionary, is_current: bool, is_target: bool,
 	elif finished and winner == String(c["team"]):
 		if _hero_node.current_anim() != "victory":
 			_hero_node.play_anim("victory")
+	_refresh_status_chips(c)
 	modulate = Color(0.72, 0.72, 0.8) if not _alive else Color.WHITE
-	set_process(_is_current or _is_target)
+	set_process(_is_current or _is_target or _shield_active)
 	queue_redraw()
+
+
+func _refresh_status_chips(c: Dictionary) -> void:
+	for child in _status_row.get_children():
+		_status_row.remove_child(child)
+		child.queue_free()
+	_shield_active = false
+	if not _alive:
+		return
+	var statuses: Dictionary = c.get("statuses", {})
+	for status_id in ["queimadura", "veneno", "atordoamento", "escudo"]:
+		if not statuses.has(status_id):
+			continue
+		var entry: Dictionary = statuses[status_id]
+		var chip_text: String = String(GameData.STATUS_DEFS[status_id]["chip"])
+		if status_id == "escudo":
+			_shield_active = int(entry.get("shield_hp", 0)) > 0
+			chip_text += " %d" % int(entry.get("shield_hp", 0))
+		elif status_id == "veneno" and int(entry.get("stacks", 1)) > 1:
+			chip_text += " x%d" % int(entry["stacks"])
+		elif status_id in ["queimadura", "veneno"]:
+			chip_text += " %dt" % int(entry.get("turns", 0))
+		_status_row.add_child(UiKit.status_chip(chip_text, status_id))
+	set_process(_is_current or _is_target or _shield_active)
 
 
 func _process(delta: float) -> void:
@@ -179,6 +215,15 @@ func _draw() -> void:
 		draw_colored_polygon(arrow, UiKit.GOLD)
 		draw_polyline(arrow + PackedVector2Array([arrow[0]]),
 			Color(0.25, 0.16, 0.0), 2.5)
+	if _shield_active and _alive:
+		# Bolha do escudo ao redor do corpo (v0.4).
+		var bubble_center: Vector2 = Vector2(feet.x, feet.y - 92.0)
+		var pulse3: float = 1.0 + 0.03 * sin(_t * 4.0)
+		draw_circle(bubble_center, 88.0 * pulse3, Color(0.34, 0.78, 1.0, 0.16))
+		draw_arc(bubble_center, 88.0 * pulse3, 0, TAU, 56,
+			Color(0.45, 0.85, 1.0, 0.9), 4.5)
+		draw_arc(bubble_center, 78.0 * pulse3, -2.4, -0.7, 24,
+			Color(1, 1, 1, 0.55), 3.0)
 	if _is_target:
 		# Mira vermelha: anel no chão + cantos ao redor do corpo.
 		var pulse2: float = 1.0 + 0.05 * sin(_t * 6.0)

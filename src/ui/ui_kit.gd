@@ -130,6 +130,53 @@ static func rarity_pill(rarity: String, font_size: int = 15) -> PanelContainer:
 	return pill
 
 
+static func element_color(element: String) -> Color:
+	return Color.html(String(GameData.ELEMENTS.get(element, {}).get("color", "#9aa0a6")))
+
+
+## Pilula de elemento: simbolo + nome na cor do elemento (v0.4).
+static func element_pill(element: String, font_size: int = 13) -> PanelContainer:
+	var color: Color = element_color(element)
+	var pill: PanelContainer = PanelContainer.new()
+	var style: StyleBoxFlat = panel_style(
+		Color(color.r, color.g, color.b, 0.94), Color(1, 1, 1, 0.65), 1, 999)
+	style.content_margin_left = 9
+	style.content_margin_right = 9
+	style.content_margin_top = 1
+	style.content_margin_bottom = 2
+	style.shadow_size = 0
+	pill.add_theme_stylebox_override("panel", style)
+	var text: Label = label("%s %s" % [GameData.element_icon(element),
+		GameData.element_name(element).to_upper()], font_size,
+		Color(0.05, 0.05, 0.10) if element == "vento" else Color.WHITE, 3, true)
+	text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	pill.add_child(text)
+	pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return pill
+
+
+## Chip de status ativo na placa do combatente (v0.4).
+static func status_chip(text: String, status_id: String) -> PanelContainer:
+	var color: Color = Color.html(String(
+		GameData.STATUS_DEFS.get(status_id, {}).get("color", "#9aa0a6")))
+	var chip: PanelContainer = PanelContainer.new()
+	var style: StyleBoxFlat = panel_style(
+		Color(color.r, color.g, color.b, 0.94), Color(0.02, 0.02, 0.08, 0.8), 1, 999)
+	style.content_margin_left = 8
+	style.content_margin_right = 8
+	style.content_margin_top = 1
+	style.content_margin_bottom = 2
+	style.shadow_size = 0
+	chip.add_theme_stylebox_override("panel", style)
+	var label_node: Label = label(text, 12,
+		Color(0.05, 0.05, 0.10) if status_id in ["atordoamento", "veneno"] else Color.WHITE,
+		2, true)
+	label_node.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	chip.add_child(label_node)
+	chip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return chip
+
+
 ## Barra grossa com número dentro (HP verde/vermelho, energia azul/dourada).
 static func stat_bar(value: int, max_value: int, fill: Color, height: float,
 		text: String, font_size: int = 15) -> Control:

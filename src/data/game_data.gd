@@ -278,6 +278,152 @@ const HEROES: Dictionary = {
 	},
 }
 
+# ----------------------------------------------------------------- elementos
+# v0.4: 4 elementos em ciclo. Quem esta no ciclo bate x2 em quem vem depois
+# e apanha x0,5 de quem vem antes; o oposto do ciclo e neutro (x1).
+#   Fogo > Vento > Terra > Agua > Fogo
+# Icone = simbolo geometrico + nome em pilula colorida (legivel sem emoji).
+const ELEMENT_ORDER: Array = ["fogo", "vento", "terra", "agua"]
+const ELEMENTS: Dictionary = {
+	"fogo": {"name": "Fogo", "icon": "▲", "color": "#ff5a2e", "beats": "vento"},
+	"vento": {"name": "Vento", "icon": "»", "color": "#3ddc97", "beats": "terra"},
+	"terra": {"name": "Terra", "icon": "■", "color": "#c98a4b", "beats": "agua"},
+	"agua": {"name": "Água", "icon": "▼", "color": "#2e9bff", "beats": "fogo"},
+}
+const HERO_ELEMENTS: Dictionary = {
+	"hero_gokun": "fogo", "hero_naruko": "vento", "hero_ichiro": "terra",
+	"hero_ninja_aprendiz": "vento", "hero_pirata_novato": "agua",
+	"hero_guerreiro_ki": "fogo", "hero_shinigami_aprendiz": "terra",
+	"hero_cacador_novato": "terra", "hero_feiticeiro_aprendiz": "agua",
+	"hero_gonn": "terra", "hero_renjiro": "fogo", "hero_zoron": "agua",
+	"hero_edu": "terra", "hero_rufio": "agua", "hero_jin": "terra",
+	"hero_toran": "fogo", "hero_goji": "vento", "hero_vejiro": "fogo",
+	"hero_gokun_is": "vento", "hero_saito": "terra",
+	"enemy_sombra": "agua", "enemy_brutamontes": "terra",
+	"enemy_veloz": "vento", "enemy_lanca": "vento", "enemy_fera": "fogo",
+	"enemy_mago": "agua", "enemy_guardiao": "terra",
+	"boss_celus": "terra", "boss_gokun_negro": "fogo", "boss_sukun": "terra",
+}
+
+# -------------------------------------------------------------------- status
+# v0.4: exatamente os 4 status do plano. Cada heroi/inimigo tem UM status de
+# assinatura: especial tem chance de aplicar, ultimate aplica quase sempre.
+# - queimadura: dano forte por 2 turnos (inicio do turno da vitima)
+# - veneno: dano menor por 3 turnos, acumula ate 2 pilhas
+# - atordoamento: perde o proximo turno (chefao resiste metade; depois de
+#   atordoado ganha imunidade curta para nao virar trava infinita)
+# - escudo: bolha que absorve dano (quem aplica ganha em si mesmo)
+const STATUS_DEFS: Dictionary = {
+	"queimadura": {"name": "Queimadura", "chip": "QUEIMA", "color": "#ff6a2e",
+		"turns": 2, "tick_percent": 6.0, "max_stacks": 1,
+		"description": "6% do HP máximo por turno, 2 turnos."},
+	"veneno": {"name": "Veneno", "chip": "VENENO", "color": "#58d13d",
+		"turns": 3, "tick_percent": 4.0, "max_stacks": 2,
+		"description": "4% do HP máximo por turno, 3 turnos, acumula x2."},
+	"atordoamento": {"name": "Atordoamento", "chip": "ATORDOADO", "color": "#ffd23f",
+		"turns": 1, "tick_percent": 0.0, "max_stacks": 1,
+		"description": "Perde o próximo turno."},
+	"escudo": {"name": "Escudo", "chip": "ESCUDO", "color": "#57c8ff",
+		"turns": 2, "tick_percent": 0.0, "max_stacks": 1,
+		"description": "Absorve dano igual a 18% do HP máximo por 2 turnos."},
+}
+const HERO_STATUS: Dictionary = {
+	"hero_gokun": "queimadura", "hero_naruko": "atordoamento",
+	"hero_ichiro": "veneno", "hero_ninja_aprendiz": "veneno",
+	"hero_pirata_novato": "escudo", "hero_guerreiro_ki": "queimadura",
+	"hero_shinigami_aprendiz": "veneno", "hero_cacador_novato": "atordoamento",
+	"hero_feiticeiro_aprendiz": "atordoamento", "hero_gonn": "atordoamento",
+	"hero_renjiro": "queimadura", "hero_zoron": "atordoamento",
+	"hero_edu": "escudo", "hero_rufio": "atordoamento", "hero_jin": "veneno",
+	"hero_toran": "queimadura", "hero_goji": "escudo",
+	"hero_vejiro": "queimadura", "hero_gokun_is": "atordoamento",
+	"hero_saito": "atordoamento",
+	"enemy_sombra": "veneno", "enemy_brutamontes": "atordoamento",
+	"enemy_veloz": "veneno", "enemy_lanca": "veneno", "enemy_fera": "queimadura",
+	"enemy_mago": "escudo", "enemy_guardiao": "escudo",
+	"boss_celus": "veneno", "boss_gokun_negro": "queimadura",
+	"boss_sukun": "veneno",
+}
+# Chance de aplicar o status de assinatura por tipo de acao.
+const STATUS_CHANCE: Dictionary = {
+	"basic": 0.0, "special": 0.65, "special_area": 0.45,
+	"ultimate": 1.0, "ultimate_area": 0.75,
+}
+const SHIELD_PERCENT: float = 18.0
+const BOSS_STUN_RESIST: float = 0.5
+
+# --------------------------------------------------------------- nivel / XP
+# v0.4: nivel maximo 20 (plano). Curva: primeiros niveis em 1-2 batalhas,
+# perto do 20 pede ~6-8 batalhas de Torre (XP da Torre cresce com o andar).
+# XP vem de vitoria + objetivo de primeira vez; derrota da 25% (sem farm
+# obrigatorio e sem batalha totalmente perdida). Banco recebe metade.
+const MAX_LEVEL: int = 20
+const LEVEL_STAT_BONUS: float = 0.022 # +2,2% HP/ATK por nivel acima do 1
+const QUICK_BATTLE_XP: int = 35
+const DEFEAT_XP_FACTOR: float = 0.25
+const BENCH_XP_FACTOR: float = 0.5
+
+
+static func element_of(hero_id: String) -> String:
+	return String(HERO_ELEMENTS.get(hero_id, "terra"))
+
+
+static func status_of(hero_id: String) -> String:
+	return String(HERO_STATUS.get(hero_id, "veneno"))
+
+
+static func element_name(element: String) -> String:
+	return String(ELEMENTS.get(element, {}).get("name", element))
+
+
+static func element_icon(element: String) -> String:
+	return String(ELEMENTS.get(element, {}).get("icon", "?"))
+
+
+## Vantagem elemental: 2.0 (bate), 0.5 (apanha), 1.0 (neutro).
+static func element_multiplier(attacker_element: String, defender_element: String) -> float:
+	if String(ELEMENTS.get(attacker_element, {}).get("beats", "")) == defender_element:
+		return 2.0
+	if String(ELEMENTS.get(defender_element, {}).get("beats", "")) == attacker_element:
+		return 0.5
+	return 1.0
+
+
+static func xp_to_next(level: int) -> int:
+	if level >= MAX_LEVEL:
+		return 0
+	return int(round(30.0 * pow(float(maxi(1, level)), 1.15)))
+
+
+static func total_xp_for_level(level: int) -> int:
+	var total: int = 0
+	for l in range(1, clampi(level, 1, MAX_LEVEL)):
+		total += xp_to_next(l)
+	return total
+
+
+static func level_for_xp(total_xp: int) -> int:
+	var level: int = 1
+	var remaining: int = maxi(0, total_xp)
+	while level < MAX_LEVEL and remaining >= xp_to_next(level):
+		remaining -= xp_to_next(level)
+		level += 1
+	return level
+
+
+## {level, into (XP dentro do nivel), need (XP p/ proximo), fraction}
+static func xp_progress(total_xp: int) -> Dictionary:
+	var level: int = level_for_xp(total_xp)
+	var into: int = maxi(0, total_xp) - total_xp_for_level(level)
+	var need: int = xp_to_next(level)
+	return {"level": level, "into": into, "need": need,
+		"fraction": 1.0 if need <= 0 else clampf(float(into) / float(need), 0.0, 1.0)}
+
+
+static func level_multiplier(level: int) -> float:
+	return 1.0 + LEVEL_STAT_BONUS * float(clampi(level, 1, MAX_LEVEL) - 1)
+
+
 const STARTER_IDS: Array = ["hero_gokun", "hero_naruko", "hero_ichiro"]
 const ARENA_ENEMY_IDS: Array = ["enemy_veloz", "enemy_sombra", "enemy_brutamontes"]
 # Companheiros iniciais para a batalha 3x3 funcionar ja na v0.1,
@@ -288,7 +434,10 @@ const STARTING_COMPANION_IDS: Array = ["hero_ninja_aprendiz", "hero_pirata_novat
 static func get_hero(hero_id: String) -> Dictionary:
 	if not HEROES.has(hero_id):
 		return {}
-	return (HEROES[hero_id] as Dictionary).duplicate(true)
+	var hero: Dictionary = (HEROES[hero_id] as Dictionary).duplicate(true)
+	hero["element"] = element_of(hero_id)
+	hero["status"] = status_of(hero_id)
+	return hero
 
 
 static func get_ability(ability_id: String) -> Dictionary:
@@ -315,6 +464,45 @@ static func technique_name(hero_id: String, kind: String) -> String:
 	var hero: Dictionary = get_hero(hero_id)
 	var names: Dictionary = hero.get("technique_names", {})
 	return String(names.get(kind, kind))
+
+
+## Nome curto para placas/fila (cabe sem cortar).
+static func short_name(hero_id: String) -> String:
+	match hero_id:
+		"hero_gokun_is":
+			return "Gokun IS"
+		"hero_saito":
+			return "Saito"
+		"hero_zoron":
+			return "Zoron"
+		"hero_edu":
+			return "Edu"
+		"hero_renjiro":
+			return "Renjiro"
+		"hero_jin":
+			return "Jin"
+		"hero_vejiro":
+			return "Vejiro"
+		"enemy_sombra":
+			return "Sombra"
+		"enemy_veloz":
+			return "Veloz"
+		"enemy_lanca":
+			return "Lanceiro"
+		"enemy_fera":
+			return "Fera"
+		"enemy_mago":
+			return "Mago"
+		"enemy_guardiao":
+			return "Guardião"
+		"boss_celus":
+			return "Celus"
+		"boss_gokun_negro":
+			return "Gokun Negro"
+		"boss_sukun":
+			return "Sukun"
+	var full: String = String(get_hero(hero_id).get("name", hero_id))
+	return full.split(" ")[0].trim_suffix(",")
 
 
 static func rarity_index(rarity: String) -> int:
@@ -345,39 +533,39 @@ const CHAPTERS: Array = [
 		"id": "cap1", "name": "Capítulo 1 — A Arena Desperta", "variant": "capitulo",
 		"nodes": [
 			{"id": "cap1_1", "name": "Sombras no Portão", "enemies": ["enemy_veloz", "enemy_sombra", "enemy_sombra"],
-				"mult": 0.85, "crystals": 30, "first_bonus": 30},
+				"mult": 0.85, "crystals": 30, "first_bonus": 30, "xp": 40, "objective_xp": 30, "level": 1},
 			{"id": "cap1_2", "name": "Garras e Lanças", "enemies": ["enemy_fera", "enemy_lanca", "enemy_veloz"],
-				"mult": 0.95, "crystals": 35, "first_bonus": 30},
+				"mult": 0.95, "crystals": 35, "first_bonus": 30, "xp": 45, "objective_xp": 30, "level": 2},
 			{"id": "cap1_3", "name": "O Mago do Eclipse", "enemies": ["enemy_mago", "enemy_brutamontes", "enemy_lanca"],
-				"mult": 1.05, "crystals": 40, "first_bonus": 40},
+				"mult": 1.05, "crystals": 40, "first_bonus": 40, "xp": 50, "objective_xp": 30, "level": 3},
 			{"id": "cap1_boss", "name": "CHEFÃO: Celus Sombrio", "enemies": ["boss_celus", "enemy_sombra", "enemy_veloz"],
-				"mult": 0.92, "crystals": 80, "first_bonus": 100, "boss": true},
+				"mult": 0.92, "crystals": 80, "first_bonus": 100, "xp": 90, "objective_xp": 70, "level": 4, "boss": true},
 		],
 	},
 	{
 		"id": "cap2", "name": "Capítulo 2 — O Herói Negro", "variant": "invocacao",
 		"nodes": [
 			{"id": "cap2_1", "name": "Ecos da Arena", "enemies": ["enemy_lanca", "enemy_fera", "enemy_mago"],
-				"mult": 1.05, "crystals": 45, "first_bonus": 40},
+				"mult": 1.05, "crystals": 45, "first_bonus": 40, "xp": 60, "objective_xp": 40, "level": 5},
 			{"id": "cap2_2", "name": "Muralha Viva", "enemies": ["enemy_guardiao", "enemy_mago", "enemy_veloz"],
-				"mult": 1.12, "crystals": 50, "first_bonus": 40},
+				"mult": 1.12, "crystals": 50, "first_bonus": 40, "xp": 65, "objective_xp": 40, "level": 6},
 			{"id": "cap2_3", "name": "Caçada Sombria", "enemies": ["enemy_fera", "enemy_fera", "enemy_lanca"],
-				"mult": 1.20, "crystals": 55, "first_bonus": 50},
+				"mult": 1.20, "crystals": 55, "first_bonus": 50, "xp": 70, "objective_xp": 40, "level": 6},
 			{"id": "cap2_boss", "name": "CHEFÃO: Gokun Negro", "enemies": ["boss_gokun_negro", "enemy_sombra", "enemy_veloz"],
-				"mult": 1.02, "crystals": 100, "first_bonus": 120, "boss": true},
+				"mult": 1.02, "crystals": 100, "first_bonus": 120, "xp": 110, "objective_xp": 90, "level": 7, "boss": true},
 		],
 	},
 	{
 		"id": "cap3", "name": "Capítulo 3 — O Rei das Maldições", "variant": "chefão",
 		"nodes": [
 			{"id": "cap3_1", "name": "Território Maldito", "enemies": ["enemy_mago", "enemy_guardiao", "enemy_fera"],
-				"mult": 1.25, "crystals": 60, "first_bonus": 50},
+				"mult": 1.25, "crystals": 60, "first_bonus": 50, "xp": 80, "objective_xp": 50, "level": 7},
 			{"id": "cap3_2", "name": "Trono de Sombras", "enemies": ["enemy_guardiao", "enemy_lanca", "enemy_mago"],
-				"mult": 1.32, "crystals": 65, "first_bonus": 60},
+				"mult": 1.32, "crystals": 65, "first_bonus": 60, "xp": 85, "objective_xp": 50, "level": 8},
 			{"id": "cap3_3", "name": "Última Guarda", "enemies": ["enemy_fera", "enemy_guardiao", "enemy_veloz"],
-				"mult": 1.40, "crystals": 70, "first_bonus": 60},
+				"mult": 1.40, "crystals": 70, "first_bonus": 60, "xp": 90, "objective_xp": 50, "level": 8},
 			{"id": "cap3_boss", "name": "CHEFÃO: Sukun Sombrio", "enemies": ["boss_sukun", "enemy_lanca", "enemy_mago"],
-				"mult": 1.05, "crystals": 140, "first_bonus": 160, "boss": true},
+				"mult": 1.05, "crystals": 140, "first_bonus": 160, "xp": 140, "objective_xp": 110, "level": 9, "boss": true},
 		],
 	},
 ]
@@ -475,8 +663,10 @@ static func tower_floor(floor_number: int) -> Dictionary:
 		enemies = (TOWER_ENEMY_ROTATION[(f - 1) % TOWER_ENEMY_ROTATION.size()] as Array).duplicate()
 	return {
 		"floor": f, "boss": is_boss, "enemies": enemies,
-		"mult": 0.82 + 0.03 * float(f - 1) + (0.10 if is_boss else 0.0),
+		"mult": 0.82 + 0.022 * float(f - 1) + (0.06 if is_boss else 0.0),
 		"crystals": (60 + f * 4) if is_boss else (20 + f * 2),
+		"xp": 40 + f * 4, "objective_xp": 0,
+		"level": clampi(2 + f / 2, 4, MAX_LEVEL),
 		"name": ("CHEFÃO do andar %d" % f) if is_boss else ("Andar %d" % f),
 	}
 

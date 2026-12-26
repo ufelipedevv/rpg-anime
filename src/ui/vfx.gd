@@ -18,7 +18,10 @@ const MAX_RINGS: int = 24
 const MAX_BEAMS: int = 12
 const DAMAGE_LABEL_POOL: int = 14
 
-var reduce_fx: bool = false
+var reduce_fx: bool = false # legado: reduz tudo de uma vez
+var reduce_shake: bool = false
+var reduce_flash: bool = false
+var reduce_particles: bool = false
 var shake_target: Control = null
 
 var _particles: Array = []
@@ -66,7 +69,7 @@ func _exit_tree() -> void:
 
 
 func _particle_cap() -> int:
-	return MAX_PARTICLES_REDUCED if reduce_fx else MAX_PARTICLES
+	return MAX_PARTICLES_REDUCED if (reduce_fx or reduce_particles) else MAX_PARTICLES
 
 
 # ------------------------------------------------------------------ emissores
@@ -159,15 +162,15 @@ func flash(color: Color, alpha: float, strong: bool = false) -> void:
 			return
 		_last_strong_flash_msec = now
 	_flash_color = color
-	_flash_alpha = maxf(_flash_alpha, alpha * (0.35 if reduce_fx else 1.0))
+	_flash_alpha = maxf(_flash_alpha, alpha * (0.35 if (reduce_fx or reduce_flash) else 1.0))
 
 
 func shake(amount: float) -> void:
-	_shake_amount = maxf(_shake_amount, amount * (0.25 if reduce_fx else 1.0))
+	_shake_amount = maxf(_shake_amount, amount * (0.25 if (reduce_fx or reduce_shake) else 1.0))
 
 
 func hit_stop(seconds: float) -> void:
-	var real_seconds: float = seconds * (0.5 if reduce_fx else 1.0)
+	var real_seconds: float = seconds * (0.5 if (reduce_fx or reduce_shake) else 1.0)
 	Engine.time_scale = 0.05
 	_hitstop_until_msec = Time.get_ticks_msec() + int(real_seconds * 1000.0)
 
@@ -331,6 +334,50 @@ func _float_text(pos: Vector2, text: String, color: Color, font_size: int) -> vo
 	slot["vel"] = Vector2(0, -110.0)
 	slot["life"] = 1.0
 	slot["max_life"] = 1.0
+
+
+## Status aplicado/tick (v0.4): cada um com leitura propria.
+## queimadura = chamas subindo; veneno = bolhas verdes; atordoamento =
+## estrelas girando (arco de pontos); escudo = bolha translucida.
+func status_fx(pos: Vector2, status_id: String, amount: int = 0) -> void:
+	match status_id:
+		"queimadura":
+			aura_burst(pos + Vector2(0, 46), Color.html("#ff6a2e"), 24)
+			aura_burst(pos + Vector2(0, 46), Color.html("#ffd23f"), 10)
+			_float_text(pos + Vector2(0, -34),
+				"QUEIMADURA" + (" -%d" % amount if amount > 0 else ""),
+				Color.html("#ff8a4a"), 27)
+		"veneno":
+			for i in 14:
+				if _particles.size() >= _particle_cap():
+					break
+				_particles.append({
+					"pos": pos + Vector2(_rng.randf_range(-42.0, 42.0),
+						_rng.randf_range(-6.0, 44.0)),
+					"vel": Vector2(_rng.randf_range(-16.0, 16.0),
+						_rng.randf_range(-95.0, -55.0)),
+					"life": 0.75, "max_life": 0.75,
+					"size": _rng.randf_range(5.0, 10.0),
+					"color": Color.html("#58d13d"), "gravity": -70.0, "shape": 0})
+			_float_text(pos + Vector2(0, -34),
+				"VENENO" + (" -%d" % amount if amount > 0 else ""),
+				Color.html("#7dff5a"), 27)
+		"atordoamento":
+			ring(pos + Vector2(0, -72), Color.html("#ffd23f"), 52.0, 5.0, 0.5)
+			sparks(pos + Vector2(0, -72), Color.html("#ffd23f"), 10, 190.0)
+			_float_text(pos + Vector2(0, -34), "ATORDOADO!",
+				Color.html("#ffd23f"), 29)
+		"escudo":
+			ring(pos + Vector2(0, -6), Color.html("#57c8ff"), 96.0, 7.0, 0.55)
+			ring(pos + Vector2(0, -6), Color(1, 1, 1, 0.75), 74.0, 4.0, 0.45)
+			aura_burst(pos + Vector2(0, 44), Color.html("#57c8ff"), 16)
+			_float_text(pos + Vector2(0, -34),
+				"ESCUDO" + (" +%d" % amount if amount > 0 else ""),
+				Color.html("#8ad8ff"), 27)
+
+
+func float_text(pos: Vector2, text: String, color: Color, font_size: int = 28) -> void:
+	_float_text(pos, text, color, font_size)
 
 
 func cutin_active() -> bool:

@@ -1,8 +1,8 @@
-# RPG ANIME — Lendas em Turnos (v0.3)
+# RPG ANIME — Lendas em Turnos (v0.4)
 
 Jogo de fã **gratuito, sem monetização**, nomes fictícios. Godot **4.3.stable**
 (as skills instaladas miram 4.7/4.8 — aqui não se usa sintaxe/API mais nova).
-Publicado em https://ufelipedevv.github.io/rpg-anime/?v=0.3
+Publicado em https://ufelipedevv.github.io/rpg-anime/?v=0.4
 
 História básica, como o Felipe pediu: heróis de vários mundos reunidos numa
 arena contra chefões cada vez mais fortes. Monte a equipe, fique forte e suba.
@@ -14,6 +14,48 @@ assíncrona com amigos, co-op) sem refazer a base — online **não** entra agor
 > ("Padroniza"). VFX foi isentado de aprovação prévia. A v0.2 foi rejeitada
 > ("layout melhorou mas continua feio, sprites repetidos") — a v0.3 é a
 > reconstrução visual + conteúdo.
+
+## O que mudou na v0.4
+
+Pedido do Felipe: melhorar tudo por iniciativa própria até a melhor v1.0,
+sem esperar ele apontar defeito. Entra o que faltava do plano e não depende
+de sprite novo aprovado:
+
+- **Status em batalha (os 4 do plano)**: cada herói/inimigo tem um status de
+  assinatura — **queimadura** (6% HP/turno, 2 turnos), **veneno** (4%/turno,
+  3 turnos, acumula x2), **atordoamento** (perde o turno; chefão resiste
+  metade e depois ganha imunidade curta, sem trava infinita) e **escudo**
+  (bolha que absorve 18% do HP máximo, 28% no ultimate). Especial aplica com
+  chance (65% alvo único, 45% área), ultimate quase sempre (100%/75%).
+  Chips coloridos na placa, bolha visível no corpo, VFX e som próprios por
+  status, registro no log. A IA usa e reage: mira quem ainda não tem o
+  status, evita desperdiçar atordoamento, levanta escudo quando cai e
+  prefere alvo com vantagem elemental (errando como jogador médio).
+- **Elementos x0,5 / x1 / x2**: ciclo ▲ Fogo > » Vento > ■ Terra > ▼ Água >
+  ▲ Fogo. Pílula de elemento na placa de cada combatente, legenda fixa na
+  batalha, "VANTAGEM x2!" no botão de ataque, no alvo e flutuando no golpe.
+- **Nível/XP até 20**: curva `30 x nível^1,15` (nível 2 na primeira vitória;
+  campanha inteira sem farm leva ao nível 9; 19→20 em ~7 batalhas da Torre).
+  XP de vitória + objetivo de primeira vez, derrota dá 25%, banco recebe
+  metade. +2,2% HP/ATK por nível. Nível aparece no hub, elenco, placas e
+  painel de vitória/derrota com XP ganho e "SUBIU DE NÍVEL". Save v3 migra
+  o v2 sem perder nada (quem já jogou não recebe tutorial de novo).
+- **Tutorial guiado** na primeira batalha: 5 passos curtos e puláveis
+  (mira/fila, ataque/energia, especial/status, ultimate/defender,
+  elementos/itens), com botão da ação destacado e avanço automático ao
+  fazer a ação. Reativável nas configurações.
+- **Som/música**: trilhas originais procedurais em loop por tela (hub
+  calmo, batalha ritmada, chefão tenso, geradas sob demanda), buses
+  **Music/SFX** separados, efeitos novos (cura, level-up, queimadura,
+  veneno, atordoamento, escudo, clique, crítico) e tela de **Configurações**
+  com volume de música/efeitos, reduzir shake/flash/partículas separados,
+  velocidade de batalha e reativar tutorial — tudo salvo.
+- **Balanceamento refeito com os sistemas novos**
+  (`../v0.4/BALANCEAMENTO.md`): Batalha Rápida ficou curta demais com a
+  vantagem elemental dos iniciais (mult 1,0→1,22) e a Torre andar 20 ficou
+  impossível (crescimento 3%→2,2%/andar); tabela verde de novo: batalha
+  comum ~1,7–1,9 min estimados, chefões de capítulo 19–30 ações da equipe,
+  vitória da equipe de referência 78–100% nos capítulos.
 
 ## O que mudou na v0.3
 
@@ -210,7 +252,7 @@ $GODOT --headless --path . --script res://tests/test_ui_smoke.gd  # telas
 $GODOT --headless --path . --script res://tests/test_assets.gd    # assets/VFX
 $GODOT --headless --path . --script res://tests/balance_table.gd  # balanceamento
 
-# screenshots reais em ../v0.3/capturas/
+# screenshots reais em ../v0.4/capturas/
 xvfb-run -a $GODOT --path . --resolution 1280x720 \
   --script res://tests/capture_screens.gd
 
@@ -225,10 +267,11 @@ Os testes retornam código de saída diferente de zero se algo falhar.
    sombra honestas. Cada sprite só entra depois da prévia aprovada pelo
    Felipe (frente separada prepara as prévias; Tōran/Rúfio/Goji/Vejiro já
    têm prévia pronta aguardando aprovação).
-2. **Status/elementos** (vantagem elemental 0,5/1/2 e os 4 status do plano)
-   e **nível/XP até 20** — fora desta rodada.
-3. **Tutorial** guiado na primeira batalha e som/música mais ricos.
-4. **Medir 60 FPS no moto g05 real** e teste completo do zero no link
-   publicado (aqui só deu para verificar build/testes/capturas).
-5. **Online** (raid assíncrona com amigos) depois da v1.0 offline provar
+2. **Medir 60 FPS no moto g05 real** e teste completo do zero no link
+   publicado (aqui só deu para verificar build/testes/capturas). A geração
+   da trilha do hub na abertura custa ~0,5s; as outras são sob demanda.
+3. **Balanceamento fino com jogador humano**: a tabela é IA x IA; o chefão
+   do capítulo 2 é o mais duro para a equipe de referência (78%). Se o
+   Felipe travar nele, ajustar com o relato dele.
+4. **Online** (raid assíncrona com amigos) depois da v1.0 offline provar
    diversão, com custo de servidor explicado antes.
