@@ -258,83 +258,83 @@
      "frames": [
       {
        "file": "ultimate_00.png",
-       "ticks": 5
+       "ticks": 3
       },
       {
        "file": "ultimate_01.png",
-       "ticks": 5
+       "ticks": 3
       },
       {
        "file": "ultimate_02.png",
-       "ticks": 5
+       "ticks": 3
       },
       {
        "file": "ultimate_03.png",
-       "ticks": 5
+       "ticks": 3
       },
       {
        "file": "ultimate_04.png",
-       "ticks": 5
+       "ticks": 3
       },
       {
        "file": "ultimate_03.png",
-       "ticks": 5
+       "ticks": 3
       },
       {
        "file": "ultimate_04.png",
-       "ticks": 5
+       "ticks": 3
       },
       {
        "file": "ultimate_03.png",
-       "ticks": 5
+       "ticks": 3
       },
       {
        "file": "ultimate_04.png",
-       "ticks": 5
+       "ticks": 3
       },
       {
        "file": "ultimate_03.png",
-       "ticks": 5
+       "ticks": 3
       },
       {
        "file": "ultimate_04.png",
-       "ticks": 5
+       "ticks": 3
       },
       {
        "file": "ultimate_03.png",
-       "ticks": 5
+       "ticks": 3
       },
       {
        "file": "ultimate_04.png",
-       "ticks": 5
+       "ticks": 3
       },
       {
        "file": "ultimate_03.png",
-       "ticks": 5
+       "ticks": 3
       },
       {
        "file": "ultimate_04.png",
-       "ticks": 5
+       "ticks": 3
       },
       {
        "file": "ultimate_03.png",
-       "ticks": 5
+       "ticks": 3
       },
       {
        "file": "ultimate_04.png",
-       "ticks": 5
+       "ticks": 3
       },
       {
        "file": "ultimate_03.png",
-       "ticks": 5
+       "ticks": 3
       },
       {
        "file": "ultimate_05.png",
-       "ticks": 5
+       "ticks": 3
       },
       {
        "file": "ultimate_06.png",
-       "ticks": 58
+       "ticks": 32
       }
      ]
     },
@@ -518,90 +518,42 @@
      "frames": [
       {
        "file": "ultimate_00.png",
-       "ticks": 2
+       "ticks": 1
       },
       {
        "file": "ultimate_01.png",
-       "ticks": 6
+       "ticks": 3
       },
       {
        "file": "ultimate_02.png",
-       "ticks": 2
+       "ticks": 1
       },
       {
        "file": "ultimate_03.png",
-       "ticks": 2
+       "ticks": 1
       },
       {
        "file": "ultimate_04.png",
-       "ticks": 2
+       "ticks": 1
       },
       {
        "file": "ultimate_05.png",
-       "ticks": 2
+       "ticks": 1
       },
       {
        "file": "ultimate_06.png",
-       "ticks": 2
+       "ticks": 1
       },
       {
        "file": "ultimate_07.png",
-       "ticks": 62
+       "ticks": 29
       },
       {
        "file": "ultimate_08.png",
-       "ticks": 8
+       "ticks": 4
       },
       {
        "file": "ultimate_09.png",
-       "ticks": 8
-      },
-      {
-       "file": "ultimate_10.png",
-       "ticks": 6
-      },
-      {
-       "file": "ultimate_11.png",
-       "ticks": 6
-      },
-      {
-       "file": "ultimate_12.png",
-       "ticks": 6
-      },
-      {
-       "file": "ultimate_13.png",
-       "ticks": 6
-      },
-      {
-       "file": "ultimate_10.png",
-       "ticks": 5
-      },
-      {
-       "file": "ultimate_11.png",
-       "ticks": 5
-      },
-      {
-       "file": "ultimate_12.png",
-       "ticks": 5
-      },
-      {
-       "file": "ultimate_13.png",
-       "ticks": 5
-      },
-      {
-       "file": "ultimate_10.png",
-       "ticks": 4
-      },
-      {
-       "file": "ultimate_11.png",
-       "ticks": 4
-      },
-      {
-       "file": "ultimate_12.png",
-       "ticks": 4
-      },
-      {
-       "file": "ultimate_13.png",
        "ticks": 4
       },
       {
@@ -635,6 +587,54 @@
       {
        "file": "ultimate_13.png",
        "ticks": 2
+      },
+      {
+       "file": "ultimate_10.png",
+       "ticks": 2
+      },
+      {
+       "file": "ultimate_11.png",
+       "ticks": 2
+      },
+      {
+       "file": "ultimate_12.png",
+       "ticks": 2
+      },
+      {
+       "file": "ultimate_13.png",
+       "ticks": 2
+      },
+      {
+       "file": "ultimate_10.png",
+       "ticks": 1
+      },
+      {
+       "file": "ultimate_11.png",
+       "ticks": 1
+      },
+      {
+       "file": "ultimate_12.png",
+       "ticks": 1
+      },
+      {
+       "file": "ultimate_13.png",
+       "ticks": 1
+      },
+      {
+       "file": "ultimate_10.png",
+       "ticks": 1
+      },
+      {
+       "file": "ultimate_11.png",
+       "ticks": 1
+      },
+      {
+       "file": "ultimate_12.png",
+       "ticks": 1
+      },
+      {
+       "file": "ultimate_13.png",
+       "ticks": 1
       },
       {
        "file": "ultimate_10.png",
@@ -692,6 +692,4545 @@
    },
    "png_count": 37,
    "png_bytes": 94676
+  },
+  "ninja-aprendiz": {
+   "canvas": [
+    88,
+    65
+   ],
+   "axis": [
+    33,
+    58
+   ],
+   "idle_height_px": 55,
+   "idle_base_px": 2,
+   "scale": 3.2727,
+   "target_height_px": 180,
+   "animations": {
+    "idle": {
+     "loop": true,
+     "frames": [
+      {
+       "file": "idle_00.png",
+       "ticks": 7
+      },
+      {
+       "file": "idle_01.png",
+       "ticks": 7
+      },
+      {
+       "file": "idle_02.png",
+       "ticks": 7
+      },
+      {
+       "file": "idle_03.png",
+       "ticks": 7
+      }
+     ]
+    },
+    "attack": {
+     "loop": false,
+     "frames": [
+      {
+       "file": "attack_00.png",
+       "ticks": 4
+      },
+      {
+       "file": "attack_01.png",
+       "ticks": 6
+      },
+      {
+       "file": "attack_02.png",
+       "ticks": 6
+      },
+      {
+       "file": "attack_03.png",
+       "ticks": 6
+      },
+      {
+       "file": "attack_04.png",
+       "ticks": 6
+      }
+     ]
+    },
+    "special": {
+     "loop": false,
+     "frames": [
+      {
+       "file": "idle_03.png",
+       "ticks": 28
+      },
+      {
+       "file": "special_00.png",
+       "ticks": 5
+      },
+      {
+       "file": "special_01.png",
+       "ticks": 4
+      },
+      {
+       "file": "special_02.png",
+       "ticks": 4
+      },
+      {
+       "file": "special_03.png",
+       "ticks": 4
+      },
+      {
+       "file": "special_04.png",
+       "ticks": 4
+      },
+      {
+       "file": "special_05.png",
+       "ticks": 4
+      },
+      {
+       "file": "special_06.png",
+       "ticks": 4
+      },
+      {
+       "file": "special_07.png",
+       "ticks": 5
+      },
+      {
+       "file": "special_08.png",
+       "ticks": 6
+      }
+     ]
+    },
+    "ultimate": {
+     "loop": false,
+     "frames": [
+      {
+       "file": "idle_00.png",
+       "ticks": 17
+      },
+      {
+       "file": "ultimate_00.png",
+       "ticks": 3
+      },
+      {
+       "file": "ultimate_01.png",
+       "ticks": 3
+      },
+      {
+       "file": "ultimate_02.png",
+       "ticks": 10
+      },
+      {
+       "file": "ultimate_03.png",
+       "ticks": 3
+      },
+      {
+       "file": "ultimate_04.png",
+       "ticks": 17
+      },
+      {
+       "file": "ultimate_05.png",
+       "ticks": 7
+      },
+      {
+       "file": "ultimate_06.png",
+       "ticks": 2
+      },
+      {
+       "file": "ultimate_07.png",
+       "ticks": 4
+      },
+      {
+       "file": "ultimate_08.png",
+       "ticks": 4
+      },
+      {
+       "file": "ultimate_09.png",
+       "ticks": 4
+      },
+      {
+       "file": "attack_03.png",
+       "ticks": 3
+      },
+      {
+       "file": "attack_04.png",
+       "ticks": 3
+      }
+     ]
+    },
+    "hurt": {
+     "loop": false,
+     "frames": [
+      {
+       "file": "hurt_00.png",
+       "ticks": 6
+      },
+      {
+       "file": "hurt_01.png",
+       "ticks": 6
+      },
+      {
+       "file": "hurt_02.png",
+       "ticks": 6
+      },
+      {
+       "file": "hurt_03.png",
+       "ticks": 6
+      }
+     ]
+    },
+    "defeat": {
+     "loop": false,
+     "frames": [
+      {
+       "file": "defeat_00.png",
+       "ticks": 30
+      }
+     ]
+    },
+    "victory": {
+     "loop": true,
+     "frames": [
+      {
+       "file": "victory_00.png",
+       "ticks": 4
+      },
+      {
+       "file": "victory_01.png",
+       "ticks": 4
+      },
+      {
+       "file": "victory_02.png",
+       "ticks": 4
+      },
+      {
+       "file": "victory_03.png",
+       "ticks": 119
+      },
+      {
+       "file": "victory_02.png",
+       "ticks": 4
+      },
+      {
+       "file": "victory_01.png",
+       "ticks": 4
+      },
+      {
+       "file": "victory_00.png",
+       "ticks": 4
+      },
+      {
+       "file": "idle_00.png",
+       "ticks": 4
+      },
+      {
+       "file": "idle_01.png",
+       "ticks": 4
+      },
+      {
+       "file": "idle_02.png",
+       "ticks": 4
+      },
+      {
+       "file": "idle_03.png",
+       "ticks": 4
+      }
+     ]
+    }
+   },
+   "png_count": 37,
+   "png_bytes": 75368
+  },
+  "pirata-novato": {
+   "canvas": [
+    193,
+    168
+   ],
+   "axis": [
+    61,
+    148
+   ],
+   "idle_height_px": 151,
+   "idle_base_px": 6,
+   "scale": 1.245,
+   "target_height_px": 188,
+   "animations": {
+    "idle": {
+     "loop": true,
+     "frames": [
+      {
+       "file": "idle_00.png",
+       "ticks": 8
+      },
+      {
+       "file": "idle_01.png",
+       "ticks": 8
+      },
+      {
+       "file": "idle_02.png",
+       "ticks": 8
+      },
+      {
+       "file": "idle_03.png",
+       "ticks": 8
+      },
+      {
+       "file": "idle_02.png",
+       "ticks": 8
+      },
+      {
+       "file": "idle_01.png",
+       "ticks": 8
+      }
+     ]
+    },
+    "attack": {
+     "loop": false,
+     "frames": [
+      {
+       "file": "attack_00.png",
+       "ticks": 5
+      },
+      {
+       "file": "attack_01.png",
+       "ticks": 5
+      },
+      {
+       "file": "attack_02.png",
+       "ticks": 6
+      },
+      {
+       "file": "attack_03.png",
+       "ticks": 8
+      }
+     ]
+    },
+    "special": {
+     "loop": false,
+     "frames": [
+      {
+       "file": "special_00.png",
+       "ticks": 4
+      },
+      {
+       "file": "special_01.png",
+       "ticks": 4
+      },
+      {
+       "file": "special_02.png",
+       "ticks": 4
+      },
+      {
+       "file": "special_03.png",
+       "ticks": 4
+      },
+      {
+       "file": "special_04.png",
+       "ticks": 4
+      },
+      {
+       "file": "special_05.png",
+       "ticks": 4
+      },
+      {
+       "file": "special_06.png",
+       "ticks": 4
+      },
+      {
+       "file": "special_07.png",
+       "ticks": 4
+      }
+     ]
+    },
+    "ultimate": {
+     "loop": false,
+     "frames": [
+      {
+       "file": "ultimate_00.png",
+       "ticks": 30
+      },
+      {
+       "file": "ultimate_01.png",
+       "ticks": 5
+      },
+      {
+       "file": "ultimate_02.png",
+       "ticks": 5
+      },
+      {
+       "file": "ultimate_03.png",
+       "ticks": 5
+      },
+      {
+       "file": "ultimate_04.png",
+       "ticks": 5
+      },
+      {
+       "file": "ultimate_05.png",
+       "ticks": 10
+      }
+     ]
+    },
+    "hurt": {
+     "loop": false,
+     "frames": [
+      {
+       "file": "hurt_00.png",
+       "ticks": 6
+      },
+      {
+       "file": "hurt_01.png",
+       "ticks": 6
+      },
+      {
+       "file": "hurt_02.png",
+       "ticks": 6
+      },
+      {
+       "file": "hurt_03.png",
+       "ticks": 6
+      },
+      {
+       "file": "hurt_04.png",
+       "ticks": 8
+      }
+     ]
+    },
+    "defeat": {
+     "loop": false,
+     "frames": [
+      {
+       "file": "defeat_00.png",
+       "ticks": 30
+      }
+     ]
+    },
+    "victory": {
+     "loop": true,
+     "frames": [
+      {
+       "file": "victory_00.png",
+       "ticks": 5
+      },
+      {
+       "file": "victory_01.png",
+       "ticks": 5
+      },
+      {
+       "file": "victory_02.png",
+       "ticks": 15
+      },
+      {
+       "file": "victory_03.png",
+       "ticks": 5
+      },
+      {
+       "file": "victory_04.png",
+       "ticks": 15
+      },
+      {
+       "file": "victory_05.png",
+       "ticks": 5
+      },
+      {
+       "file": "victory_00.png",
+       "ticks": 5
+      }
+     ]
+    }
+   },
+   "png_count": 34,
+   "png_bytes": 115614
+  },
+  "guerreiro-ki": {
+   "canvas": [
+    71,
+    63
+   ],
+   "axis": [
+    28,
+    46
+   ],
+   "idle_height_px": 39,
+   "idle_base_px": 3,
+   "scale": 4.1538,
+   "target_height_px": 162,
+   "animations": {
+    "idle": {
+     "loop": true,
+     "frames": [
+      {
+       "file": "idle_00.png",
+       "ticks": 10
+      },
+      {
+       "file": "idle_01.png",
+       "ticks": 10
+      },
+      {
+       "file": "idle_02.png",
+       "ticks": 10
+      },
+      {
+       "file": "idle_03.png",
+       "ticks": 10
+      }
+     ]
+    },
+    "attack": {
+     "loop": false,
+     "frames": [
+      {
+       "file": "attack_00.png",
+       "ticks": 4
+      },
+      {
+       "file": "attack_01.png",
+       "ticks": 1
+      },
+      {
+       "file": "attack_02.png",
+       "ticks": 8
+      },
+      {
+       "file": "attack_03.png",
+       "ticks": 7
+      }
+     ]
+    },
+    "special": {
+     "loop": false,
+     "frames": [
+      {
+       "file": "special_00.png",
+       "ticks": 5
+      },
+      {
+       "file": "special_01.png",
+       "ticks": 25
+      },
+      {
+       "file": "special_02.png",
+       "ticks": 1
+      },
+      {
+       "file": "special_03.png",
+       "ticks": 1
+      },
+      {
+       "file": "special_04.png",
+       "ticks": 5
+      },
+      {
+       "file": "special_05.png",
+       "ticks": 7
+      }
+     ]
+    },
+    "ultimate": {
+     "loop": false,
+     "frames": [
+      {
+       "file": "special_00.png",
+       "ticks": 5
+      },
+      {
+       "file": "special_01.png",
+       "ticks": 25
+      },
+      {
+       "file": "ultimate_00.png",
+       "ticks": 1
+      },
+      {
+       "file": "ultimate_01.png",
+       "ticks": 1
+      },
+      {
+       "file": "special_02.png",
+       "ticks": 2
+      },
+      {
+       "file": "ultimate_02.png",
+       "ticks": 1
+      },
+      {
+       "file": "special_03.png",
+       "ticks": 1
+      },
+      {
+       "file": "special_04.png",
+       "ticks": 32
+      },
+      {
+       "file": "ultimate_03.png",
+       "ticks": 3
+      },
+      {
+       "file": "special_05.png",
+       "ticks": 4
+      }
+     ]
+    },
+    "hurt": {
+     "loop": false,
+     "frames": [
+      {
+       "file": "hurt_00.png",
+       "ticks": 6
+      },
+      {
+       "file": "hurt_01.png",
+       "ticks": 6
+      },
+      {
+       "file": "hurt_02.png",
+       "ticks": 6
+      },
+      {
+       "file": "hurt_03.png",
+       "ticks": 6
+      },
+      {
+       "file": "hurt_04.png",
+       "ticks": 8
+      }
+     ]
+    },
+    "defeat": {
+     "loop": false,
+     "frames": [
+      {
+       "file": "defeat_00.png",
+       "ticks": 30
+      }
+     ]
+    },
+    "victory": {
+     "loop": true,
+     "frames": [
+      {
+       "file": "victory_00.png",
+       "ticks": 10
+      },
+      {
+       "file": "victory_01.png",
+       "ticks": 2
+      },
+      {
+       "file": "victory_02.png",
+       "ticks": 2
+      },
+      {
+       "file": "victory_03.png",
+       "ticks": 100
+      }
+     ]
+    }
+   },
+   "png_count": 28,
+   "png_bytes": 29716
+  },
+  "shinigami-aprendiz": {
+   "canvas": [
+    166,
+    83
+   ],
+   "axis": [
+    59,
+    67
+   ],
+   "idle_height_px": 44,
+   "idle_base_px": 3,
+   "scale": 3.5909,
+   "target_height_px": 158,
+   "animations": {
+    "idle": {
+     "loop": true,
+     "frames": [
+      {
+       "file": "idle_00.png",
+       "ticks": 5
+      },
+      {
+       "file": "idle_01.png",
+       "ticks": 7
+      },
+      {
+       "file": "idle_02.png",
+       "ticks": 7
+      },
+      {
+       "file": "idle_00.png",
+       "ticks": 7
+      },
+      {
+       "file": "idle_03.png",
+       "ticks": 7
+      }
+     ]
+    },
+    "attack": {
+     "loop": false,
+     "frames": [
+      {
+       "file": "attack_00.png",
+       "ticks": 2
+      },
+      {
+       "file": "attack_01.png",
+       "ticks": 1
+      },
+      {
+       "file": "attack_02.png",
+       "ticks": 2
+      },
+      {
+       "file": "attack_03.png",
+       "ticks": 10
+      },
+      {
+       "file": "attack_04.png",
+       "ticks": 4
+      },
+      {
+       "file": "attack_05.png",
+       "ticks": 4
+      }
+     ]
+    },
+    "special": {
+     "loop": false,
+     "frames": [
+      {
+       "file": "idle_01.png",
+       "ticks": 5
+      },
+      {
+       "file": "idle_02.png",
+       "ticks": 5
+      },
+      {
+       "file": "idle_00.png",
+       "ticks": 5
+      },
+      {
+       "file": "idle_03.png",
+       "ticks": 5
+      },
+      {
+       "file": "special_00.png",
+       "ticks": 3
+      },
+      {
+       "file": "special_01.png",
+       "ticks": 5
+      },
+      {
+       "file": "special_02.png",
+       "ticks": 2
+      },
+      {
+       "file": "special_03.png",
+       "ticks": 1
+      },
+      {
+       "file": "special_04.png",
+       "ticks": 1
+      },
+      {
+       "file": "special_05.png",
+       "ticks": 2
+      },
+      {
+       "file": "special_06.png",
+       "ticks": 2
+      },
+      {
+       "file": "special_07.png",
+       "ticks": 2
+      },
+      {
+       "file": "special_08.png",
+       "ticks": 14
+      },
+      {
+       "file": "special_07.png",
+       "ticks": 3
+      },
+      {
+       "file": "special_06.png",
+       "ticks": 3
+      },
+      {
+       "file": "special_05.png",
+       "ticks": 3
+      },
+      {
+       "file": "special_04.png",
+       "ticks": 2
+      },
+      {
+       "file": "special_03.png",
+       "ticks": 2
+      },
+      {
+       "file": "special_00.png",
+       "ticks": 3
+      }
+     ]
+    },
+    "ultimate": {
+     "loop": false,
+     "frames": [
+      {
+       "file": "idle_01.png",
+       "ticks": 5
+      },
+      {
+       "file": "idle_02.png",
+       "ticks": 5
+      },
+      {
+       "file": "idle_00.png",
+       "ticks": 5
+      },
+      {
+       "file": "ultimate_00.png",
+       "ticks": 5
+      },
+      {
+       "file": "ultimate_01.png",
+       "ticks": 5
+      },
+      {
+       "file": "ultimate_02.png",
+       "ticks": 5
+      },
+      {
+       "file": "ultimate_03.png",
+       "ticks": 5
+      },
+      {
+       "file": "ultimate_04.png",
+       "ticks": 5
+      },
+      {
+       "file": "ultimate_05.png",
+       "ticks": 5
+      },
+      {
+       "file": "ultimate_06.png",
+       "ticks": 5
+      },
+      {
+       "file": "ultimate_07.png",
+       "ticks": 5
+      },
+      {
+       "file": "ultimate_08.png",
+       "ticks": 16
+      },
+      {
+       "file": "ultimate_09.png",
+       "ticks": 15
+      },
+      {
+       "file": "ultimate_10.png",
+       "ticks": 3
+      }
+     ]
+    },
+    "hurt": {
+     "loop": false,
+     "frames": [
+      {
+       "file": "hurt_00.png",
+       "ticks": 6
+      },
+      {
+       "file": "hurt_01.png",
+       "ticks": 6
+      },
+      {
+       "file": "hurt_02.png",
+       "ticks": 6
+      },
+      {
+       "file": "hurt_03.png",
+       "ticks": 8
+      }
+     ]
+    },
+    "defeat": {
+     "loop": false,
+     "frames": [
+      {
+       "file": "defeat_00.png",
+       "ticks": 30
+      }
+     ]
+    },
+    "victory": {
+     "loop": true,
+     "frames": [
+      {
+       "file": "idle_01.png",
+       "ticks": 6
+      },
+      {
+       "file": "idle_02.png",
+       "ticks": 6
+      },
+      {
+       "file": "idle_00.png",
+       "ticks": 6
+      },
+      {
+       "file": "idle_03.png",
+       "ticks": 6
+      },
+      {
+       "file": "idle_00.png",
+       "ticks": 6
+      },
+      {
+       "file": "victory_00.png",
+       "ticks": 6
+      },
+      {
+       "file": "victory_01.png",
+       "ticks": 6
+      },
+      {
+       "file": "victory_02.png",
+       "ticks": 6
+      },
+      {
+       "file": "victory_03.png",
+       "ticks": 6
+      },
+      {
+       "file": "victory_04.png",
+       "ticks": 6
+      },
+      {
+       "file": "victory_05.png",
+       "ticks": 6
+      },
+      {
+       "file": "victory_06.png",
+       "ticks": 6
+      }
+     ]
+    }
+   },
+   "png_count": 42,
+   "png_bytes": 94376
+  },
+  "cacador-novato": {
+   "canvas": [
+    79,
+    64
+   ],
+   "axis": [
+    30,
+    59
+   ],
+   "idle_height_px": 56,
+   "idle_base_px": 2,
+   "scale": 3.2143,
+   "target_height_px": 180,
+   "animations": {
+    "idle": {
+     "loop": true,
+     "frames": [
+      {
+       "file": "idle_00.png",
+       "ticks": 5
+      },
+      {
+       "file": "idle_01.png",
+       "ticks": 5
+      },
+      {
+       "file": "idle_02.png",
+       "ticks": 5
+      },
+      {
+       "file": "idle_03.png",
+       "ticks": 5
+      },
+      {
+       "file": "idle_04.png",
+       "ticks": 5
+      },
+      {
+       "file": "idle_05.png",
+       "ticks": 5
+      }
+     ]
+    },
+    "attack": {
+     "loop": false,
+     "frames": [
+      {
+       "file": "attack_00.png",
+       "ticks": 1
+      },
+      {
+       "file": "attack_01.png",
+       "ticks": 1
+      },
+      {
+       "file": "attack_02.png",
+       "ticks": 1
+      },
+      {
+       "file": "attack_03.png",
+       "ticks": 1
+      },
+      {
+       "file": "attack_04.png",
+       "ticks": 1
+      },
+      {
+       "file": "attack_05.png",
+       "ticks": 3
+      },
+      {
+       "file": "attack_06.png",
+       "ticks": 8
+      },
+      {
+       "file": "attack_07.png",
+       "ticks": 5
+      },
+      {
+       "file": "attack_08.png",
+       "ticks": 5
+      }
+     ]
+    },
+    "special": {
+     "loop": false,
+     "frames": [
+      {
+       "file": "special_00.png",
+       "ticks": 13
+      },
+      {
+       "file": "special_01.png",
+       "ticks": 3
+      },
+      {
+       "file": "special_02.png",
+       "ticks": 3
+      },
+      {
+       "file": "special_01.png",
+       "ticks": 3
+      },
+      {
+       "file": "special_02.png",
+       "ticks": 3
+      },
+      {
+       "file": "special_03.png",
+       "ticks": 3
+      },
+      {
+       "file": "special_04.png",
+       "ticks": 3
+      },
+      {
+       "file": "special_03.png",
+       "ticks": 3
+      },
+      {
+       "file": "special_04.png",
+       "ticks": 3
+      },
+      {
+       "file": "special_05.png",
+       "ticks": 3
+      },
+      {
+       "file": "special_06.png",
+       "ticks": 3
+      },
+      {
+       "file": "special_07.png",
+       "ticks": 3
+      },
+      {
+       "file": "special_08.png",
+       "ticks": 3
+      },
+      {
+       "file": "special_05.png",
+       "ticks": 3
+      },
+      {
+       "file": "special_06.png",
+       "ticks": 3
+      },
+      {
+       "file": "special_07.png",
+       "ticks": 3
+      },
+      {
+       "file": "special_08.png",
+       "ticks": 3
+      }
+     ]
+    },
+    "ultimate": {
+     "loop": false,
+     "frames": [
+      {
+       "file": "special_00.png",
+       "ticks": 34
+      },
+      {
+       "file": "ultimate_00.png",
+       "ticks": 5
+      },
+      {
+       "file": "ultimate_01.png",
+       "ticks": 3
+      },
+      {
+       "file": "ultimate_02.png",
+       "ticks": 3
+      },
+      {
+       "file": "ultimate_03.png",
+       "ticks": 3
+      },
+      {
+       "file": "ultimate_04.png",
+       "ticks": 3
+      },
+      {
+       "file": "ultimate_05.png",
+       "ticks": 3
+      },
+      {
+       "file": "ultimate_06.png",
+       "ticks": 3
+      }
+     ]
+    },
+    "hurt": {
+     "loop": false,
+     "frames": [
+      {
+       "file": "hurt_00.png",
+       "ticks": 6
+      },
+      {
+       "file": "hurt_01.png",
+       "ticks": 6
+      },
+      {
+       "file": "hurt_02.png",
+       "ticks": 6
+      },
+      {
+       "file": "hurt_03.png",
+       "ticks": 6
+      }
+     ]
+    },
+    "defeat": {
+     "loop": false,
+     "frames": [
+      {
+       "file": "defeat_00.png",
+       "ticks": 30
+      }
+     ]
+    },
+    "victory": {
+     "loop": true,
+     "frames": [
+      {
+       "file": "victory_00.png",
+       "ticks": 5
+      },
+      {
+       "file": "victory_01.png",
+       "ticks": 5
+      },
+      {
+       "file": "victory_02.png",
+       "ticks": 5
+      },
+      {
+       "file": "victory_03.png",
+       "ticks": 5
+      },
+      {
+       "file": "victory_04.png",
+       "ticks": 5
+      },
+      {
+       "file": "victory_05.png",
+       "ticks": 5
+      },
+      {
+       "file": "victory_06.png",
+       "ticks": 5
+      },
+      {
+       "file": "victory_07.png",
+       "ticks": 5
+      },
+      {
+       "file": "victory_08.png",
+       "ticks": 5
+      },
+      {
+       "file": "victory_07.png",
+       "ticks": 5
+      },
+      {
+       "file": "victory_05.png",
+       "ticks": 5
+      },
+      {
+       "file": "victory_06.png",
+       "ticks": 5
+      }
+     ]
+    }
+   },
+   "png_count": 45,
+   "png_bytes": 73485
+  },
+  "feiticeiro-aprendiz": {
+   "canvas": [
+    116,
+    68
+   ],
+   "axis": [
+    61,
+    57
+   ],
+   "idle_height_px": 52,
+   "idle_base_px": 2,
+   "scale": 3.4615,
+   "target_height_px": 180,
+   "animations": {
+    "idle": {
+     "loop": true,
+     "frames": [
+      {
+       "file": "idle_00.png",
+       "ticks": 14
+      },
+      {
+       "file": "idle_01.png",
+       "ticks": 4
+      },
+      {
+       "file": "idle_02.png",
+       "ticks": 4
+      },
+      {
+       "file": "idle_03.png",
+       "ticks": 4
+      },
+      {
+       "file": "idle_04.png",
+       "ticks": 10
+      },
+      {
+       "file": "idle_03.png",
+       "ticks": 4
+      },
+      {
+       "file": "idle_02.png",
+       "ticks": 4
+      },
+      {
+       "file": "idle_01.png",
+       "ticks": 4
+      },
+      {
+       "file": "idle_00.png",
+       "ticks": 4
+      }
+     ]
+    },
+    "attack": {
+     "loop": false,
+     "frames": [
+      {
+       "file": "attack_00.png",
+       "ticks": 3
+      },
+      {
+       "file": "attack_01.png",
+       "ticks": 1
+      },
+      {
+       "file": "attack_02.png",
+       "ticks": 8
+      },
+      {
+       "file": "attack_03.png",
+       "ticks": 2
+      },
+      {
+       "file": "attack_01.png",
+       "ticks": 2
+      },
+      {
+       "file": "attack_00.png",
+       "ticks": 3
+      }
+     ]
+    },
+    "special": {
+     "loop": false,
+     "frames": [
+      {
+       "file": "idle_04.png",
+       "ticks": 2
+      },
+      {
+       "file": "special_00.png",
+       "ticks": 2
+      },
+      {
+       "file": "special_01.png",
+       "ticks": 2
+      },
+      {
+       "file": "special_02.png",
+       "ticks": 4
+      },
+      {
+       "file": "special_03.png",
+       "ticks": 2
+      },
+      {
+       "file": "special_04.png",
+       "ticks": 2
+      },
+      {
+       "file": "special_05.png",
+       "ticks": 2
+      },
+      {
+       "file": "special_06.png",
+       "ticks": 2
+      },
+      {
+       "file": "special_07.png",
+       "ticks": 2
+      },
+      {
+       "file": "special_08.png",
+       "ticks": 3
+      },
+      {
+       "file": "special_09.png",
+       "ticks": 3
+      },
+      {
+       "file": "special_08.png",
+       "ticks": 2
+      },
+      {
+       "file": "special_09.png",
+       "ticks": 3
+      },
+      {
+       "file": "special_08.png",
+       "ticks": 25
+      },
+      {
+       "file": "special_07.png",
+       "ticks": 2
+      },
+      {
+       "file": "special_06.png",
+       "ticks": 2
+      },
+      {
+       "file": "special_05.png",
+       "ticks": 2
+      },
+      {
+       "file": "special_04.png",
+       "ticks": 2
+      },
+      {
+       "file": "special_03.png",
+       "ticks": 2
+      },
+      {
+       "file": "special_02.png",
+       "ticks": 2
+      },
+      {
+       "file": "special_01.png",
+       "ticks": 2
+      },
+      {
+       "file": "special_00.png",
+       "ticks": 2
+      }
+     ]
+    },
+    "ultimate": {
+     "loop": false,
+     "frames": [
+      {
+       "file": "ultimate_00.png",
+       "ticks": 24
+      },
+      {
+       "file": "ultimate_01.png",
+       "ticks": 3
+      },
+      {
+       "file": "ultimate_02.png",
+       "ticks": 5
+      },
+      {
+       "file": "ultimate_03.png",
+       "ticks": 2
+      },
+      {
+       "file": "ultimate_04.png",
+       "ticks": 40
+      },
+      {
+       "file": "ultimate_05.png",
+       "ticks": 3
+      },
+      {
+       "file": "ultimate_06.png",
+       "ticks": 3
+      },
+      {
+       "file": "ultimate_01.png",
+       "ticks": 3
+      }
+     ]
+    },
+    "hurt": {
+     "loop": false,
+     "frames": [
+      {
+       "file": "hurt_00.png",
+       "ticks": 6
+      },
+      {
+       "file": "hurt_01.png",
+       "ticks": 6
+      }
+     ]
+    },
+    "defeat": {
+     "loop": false,
+     "frames": [
+      {
+       "file": "defeat_00.png",
+       "ticks": 30
+      }
+     ]
+    },
+    "victory": {
+     "loop": true,
+     "frames": [
+      {
+       "file": "ultimate_01.png",
+       "ticks": 5
+      },
+      {
+       "file": "victory_00.png",
+       "ticks": 5
+      },
+      {
+       "file": "victory_01.png",
+       "ticks": 5
+      },
+      {
+       "file": "victory_02.png",
+       "ticks": 5
+      },
+      {
+       "file": "victory_03.png",
+       "ticks": 5
+      },
+      {
+       "file": "victory_04.png",
+       "ticks": 5
+      },
+      {
+       "file": "victory_05.png",
+       "ticks": 5
+      },
+      {
+       "file": "victory_06.png",
+       "ticks": 5
+      },
+      {
+       "file": "victory_07.png",
+       "ticks": 6
+      },
+      {
+       "file": "victory_08.png",
+       "ticks": 6
+      },
+      {
+       "file": "victory_09.png",
+       "ticks": 6
+      },
+      {
+       "file": "victory_08.png",
+       "ticks": 6
+      }
+     ]
+    }
+   },
+   "png_count": 39,
+   "png_bytes": 49930
+  },
+  "gonn": {
+   "canvas": [
+    64,
+    74
+   ],
+   "axis": [
+    28,
+    49
+   ],
+   "idle_height_px": 45,
+   "idle_base_px": 1,
+   "scale": 3.7333,
+   "target_height_px": 168,
+   "animations": {
+    "idle": {
+     "loop": true,
+     "frames": [
+      {
+       "file": "idle_00.png",
+       "ticks": 10
+      },
+      {
+       "file": "idle_01.png",
+       "ticks": 10
+      },
+      {
+       "file": "idle_02.png",
+       "ticks": 10
+      },
+      {
+       "file": "idle_03.png",
+       "ticks": 10
+      }
+     ]
+    },
+    "attack": {
+     "loop": false,
+     "frames": [
+      {
+       "file": "attack_00.png",
+       "ticks": 3
+      },
+      {
+       "file": "attack_01.png",
+       "ticks": 9
+      },
+      {
+       "file": "attack_00.png",
+       "ticks": 7
+      }
+     ]
+    },
+    "special": {
+     "loop": false,
+     "frames": [
+      {
+       "file": "special_00.png",
+       "ticks": 3
+      },
+      {
+       "file": "special_01.png",
+       "ticks": 44
+      },
+      {
+       "file": "special_02.png",
+       "ticks": 1
+      },
+      {
+       "file": "special_03.png",
+       "ticks": 13
+      },
+      {
+       "file": "special_04.png",
+       "ticks": 1
+      },
+      {
+       "file": "special_05.png",
+       "ticks": 3
+      }
+     ]
+    },
+    "ultimate": {
+     "loop": false,
+     "frames": [
+      {
+       "file": "ultimate_00.png",
+       "ticks": 7
+      },
+      {
+       "file": "ultimate_01.png",
+       "ticks": 7
+      },
+      {
+       "file": "ultimate_00.png",
+       "ticks": 7
+      },
+      {
+       "file": "ultimate_01.png",
+       "ticks": 7
+      },
+      {
+       "file": "ultimate_00.png",
+       "ticks": 7
+      },
+      {
+       "file": "ultimate_01.png",
+       "ticks": 7
+      },
+      {
+       "file": "ultimate_00.png",
+       "ticks": 7
+      },
+      {
+       "file": "ultimate_01.png",
+       "ticks": 7
+      },
+      {
+       "file": "ultimate_00.png",
+       "ticks": 7
+      },
+      {
+       "file": "ultimate_01.png",
+       "ticks": 7
+      },
+      {
+       "file": "ultimate_02.png",
+       "ticks": 3
+      },
+      {
+       "file": "ultimate_03.png",
+       "ticks": 11
+      },
+      {
+       "file": "ultimate_04.png",
+       "ticks": 3
+      }
+     ]
+    },
+    "hurt": {
+     "loop": false,
+     "frames": [
+      {
+       "file": "hurt_00.png",
+       "ticks": 6
+      },
+      {
+       "file": "hurt_01.png",
+       "ticks": 6
+      },
+      {
+       "file": "hurt_02.png",
+       "ticks": 6
+      },
+      {
+       "file": "hurt_03.png",
+       "ticks": 6
+      },
+      {
+       "file": "hurt_04.png",
+       "ticks": 8
+      }
+     ]
+    },
+    "defeat": {
+     "loop": false,
+     "frames": [
+      {
+       "file": "defeat_00.png",
+       "ticks": 30
+      }
+     ]
+    },
+    "victory": {
+     "loop": true,
+     "frames": [
+      {
+       "file": "ultimate_00.png",
+       "ticks": 8
+      },
+      {
+       "file": "ultimate_01.png",
+       "ticks": 8
+      }
+     ]
+    }
+   },
+   "png_count": 23,
+   "png_bytes": 25520
+  },
+  "renjiro": {
+   "canvas": [
+    92,
+    68
+   ],
+   "axis": [
+    36,
+    56
+   ],
+   "idle_height_px": 57,
+   "idle_base_px": 3,
+   "scale": 3.193,
+   "target_height_px": 182,
+   "animations": {
+    "idle": {
+     "loop": true,
+     "frames": [
+      {
+       "file": "idle_00.png",
+       "ticks": 7
+      },
+      {
+       "file": "idle_01.png",
+       "ticks": 8
+      },
+      {
+       "file": "idle_02.png",
+       "ticks": 7
+      },
+      {
+       "file": "idle_03.png",
+       "ticks": 8
+      }
+     ]
+    },
+    "attack": {
+     "loop": false,
+     "frames": [
+      {
+       "file": "attack_00.png",
+       "ticks": 2
+      },
+      {
+       "file": "attack_01.png",
+       "ticks": 4
+      },
+      {
+       "file": "attack_02.png",
+       "ticks": 2
+      },
+      {
+       "file": "attack_03.png",
+       "ticks": 2
+      },
+      {
+       "file": "attack_04.png",
+       "ticks": 7
+      },
+      {
+       "file": "attack_00.png",
+       "ticks": 3
+      },
+      {
+       "file": "attack_05.png",
+       "ticks": 3
+      }
+     ]
+    },
+    "special": {
+     "loop": false,
+     "frames": [
+      {
+       "file": "special_00.png",
+       "ticks": 2
+      },
+      {
+       "file": "attack_00.png",
+       "ticks": 28
+      },
+      {
+       "file": "special_01.png",
+       "ticks": 3
+      },
+      {
+       "file": "special_02.png",
+       "ticks": 10
+      }
+     ]
+    },
+    "ultimate": {
+     "loop": false,
+     "frames": [
+      {
+       "file": "special_00.png",
+       "ticks": 9
+      },
+      {
+       "file": "attack_00.png",
+       "ticks": 4
+      },
+      {
+       "file": "special_01.png",
+       "ticks": 5
+      },
+      {
+       "file": "ultimate_00.png",
+       "ticks": 36
+      }
+     ]
+    },
+    "hurt": {
+     "loop": false,
+     "frames": [
+      {
+       "file": "hurt_00.png",
+       "ticks": 6
+      },
+      {
+       "file": "hurt_01.png",
+       "ticks": 6
+      },
+      {
+       "file": "hurt_02.png",
+       "ticks": 6
+      }
+     ]
+    },
+    "defeat": {
+     "loop": false,
+     "frames": [
+      {
+       "file": "defeat_00.png",
+       "ticks": 30
+      }
+     ]
+    },
+    "victory": {
+     "loop": true,
+     "frames": [
+      {
+       "file": "victory_00.png",
+       "ticks": 10
+      },
+      {
+       "file": "victory_01.png",
+       "ticks": 4
+      },
+      {
+       "file": "victory_02.png",
+       "ticks": 4
+      },
+      {
+       "file": "victory_03.png",
+       "ticks": 4
+      },
+      {
+       "file": "victory_04.png",
+       "ticks": 4
+      },
+      {
+       "file": "victory_01.png",
+       "ticks": 1
+      }
+     ]
+    }
+   },
+   "png_count": 23,
+   "png_bytes": 39433
+  },
+  "zoron": {
+   "canvas": [
+    112,
+    90
+   ],
+   "axis": [
+    46,
+    75
+   ],
+   "idle_height_px": 55,
+   "idle_base_px": 2,
+   "scale": 3.3091,
+   "target_height_px": 182,
+   "animations": {
+    "idle": {
+     "loop": true,
+     "frames": [
+      {
+       "file": "idle_00.png",
+       "ticks": 10
+      },
+      {
+       "file": "idle_01.png",
+       "ticks": 13
+      },
+      {
+       "file": "idle_02.png",
+       "ticks": 20
+      },
+      {
+       "file": "idle_01.png",
+       "ticks": 15
+      }
+     ]
+    },
+    "attack": {
+     "loop": false,
+     "frames": [
+      {
+       "file": "attack_00.png",
+       "ticks": 1
+      },
+      {
+       "file": "attack_01.png",
+       "ticks": 2
+      },
+      {
+       "file": "attack_02.png",
+       "ticks": 2
+      },
+      {
+       "file": "attack_03.png",
+       "ticks": 1
+      },
+      {
+       "file": "attack_04.png",
+       "ticks": 1
+      },
+      {
+       "file": "attack_05.png",
+       "ticks": 6
+      },
+      {
+       "file": "attack_06.png",
+       "ticks": 4
+      },
+      {
+       "file": "attack_07.png",
+       "ticks": 5
+      },
+      {
+       "file": "attack_08.png",
+       "ticks": 6
+      }
+     ]
+    },
+    "special": {
+     "loop": false,
+     "frames": [
+      {
+       "file": "special_00.png",
+       "ticks": 3
+      },
+      {
+       "file": "special_01.png",
+       "ticks": 4
+      },
+      {
+       "file": "special_02.png",
+       "ticks": 3
+      },
+      {
+       "file": "special_03.png",
+       "ticks": 4
+      },
+      {
+       "file": "special_04.png",
+       "ticks": 2
+      },
+      {
+       "file": "special_05.png",
+       "ticks": 4
+      },
+      {
+       "file": "special_06.png",
+       "ticks": 4
+      },
+      {
+       "file": "special_07.png",
+       "ticks": 4
+      },
+      {
+       "file": "special_08.png",
+       "ticks": 5
+      }
+     ]
+    },
+    "ultimate": {
+     "loop": false,
+     "frames": [
+      {
+       "file": "ultimate_00.png",
+       "ticks": 13
+      },
+      {
+       "file": "ultimate_01.png",
+       "ticks": 16
+      },
+      {
+       "file": "ultimate_02.png",
+       "ticks": 13
+      },
+      {
+       "file": "ultimate_03.png",
+       "ticks": 13
+      }
+     ]
+    },
+    "hurt": {
+     "loop": false,
+     "frames": [
+      {
+       "file": "hurt_00.png",
+       "ticks": 6
+      },
+      {
+       "file": "hurt_01.png",
+       "ticks": 6
+      },
+      {
+       "file": "hurt_02.png",
+       "ticks": 6
+      },
+      {
+       "file": "hurt_03.png",
+       "ticks": 6
+      },
+      {
+       "file": "hurt_04.png",
+       "ticks": 6
+      }
+     ]
+    },
+    "defeat": {
+     "loop": false,
+     "frames": [
+      {
+       "file": "defeat_00.png",
+       "ticks": 30
+      }
+     ]
+    },
+    "victory": {
+     "loop": true,
+     "frames": [
+      {
+       "file": "victory_00.png",
+       "ticks": 4
+      },
+      {
+       "file": "victory_01.png",
+       "ticks": 5
+      },
+      {
+       "file": "victory_02.png",
+       "ticks": 23
+      },
+      {
+       "file": "victory_03.png",
+       "ticks": 3
+      },
+      {
+       "file": "victory_04.png",
+       "ticks": 61
+      },
+      {
+       "file": "victory_05.png",
+       "ticks": 49
+      },
+      {
+       "file": "victory_06.png",
+       "ticks": 5
+      },
+      {
+       "file": "victory_07.png",
+       "ticks": 5
+      },
+      {
+       "file": "victory_08.png",
+       "ticks": 5
+      }
+     ]
+    }
+   },
+   "png_count": 40,
+   "png_bytes": 64731
+  },
+  "edu": {
+   "canvas": [
+    58,
+    70
+   ],
+   "axis": [
+    30,
+    56
+   ],
+   "idle_height_px": 51,
+   "idle_base_px": 2,
+   "scale": 3.3725,
+   "target_height_px": 172,
+   "animations": {
+    "idle": {
+     "loop": true,
+     "frames": [
+      {
+       "file": "idle_00.png",
+       "ticks": 8
+      },
+      {
+       "file": "idle_01.png",
+       "ticks": 8
+      },
+      {
+       "file": "idle_02.png",
+       "ticks": 8
+      },
+      {
+       "file": "idle_01.png",
+       "ticks": 8
+      },
+      {
+       "file": "idle_00.png",
+       "ticks": 8
+      },
+      {
+       "file": "idle_03.png",
+       "ticks": 8
+      }
+     ]
+    },
+    "attack": {
+     "loop": false,
+     "frames": [
+      {
+       "file": "attack_00.png",
+       "ticks": 5
+      },
+      {
+       "file": "attack_01.png",
+       "ticks": 2
+      },
+      {
+       "file": "attack_02.png",
+       "ticks": 10
+      },
+      {
+       "file": "attack_03.png",
+       "ticks": 3
+      }
+     ]
+    },
+    "special": {
+     "loop": false,
+     "frames": [
+      {
+       "file": "special_00.png",
+       "ticks": 3
+      },
+      {
+       "file": "special_01.png",
+       "ticks": 2
+      },
+      {
+       "file": "special_02.png",
+       "ticks": 10
+      },
+      {
+       "file": "special_03.png",
+       "ticks": 2
+      },
+      {
+       "file": "special_04.png",
+       "ticks": 3
+      },
+      {
+       "file": "special_05.png",
+       "ticks": 3
+      },
+      {
+       "file": "special_06.png",
+       "ticks": 30
+      },
+      {
+       "file": "special_07.png",
+       "ticks": 3
+      }
+     ]
+    },
+    "ultimate": {
+     "loop": false,
+     "frames": [
+      {
+       "file": "attack_03.png",
+       "ticks": 40
+      },
+      {
+       "file": "ultimate_00.png",
+       "ticks": 3
+      },
+      {
+       "file": "ultimate_01.png",
+       "ticks": 12
+      }
+     ]
+    },
+    "hurt": {
+     "loop": false,
+     "frames": [
+      {
+       "file": "hurt_00.png",
+       "ticks": 6
+      },
+      {
+       "file": "hurt_01.png",
+       "ticks": 6
+      },
+      {
+       "file": "hurt_02.png",
+       "ticks": 6
+      },
+      {
+       "file": "hurt_03.png",
+       "ticks": 6
+      },
+      {
+       "file": "hurt_04.png",
+       "ticks": 8
+      }
+     ]
+    },
+    "defeat": {
+     "loop": false,
+     "frames": [
+      {
+       "file": "defeat_00.png",
+       "ticks": 30
+      }
+     ]
+    },
+    "victory": {
+     "loop": true,
+     "frames": [
+      {
+       "file": "special_00.png",
+       "ticks": 5
+      },
+      {
+       "file": "victory_00.png",
+       "ticks": 2
+      },
+      {
+       "file": "victory_01.png",
+       "ticks": 4
+      },
+      {
+       "file": "victory_02.png",
+       "ticks": 3
+      },
+      {
+       "file": "victory_03.png",
+       "ticks": 3
+      },
+      {
+       "file": "victory_04.png",
+       "ticks": 20
+      }
+     ]
+    }
+   },
+   "png_count": 29,
+   "png_bytes": 36748
+  },
+  "rufio": {
+   "canvas": [
+    147,
+    68
+   ],
+   "axis": [
+    104,
+    51
+   ],
+   "idle_height_px": 44,
+   "idle_base_px": 3,
+   "scale": 3.9091,
+   "target_height_px": 172,
+   "animations": {
+    "idle": {
+     "loop": true,
+     "frames": [
+      {
+       "file": "idle_00.png",
+       "ticks": 8
+      },
+      {
+       "file": "idle_01.png",
+       "ticks": 5
+      },
+      {
+       "file": "idle_02.png",
+       "ticks": 5
+      },
+      {
+       "file": "idle_03.png",
+       "ticks": 5
+      },
+      {
+       "file": "idle_02.png",
+       "ticks": 5
+      },
+      {
+       "file": "idle_01.png",
+       "ticks": 5
+      }
+     ]
+    },
+    "attack": {
+     "loop": false,
+     "frames": [
+      {
+       "file": "attack_00.png",
+       "ticks": 4
+      },
+      {
+       "file": "attack_01.png",
+       "ticks": 1
+      },
+      {
+       "file": "attack_02.png",
+       "ticks": 6
+      },
+      {
+       "file": "attack_03.png",
+       "ticks": 3
+      },
+      {
+       "file": "attack_00.png",
+       "ticks": 4
+      }
+     ]
+    },
+    "special": {
+     "loop": false,
+     "frames": [
+      {
+       "file": "attack_00.png",
+       "ticks": 5
+      },
+      {
+       "file": "special_00.png",
+       "ticks": 2
+      },
+      {
+       "file": "special_01.png",
+       "ticks": 3
+      },
+      {
+       "file": "special_02.png",
+       "ticks": 3
+      },
+      {
+       "file": "special_03.png",
+       "ticks": 17
+      },
+      {
+       "file": "special_04.png",
+       "ticks": 2
+      },
+      {
+       "file": "special_05.png",
+       "ticks": 2
+      },
+      {
+       "file": "special_06.png",
+       "ticks": 25
+      },
+      {
+       "file": "special_07.png",
+       "ticks": 4
+      },
+      {
+       "file": "special_08.png",
+       "ticks": 3
+      }
+     ]
+    },
+    "ultimate": {
+     "loop": false,
+     "frames": [
+      {
+       "file": "ultimate_00.png",
+       "ticks": 5
+      },
+      {
+       "file": "ultimate_01.png",
+       "ticks": 25
+      },
+      {
+       "file": "ultimate_02.png",
+       "ticks": 3
+      },
+      {
+       "file": "ultimate_03.png",
+       "ticks": 3
+      },
+      {
+       "file": "ultimate_04.png",
+       "ticks": 3
+      },
+      {
+       "file": "ultimate_05.png",
+       "ticks": 3
+      },
+      {
+       "file": "ultimate_06.png",
+       "ticks": 2
+      },
+      {
+       "file": "ultimate_01.png",
+       "ticks": 10
+      },
+      {
+       "file": "ultimate_07.png",
+       "ticks": 25
+      },
+      {
+       "file": "ultimate_00.png",
+       "ticks": 5
+      }
+     ]
+    },
+    "hurt": {
+     "loop": false,
+     "frames": [
+      {
+       "file": "hurt_00.png",
+       "ticks": 6
+      },
+      {
+       "file": "hurt_01.png",
+       "ticks": 6
+      },
+      {
+       "file": "hurt_02.png",
+       "ticks": 6
+      },
+      {
+       "file": "hurt_03.png",
+       "ticks": 6
+      },
+      {
+       "file": "hurt_04.png",
+       "ticks": 8
+      }
+     ]
+    },
+    "defeat": {
+     "loop": false,
+     "frames": [
+      {
+       "file": "defeat_00.png",
+       "ticks": 30
+      }
+     ]
+    },
+    "victory": {
+     "loop": true,
+     "frames": [
+      {
+       "file": "victory_00.png",
+       "ticks": 15
+      },
+      {
+       "file": "victory_01.png",
+       "ticks": 5
+      },
+      {
+       "file": "victory_02.png",
+       "ticks": 5
+      },
+      {
+       "file": "victory_03.png",
+       "ticks": 5
+      }
+     ]
+    }
+   },
+   "png_count": 35,
+   "png_bytes": 44296
+  },
+  "jin": {
+   "canvas": [
+    77,
+    68
+   ],
+   "axis": [
+    38,
+    62
+   ],
+   "idle_height_px": 62,
+   "idle_base_px": 2,
+   "scale": 2.9677,
+   "target_height_px": 184,
+   "animations": {
+    "idle": {
+     "loop": true,
+     "frames": [
+      {
+       "file": "idle_00.png",
+       "ticks": 11
+      },
+      {
+       "file": "idle_01.png",
+       "ticks": 11
+      },
+      {
+       "file": "idle_02.png",
+       "ticks": 11
+      },
+      {
+       "file": "idle_03.png",
+       "ticks": 11
+      },
+      {
+       "file": "idle_04.png",
+       "ticks": 11
+      }
+     ]
+    },
+    "attack": {
+     "loop": false,
+     "frames": [
+      {
+       "file": "attack_00.png",
+       "ticks": 2
+      },
+      {
+       "file": "attack_01.png",
+       "ticks": 2
+      },
+      {
+       "file": "attack_02.png",
+       "ticks": 5
+      },
+      {
+       "file": "attack_03.png",
+       "ticks": 5
+      },
+      {
+       "file": "attack_04.png",
+       "ticks": 3
+      }
+     ]
+    },
+    "special": {
+     "loop": false,
+     "frames": [
+      {
+       "file": "special_00.png",
+       "ticks": 30
+      },
+      {
+       "file": "special_01.png",
+       "ticks": 17
+      }
+     ]
+    },
+    "ultimate": {
+     "loop": false,
+     "frames": [
+      {
+       "file": "ultimate_00.png",
+       "ticks": 4
+      },
+      {
+       "file": "ultimate_01.png",
+       "ticks": 8
+      },
+      {
+       "file": "ultimate_02.png",
+       "ticks": 72
+      }
+     ]
+    },
+    "hurt": {
+     "loop": false,
+     "frames": [
+      {
+       "file": "hurt_00.png",
+       "ticks": 6
+      }
+     ]
+    },
+    "defeat": {
+     "loop": false,
+     "frames": [
+      {
+       "file": "defeat_00.png",
+       "ticks": 30
+      }
+     ]
+    },
+    "victory": {
+     "loop": true,
+     "frames": [
+      {
+       "file": "idle_00.png",
+       "ticks": 61
+      },
+      {
+       "file": "victory_00.png",
+       "ticks": 99
+      }
+     ]
+    }
+   },
+   "png_count": 18,
+   "png_bytes": 17330
+  },
+  "toran": {
+   "canvas": [
+    90,
+    92
+   ],
+   "axis": [
+    47,
+    73
+   ],
+   "idle_height_px": 56,
+   "idle_base_px": 2,
+   "scale": 3.25,
+   "target_height_px": 182,
+   "animations": {
+    "idle": {
+     "loop": true,
+     "frames": [
+      {
+       "file": "idle_00.png",
+       "ticks": 10
+      },
+      {
+       "file": "idle_01.png",
+       "ticks": 10
+      },
+      {
+       "file": "idle_02.png",
+       "ticks": 10
+      },
+      {
+       "file": "idle_03.png",
+       "ticks": 10
+      }
+     ]
+    },
+    "attack": {
+     "loop": false,
+     "frames": [
+      {
+       "file": "attack_00.png",
+       "ticks": 2
+      },
+      {
+       "file": "attack_01.png",
+       "ticks": 1
+      },
+      {
+       "file": "attack_02.png",
+       "ticks": 8
+      },
+      {
+       "file": "attack_01.png",
+       "ticks": 3
+      },
+      {
+       "file": "attack_00.png",
+       "ticks": 4
+      }
+     ]
+    },
+    "special": {
+     "loop": false,
+     "frames": [
+      {
+       "file": "special_00.png",
+       "ticks": 9
+      },
+      {
+       "file": "special_01.png",
+       "ticks": 18
+      },
+      {
+       "file": "special_02.png",
+       "ticks": 9
+      }
+     ]
+    },
+    "ultimate": {
+     "loop": false,
+     "frames": [
+      {
+       "file": "ultimate_00.png",
+       "ticks": 5
+      },
+      {
+       "file": "ultimate_01.png",
+       "ticks": 25
+      },
+      {
+       "file": "ultimate_02.png",
+       "ticks": 10
+      },
+      {
+       "file": "ultimate_03.png",
+       "ticks": 10
+      },
+      {
+       "file": "ultimate_04.png",
+       "ticks": 2
+      },
+      {
+       "file": "ultimate_05.png",
+       "ticks": 2
+      },
+      {
+       "file": "ultimate_06.png",
+       "ticks": 8
+      },
+      {
+       "file": "ultimate_05.png",
+       "ticks": 2
+      },
+      {
+       "file": "ultimate_07.png",
+       "ticks": 2
+      },
+      {
+       "file": "ultimate_08.png",
+       "ticks": 2
+      },
+      {
+       "file": "ultimate_09.png",
+       "ticks": 2
+      }
+     ]
+    },
+    "hurt": {
+     "loop": false,
+     "frames": [
+      {
+       "file": "hurt_00.png",
+       "ticks": 6
+      },
+      {
+       "file": "hurt_01.png",
+       "ticks": 6
+      },
+      {
+       "file": "hurt_02.png",
+       "ticks": 6
+      },
+      {
+       "file": "hurt_03.png",
+       "ticks": 6
+      },
+      {
+       "file": "hurt_04.png",
+       "ticks": 8
+      }
+     ]
+    },
+    "defeat": {
+     "loop": false,
+     "frames": [
+      {
+       "file": "defeat_00.png",
+       "ticks": 30
+      }
+     ]
+    },
+    "victory": {
+     "loop": true,
+     "frames": [
+      {
+       "file": "victory_00.png",
+       "ticks": 5
+      },
+      {
+       "file": "victory_01.png",
+       "ticks": 5
+      },
+      {
+       "file": "victory_02.png",
+       "ticks": 5
+      }
+     ]
+    }
+   },
+   "png_count": 29,
+   "png_bytes": 41575
+  },
+  "goji": {
+   "canvas": [
+    76,
+    71
+   ],
+   "axis": [
+    38,
+    67
+   ],
+   "idle_height_px": 61,
+   "idle_base_px": 2,
+   "scale": 3.0164,
+   "target_height_px": 184,
+   "animations": {
+    "idle": {
+     "loop": true,
+     "frames": [
+      {
+       "file": "idle_00.png",
+       "ticks": 12
+      },
+      {
+       "file": "idle_01.png",
+       "ticks": 12
+      },
+      {
+       "file": "idle_02.png",
+       "ticks": 12
+      },
+      {
+       "file": "idle_03.png",
+       "ticks": 12
+      }
+     ]
+    },
+    "attack": {
+     "loop": false,
+     "frames": [
+      {
+       "file": "attack_00.png",
+       "ticks": 5
+      },
+      {
+       "file": "attack_01.png",
+       "ticks": 4
+      },
+      {
+       "file": "attack_02.png",
+       "ticks": 10
+      }
+     ]
+    },
+    "special": {
+     "loop": false,
+     "frames": [
+      {
+       "file": "special_00.png",
+       "ticks": 7
+      },
+      {
+       "file": "special_01.png",
+       "ticks": 3
+      },
+      {
+       "file": "special_02.png",
+       "ticks": 47
+      }
+     ]
+    },
+    "ultimate": {
+     "loop": false,
+     "frames": [
+      {
+       "file": "ultimate_00.png",
+       "ticks": 6
+      },
+      {
+       "file": "ultimate_01.png",
+       "ticks": 67
+      },
+      {
+       "file": "ultimate_02.png",
+       "ticks": 5
+      },
+      {
+       "file": "ultimate_03.png",
+       "ticks": 2
+      },
+      {
+       "file": "ultimate_04.png",
+       "ticks": 4
+      }
+     ]
+    },
+    "hurt": {
+     "loop": false,
+     "frames": [
+      {
+       "file": "hurt_00.png",
+       "ticks": 6
+      }
+     ]
+    },
+    "defeat": {
+     "loop": false,
+     "frames": [
+      {
+       "file": "defeat_00.png",
+       "ticks": 30
+      }
+     ]
+    },
+    "victory": {
+     "loop": true,
+     "frames": [
+      {
+       "file": "victory_00.png",
+       "ticks": 5
+      },
+      {
+       "file": "victory_01.png",
+       "ticks": 5
+      },
+      {
+       "file": "victory_02.png",
+       "ticks": 5
+      },
+      {
+       "file": "victory_03.png",
+       "ticks": 5
+      },
+      {
+       "file": "victory_04.png",
+       "ticks": 5
+      },
+      {
+       "file": "victory_05.png",
+       "ticks": 5
+      },
+      {
+       "file": "victory_06.png",
+       "ticks": 5
+      }
+     ]
+    }
+   },
+   "png_count": 24,
+   "png_bytes": 38622
+  },
+  "vejiro": {
+   "canvas": [
+    64,
+    74
+   ],
+   "axis": [
+    31,
+    57
+   ],
+   "idle_height_px": 50,
+   "idle_base_px": 3,
+   "scale": 3.6,
+   "target_height_px": 180,
+   "animations": {
+    "idle": {
+     "loop": true,
+     "frames": [
+      {
+       "file": "idle_00.png",
+       "ticks": 8
+      },
+      {
+       "file": "idle_01.png",
+       "ticks": 8
+      },
+      {
+       "file": "idle_02.png",
+       "ticks": 8
+      },
+      {
+       "file": "idle_03.png",
+       "ticks": 8
+      },
+      {
+       "file": "idle_02.png",
+       "ticks": 8
+      },
+      {
+       "file": "idle_01.png",
+       "ticks": 8
+      }
+     ]
+    },
+    "attack": {
+     "loop": false,
+     "frames": [
+      {
+       "file": "attack_00.png",
+       "ticks": 5
+      },
+      {
+       "file": "attack_01.png",
+       "ticks": 8
+      },
+      {
+       "file": "attack_02.png",
+       "ticks": 6
+      }
+     ]
+    },
+    "special": {
+     "loop": false,
+     "frames": [
+      {
+       "file": "special_00.png",
+       "ticks": 5
+      },
+      {
+       "file": "special_01.png",
+       "ticks": 25
+      },
+      {
+       "file": "special_02.png",
+       "ticks": 2
+      },
+      {
+       "file": "special_03.png",
+       "ticks": 5
+      },
+      {
+       "file": "special_04.png",
+       "ticks": 4
+      },
+      {
+       "file": "special_05.png",
+       "ticks": 3
+      }
+     ]
+    },
+    "ultimate": {
+     "loop": false,
+     "frames": [
+      {
+       "file": "special_05.png",
+       "ticks": 2
+      },
+      {
+       "file": "special_04.png",
+       "ticks": 2
+      },
+      {
+       "file": "ultimate_00.png",
+       "ticks": 2
+      },
+      {
+       "file": "special_03.png",
+       "ticks": 25
+      },
+      {
+       "file": "ultimate_01.png",
+       "ticks": 2
+      },
+      {
+       "file": "special_02.png",
+       "ticks": 2
+      },
+      {
+       "file": "special_03.png",
+       "ticks": 11
+      },
+      {
+       "file": "ultimate_00.png",
+       "ticks": 3
+      },
+      {
+       "file": "special_04.png",
+       "ticks": 4
+      }
+     ]
+    },
+    "hurt": {
+     "loop": false,
+     "frames": [
+      {
+       "file": "hurt_00.png",
+       "ticks": 6
+      },
+      {
+       "file": "hurt_01.png",
+       "ticks": 6
+      },
+      {
+       "file": "hurt_02.png",
+       "ticks": 6
+      },
+      {
+       "file": "hurt_03.png",
+       "ticks": 6
+      },
+      {
+       "file": "hurt_04.png",
+       "ticks": 8
+      }
+     ]
+    },
+    "defeat": {
+     "loop": false,
+     "frames": [
+      {
+       "file": "defeat_00.png",
+       "ticks": 30
+      }
+     ]
+    },
+    "victory": {
+     "loop": true,
+     "frames": [
+      {
+       "file": "victory_00.png",
+       "ticks": 5
+      },
+      {
+       "file": "victory_01.png",
+       "ticks": 5
+      },
+      {
+       "file": "victory_02.png",
+       "ticks": 5
+      }
+     ]
+    }
+   },
+   "png_count": 24,
+   "png_bytes": 29477
+  },
+  "gokun-is": {
+   "canvas": [
+    77,
+    87
+   ],
+   "axis": [
+    42,
+    67
+   ],
+   "idle_height_px": 67,
+   "idle_base_px": 3,
+   "scale": 2.7761,
+   "target_height_px": 186,
+   "animations": {
+    "idle": {
+     "loop": true,
+     "frames": [
+      {
+       "file": "idle_00.png",
+       "ticks": 8
+      },
+      {
+       "file": "idle_01.png",
+       "ticks": 8
+      },
+      {
+       "file": "idle_02.png",
+       "ticks": 8
+      },
+      {
+       "file": "idle_03.png",
+       "ticks": 8
+      }
+     ]
+    },
+    "attack": {
+     "loop": false,
+     "frames": [
+      {
+       "file": "attack_00.png",
+       "ticks": 2
+      },
+      {
+       "file": "attack_01.png",
+       "ticks": 2
+      },
+      {
+       "file": "attack_02.png",
+       "ticks": 2
+      },
+      {
+       "file": "attack_03.png",
+       "ticks": 3
+      },
+      {
+       "file": "attack_04.png",
+       "ticks": 7
+      },
+      {
+       "file": "attack_05.png",
+       "ticks": 3
+      },
+      {
+       "file": "attack_00.png",
+       "ticks": 4
+      }
+     ]
+    },
+    "special": {
+     "loop": false,
+     "frames": [
+      {
+       "file": "special_00.png",
+       "ticks": 5
+      },
+      {
+       "file": "special_01.png",
+       "ticks": 25
+      },
+      {
+       "file": "special_02.png",
+       "ticks": 2
+      },
+      {
+       "file": "special_03.png",
+       "ticks": 3
+      },
+      {
+       "file": "special_04.png",
+       "ticks": 2
+      },
+      {
+       "file": "special_05.png",
+       "ticks": 3
+      },
+      {
+       "file": "special_04.png",
+       "ticks": 1
+      }
+     ]
+    },
+    "ultimate": {
+     "loop": false,
+     "frames": [
+      {
+       "file": "ultimate_00.png",
+       "ticks": 6
+      },
+      {
+       "file": "ultimate_01.png",
+       "ticks": 6
+      },
+      {
+       "file": "ultimate_02.png",
+       "ticks": 6
+      },
+      {
+       "file": "ultimate_03.png",
+       "ticks": 2
+      },
+      {
+       "file": "ultimate_04.png",
+       "ticks": 11
+      },
+      {
+       "file": "ultimate_05.png",
+       "ticks": 2
+      },
+      {
+       "file": "ultimate_06.png",
+       "ticks": 2
+      },
+      {
+       "file": "ultimate_07.png",
+       "ticks": 12
+      },
+      {
+       "file": "ultimate_08.png",
+       "ticks": 4
+      },
+      {
+       "file": "ultimate_09.png",
+       "ticks": 3
+      }
+     ]
+    },
+    "hurt": {
+     "loop": false,
+     "frames": [
+      {
+       "file": "hurt_00.png",
+       "ticks": 6
+      },
+      {
+       "file": "hurt_01.png",
+       "ticks": 6
+      },
+      {
+       "file": "hurt_02.png",
+       "ticks": 6
+      },
+      {
+       "file": "hurt_03.png",
+       "ticks": 6
+      },
+      {
+       "file": "hurt_04.png",
+       "ticks": 8
+      }
+     ]
+    },
+    "defeat": {
+     "loop": false,
+     "frames": [
+      {
+       "file": "defeat_00.png",
+       "ticks": 30
+      }
+     ]
+    },
+    "victory": {
+     "loop": true,
+     "frames": [
+      {
+       "file": "victory_00.png",
+       "ticks": 2
+      },
+      {
+       "file": "victory_01.png",
+       "ticks": 3
+      },
+      {
+       "file": "victory_02.png",
+       "ticks": 30
+      },
+      {
+       "file": "victory_03.png",
+       "ticks": 3
+      },
+      {
+       "file": "victory_04.png",
+       "ticks": 30
+      },
+      {
+       "file": "victory_05.png",
+       "ticks": 4
+      },
+      {
+       "file": "victory_06.png",
+       "ticks": 4
+      },
+      {
+       "file": "victory_07.png",
+       "ticks": 5
+      }
+     ]
+    }
+   },
+   "png_count": 40,
+   "png_bytes": 66342
+  },
+  "saito": {
+   "canvas": [
+    84,
+    68
+   ],
+   "axis": [
+    40,
+    59
+   ],
+   "idle_height_px": 54,
+   "idle_base_px": 2,
+   "scale": 3.3704,
+   "target_height_px": 182,
+   "animations": {
+    "idle": {
+     "loop": true,
+     "frames": [
+      {
+       "file": "idle_00.png",
+       "ticks": 8
+      },
+      {
+       "file": "idle_01.png",
+       "ticks": 8
+      },
+      {
+       "file": "idle_02.png",
+       "ticks": 8
+      },
+      {
+       "file": "idle_01.png",
+       "ticks": 8
+      }
+     ]
+    },
+    "attack": {
+     "loop": false,
+     "frames": [
+      {
+       "file": "attack_00.png",
+       "ticks": 2
+      },
+      {
+       "file": "attack_01.png",
+       "ticks": 2
+      },
+      {
+       "file": "attack_02.png",
+       "ticks": 3
+      },
+      {
+       "file": "attack_03.png",
+       "ticks": 3
+      },
+      {
+       "file": "attack_04.png",
+       "ticks": 7
+      },
+      {
+       "file": "attack_05.png",
+       "ticks": 4
+      },
+      {
+       "file": "attack_06.png",
+       "ticks": 6
+      }
+     ]
+    },
+    "special": {
+     "loop": false,
+     "frames": [
+      {
+       "file": "special_00.png",
+       "ticks": 3
+      },
+      {
+       "file": "special_01.png",
+       "ticks": 3
+      },
+      {
+       "file": "special_02.png",
+       "ticks": 2
+      },
+      {
+       "file": "special_03.png",
+       "ticks": 3
+      },
+      {
+       "file": "special_04.png",
+       "ticks": 2
+      },
+      {
+       "file": "special_05.png",
+       "ticks": 3
+      },
+      {
+       "file": "special_06.png",
+       "ticks": 2
+      },
+      {
+       "file": "special_07.png",
+       "ticks": 4
+      },
+      {
+       "file": "special_08.png",
+       "ticks": 2
+      },
+      {
+       "file": "special_09.png",
+       "ticks": 4
+      },
+      {
+       "file": "special_10.png",
+       "ticks": 8
+      }
+     ]
+    },
+    "ultimate": {
+     "loop": false,
+     "frames": [
+      {
+       "file": "ultimate_00.png",
+       "ticks": 5
+      },
+      {
+       "file": "ultimate_01.png",
+       "ticks": 10
+      },
+      {
+       "file": "ultimate_02.png",
+       "ticks": 2
+      },
+      {
+       "file": "ultimate_03.png",
+       "ticks": 2
+      },
+      {
+       "file": "ultimate_04.png",
+       "ticks": 2
+      },
+      {
+       "file": "ultimate_05.png",
+       "ticks": 23
+      },
+      {
+       "file": "ultimate_06.png",
+       "ticks": 5
+      },
+      {
+       "file": "ultimate_07.png",
+       "ticks": 5
+      },
+      {
+       "file": "ultimate_08.png",
+       "ticks": 5
+      }
+     ]
+    },
+    "hurt": {
+     "loop": false,
+     "frames": [
+      {
+       "file": "hurt_00.png",
+       "ticks": 10
+      },
+      {
+       "file": "hurt_01.png",
+       "ticks": 6
+      },
+      {
+       "file": "hurt_02.png",
+       "ticks": 6
+      },
+      {
+       "file": "hurt_03.png",
+       "ticks": 6
+      }
+     ]
+    },
+    "defeat": {
+     "loop": false,
+     "frames": [
+      {
+       "file": "defeat_00.png",
+       "ticks": 30
+      }
+     ]
+    },
+    "victory": {
+     "loop": true,
+     "frames": [
+      {
+       "file": "victory_00.png",
+       "ticks": 6
+      },
+      {
+       "file": "victory_01.png",
+       "ticks": 6
+      },
+      {
+       "file": "victory_02.png",
+       "ticks": 6
+      },
+      {
+       "file": "victory_03.png",
+       "ticks": 6
+      }
+     ]
+    }
+   },
+   "png_count": 39,
+   "png_bytes": 42191
+  },
+  "celus": {
+   "canvas": [
+    73,
+    90
+   ],
+   "axis": [
+    38,
+    66
+   ],
+   "idle_height_px": 67,
+   "idle_base_px": 3,
+   "scale": 2.806,
+   "target_height_px": 188,
+   "animations": {
+    "idle": {
+     "loop": true,
+     "frames": [
+      {
+       "file": "idle_00.png",
+       "ticks": 10
+      },
+      {
+       "file": "idle_01.png",
+       "ticks": 10
+      },
+      {
+       "file": "idle_02.png",
+       "ticks": 10
+      },
+      {
+       "file": "idle_03.png",
+       "ticks": 10
+      }
+     ]
+    },
+    "attack": {
+     "loop": false,
+     "frames": [
+      {
+       "file": "attack_00.png",
+       "ticks": 4
+      },
+      {
+       "file": "attack_01.png",
+       "ticks": 1
+      },
+      {
+       "file": "attack_02.png",
+       "ticks": 1
+      },
+      {
+       "file": "attack_03.png",
+       "ticks": 8
+      },
+      {
+       "file": "attack_00.png",
+       "ticks": 3
+      },
+      {
+       "file": "attack_04.png",
+       "ticks": 4
+      }
+     ]
+    },
+    "special": {
+     "loop": false,
+     "frames": [
+      {
+       "file": "attack_04.png",
+       "ticks": 5
+      },
+      {
+       "file": "special_00.png",
+       "ticks": 25
+      },
+      {
+       "file": "special_01.png",
+       "ticks": 5
+      },
+      {
+       "file": "special_02.png",
+       "ticks": 2
+      },
+      {
+       "file": "special_00.png",
+       "ticks": 2
+      },
+      {
+       "file": "attack_04.png",
+       "ticks": 3
+      }
+     ]
+    },
+    "ultimate": {
+     "loop": false,
+     "frames": [
+      {
+       "file": "attack_04.png",
+       "ticks": 2
+      },
+      {
+       "file": "ultimate_00.png",
+       "ticks": 2
+      },
+      {
+       "file": "ultimate_01.png",
+       "ticks": 4
+      },
+      {
+       "file": "ultimate_02.png",
+       "ticks": 2
+      },
+      {
+       "file": "ultimate_03.png",
+       "ticks": 50
+      },
+      {
+       "file": "ultimate_04.png",
+       "ticks": 2
+      },
+      {
+       "file": "ultimate_05.png",
+       "ticks": 2
+      },
+      {
+       "file": "ultimate_06.png",
+       "ticks": 2
+      },
+      {
+       "file": "ultimate_07.png",
+       "ticks": 5
+      },
+      {
+       "file": "ultimate_08.png",
+       "ticks": 7
+      }
+     ]
+    },
+    "hurt": {
+     "loop": false,
+     "frames": [
+      {
+       "file": "hurt_00.png",
+       "ticks": 6
+      },
+      {
+       "file": "hurt_01.png",
+       "ticks": 6
+      },
+      {
+       "file": "hurt_02.png",
+       "ticks": 6
+      },
+      {
+       "file": "hurt_03.png",
+       "ticks": 6
+      },
+      {
+       "file": "hurt_04.png",
+       "ticks": 8
+      }
+     ]
+    },
+    "defeat": {
+     "loop": false,
+     "frames": [
+      {
+       "file": "defeat_00.png",
+       "ticks": 30
+      }
+     ]
+    },
+    "victory": {
+     "loop": true,
+     "frames": [
+      {
+       "file": "idle_00.png",
+       "ticks": 95
+      }
+     ]
+    }
+   },
+   "png_count": 27,
+   "png_bytes": 39226
+  },
+  "gokun-negro": {
+   "canvas": [
+    119,
+    108
+   ],
+   "axis": [
+    63,
+    87
+   ],
+   "idle_height_px": 62,
+   "idle_base_px": 3,
+   "scale": 3.0,
+   "target_height_px": 186,
+   "animations": {
+    "idle": {
+     "loop": true,
+     "frames": [
+      {
+       "file": "idle_00.png",
+       "ticks": 10
+      },
+      {
+       "file": "idle_01.png",
+       "ticks": 10
+      },
+      {
+       "file": "idle_02.png",
+       "ticks": 10
+      },
+      {
+       "file": "idle_03.png",
+       "ticks": 10
+      }
+     ]
+    },
+    "attack": {
+     "loop": false,
+     "frames": [
+      {
+       "file": "attack_00.png",
+       "ticks": 2
+      },
+      {
+       "file": "attack_01.png",
+       "ticks": 2
+      },
+      {
+       "file": "attack_02.png",
+       "ticks": 2
+      },
+      {
+       "file": "attack_03.png",
+       "ticks": 3
+      },
+      {
+       "file": "attack_04.png",
+       "ticks": 8
+      },
+      {
+       "file": "attack_05.png",
+       "ticks": 4
+      }
+     ]
+    },
+    "special": {
+     "loop": false,
+     "frames": [
+      {
+       "file": "special_00.png",
+       "ticks": 4
+      },
+      {
+       "file": "special_01.png",
+       "ticks": 8
+      },
+      {
+       "file": "special_02.png",
+       "ticks": 8
+      },
+      {
+       "file": "special_03.png",
+       "ticks": 8
+      },
+      {
+       "file": "special_04.png",
+       "ticks": 8
+      }
+     ]
+    },
+    "ultimate": {
+     "loop": false,
+     "frames": [
+      {
+       "file": "ultimate_00.png",
+       "ticks": 4
+      },
+      {
+       "file": "ultimate_01.png",
+       "ticks": 3
+      },
+      {
+       "file": "ultimate_02.png",
+       "ticks": 3
+      },
+      {
+       "file": "ultimate_03.png",
+       "ticks": 3
+      },
+      {
+       "file": "ultimate_04.png",
+       "ticks": 3
+      },
+      {
+       "file": "ultimate_05.png",
+       "ticks": 3
+      },
+      {
+       "file": "ultimate_06.png",
+       "ticks": 3
+      },
+      {
+       "file": "ultimate_07.png",
+       "ticks": 7
+      },
+      {
+       "file": "ultimate_08.png",
+       "ticks": 5
+      },
+      {
+       "file": "ultimate_09.png",
+       "ticks": 24
+      },
+      {
+       "file": "ultimate_10.png",
+       "ticks": 2
+      },
+      {
+       "file": "ultimate_11.png",
+       "ticks": 1
+      },
+      {
+       "file": "ultimate_12.png",
+       "ticks": 1
+      },
+      {
+       "file": "ultimate_13.png",
+       "ticks": 20
+      }
+     ]
+    },
+    "hurt": {
+     "loop": false,
+     "frames": [
+      {
+       "file": "hurt_00.png",
+       "ticks": 6
+      },
+      {
+       "file": "hurt_01.png",
+       "ticks": 6
+      },
+      {
+       "file": "hurt_02.png",
+       "ticks": 6
+      },
+      {
+       "file": "hurt_03.png",
+       "ticks": 6
+      },
+      {
+       "file": "hurt_04.png",
+       "ticks": 8
+      }
+     ]
+    },
+    "defeat": {
+     "loop": false,
+     "frames": [
+      {
+       "file": "defeat_00.png",
+       "ticks": 30
+      }
+     ]
+    },
+    "victory": {
+     "loop": true,
+     "frames": [
+      {
+       "file": "idle_00.png",
+       "ticks": 10
+      },
+      {
+       "file": "idle_01.png",
+       "ticks": 10
+      },
+      {
+       "file": "idle_02.png",
+       "ticks": 10
+      },
+      {
+       "file": "idle_03.png",
+       "ticks": 10
+      }
+     ]
+    }
+   },
+   "png_count": 35,
+   "png_bytes": 69402
+  },
+  "sukun": {
+   "canvas": [
+    79,
+    69
+   ],
+   "axis": [
+    49,
+    65
+   ],
+   "idle_height_px": 62,
+   "idle_base_px": 2,
+   "scale": 2.9677,
+   "target_height_px": 184,
+   "animations": {
+    "idle": {
+     "loop": true,
+     "frames": [
+      {
+       "file": "idle_00.png",
+       "ticks": 12
+      },
+      {
+       "file": "idle_01.png",
+       "ticks": 12
+      },
+      {
+       "file": "idle_02.png",
+       "ticks": 12
+      },
+      {
+       "file": "idle_01.png",
+       "ticks": 12
+      }
+     ]
+    },
+    "attack": {
+     "loop": false,
+     "frames": [
+      {
+       "file": "attack_00.png",
+       "ticks": 5
+      },
+      {
+       "file": "attack_01.png",
+       "ticks": 4
+      },
+      {
+       "file": "attack_02.png",
+       "ticks": 10
+      }
+     ]
+    },
+    "special": {
+     "loop": false,
+     "frames": [
+      {
+       "file": "special_00.png",
+       "ticks": 6
+      },
+      {
+       "file": "special_01.png",
+       "ticks": 3
+      },
+      {
+       "file": "special_02.png",
+       "ticks": 54
+      },
+      {
+       "file": "special_03.png",
+       "ticks": 3
+      }
+     ]
+    },
+    "ultimate": {
+     "loop": false,
+     "frames": [
+      {
+       "file": "ultimate_00.png",
+       "ticks": 6
+      },
+      {
+       "file": "ultimate_01.png",
+       "ticks": 66
+      },
+      {
+       "file": "ultimate_02.png",
+       "ticks": 6
+      },
+      {
+       "file": "ultimate_03.png",
+       "ticks": 6
+      }
+     ]
+    },
+    "hurt": {
+     "loop": false,
+     "frames": [
+      {
+       "file": "hurt_00.png",
+       "ticks": 6
+      }
+     ]
+    },
+    "defeat": {
+     "loop": false,
+     "frames": [
+      {
+       "file": "defeat_00.png",
+       "ticks": 30
+      }
+     ]
+    },
+    "victory": {
+     "loop": true,
+     "frames": [
+      {
+       "file": "victory_00.png",
+       "ticks": 5
+      },
+      {
+       "file": "victory_01.png",
+       "ticks": 5
+      },
+      {
+       "file": "victory_02.png",
+       "ticks": 5
+      },
+      {
+       "file": "victory_03.png",
+       "ticks": 5
+      },
+      {
+       "file": "victory_04.png",
+       "ticks": 5
+      },
+      {
+       "file": "victory_05.png",
+       "ticks": 5
+      }
+     ]
+    }
+   },
+   "png_count": 22,
+   "png_bytes": 32557
+  },
+  "sombra": {
+   "canvas": [
+    264,
+    117
+   ],
+   "axis": [
+    132,
+    83
+   ],
+   "idle_height_px": 52,
+   "idle_base_px": 1,
+   "scale": 3.4231,
+   "target_height_px": 178,
+   "animations": {
+    "idle": {
+     "loop": true,
+     "frames": [
+      {
+       "file": "idle_00.png",
+       "ticks": 18
+      },
+      {
+       "file": "idle_01.png",
+       "ticks": 18
+      }
+     ]
+    },
+    "attack": {
+     "loop": false,
+     "frames": [
+      {
+       "file": "attack_00.png",
+       "ticks": 5
+      },
+      {
+       "file": "attack_01.png",
+       "ticks": 12
+      }
+     ]
+    },
+    "special": {
+     "loop": false,
+     "frames": [
+      {
+       "file": "special_00.png",
+       "ticks": 5
+      },
+      {
+       "file": "special_01.png",
+       "ticks": 5
+      },
+      {
+       "file": "special_02.png",
+       "ticks": 5
+      },
+      {
+       "file": "special_03.png",
+       "ticks": 5
+      },
+      {
+       "file": "special_04.png",
+       "ticks": 5
+      },
+      {
+       "file": "special_05.png",
+       "ticks": 5
+      },
+      {
+       "file": "special_06.png",
+       "ticks": 5
+      }
+     ]
+    },
+    "ultimate": {
+     "loop": false,
+     "frames": [
+      {
+       "file": "ultimate_00.png",
+       "ticks": 6
+      },
+      {
+       "file": "ultimate_01.png",
+       "ticks": 6
+      },
+      {
+       "file": "ultimate_02.png",
+       "ticks": 6
+      },
+      {
+       "file": "ultimate_03.png",
+       "ticks": 6
+      },
+      {
+       "file": "ultimate_04.png",
+       "ticks": 6
+      },
+      {
+       "file": "ultimate_05.png",
+       "ticks": 6
+      },
+      {
+       "file": "ultimate_06.png",
+       "ticks": 6
+      },
+      {
+       "file": "ultimate_07.png",
+       "ticks": 6
+      },
+      {
+       "file": "ultimate_08.png",
+       "ticks": 6
+      }
+     ]
+    },
+    "hurt": {
+     "loop": false,
+     "frames": [
+      {
+       "file": "hurt_00.png",
+       "ticks": 10
+      }
+     ]
+    },
+    "defeat": {
+     "loop": false,
+     "frames": [
+      {
+       "file": "defeat_00.png",
+       "ticks": 30
+      }
+     ]
+    },
+    "victory": {
+     "loop": true,
+     "frames": [
+      {
+       "file": "victory_00.png",
+       "ticks": 5
+      },
+      {
+       "file": "victory_01.png",
+       "ticks": 10
+      }
+     ]
+    }
+   },
+   "png_count": 24,
+   "png_bytes": 117688
+  },
+  "brutamontes": {
+   "canvas": [
+    73,
+    81
+   ],
+   "axis": [
+    35,
+    72
+   ],
+   "idle_height_px": 64,
+   "idle_base_px": 3,
+   "scale": 3.0625,
+   "target_height_px": 196,
+   "animations": {
+    "idle": {
+     "loop": true,
+     "frames": [
+      {
+       "file": "idle_00.png",
+       "ticks": 10
+      },
+      {
+       "file": "idle_01.png",
+       "ticks": 10
+      },
+      {
+       "file": "idle_02.png",
+       "ticks": 10
+      }
+     ]
+    },
+    "attack": {
+     "loop": false,
+     "frames": [
+      {
+       "file": "attack_00.png",
+       "ticks": 3
+      },
+      {
+       "file": "attack_01.png",
+       "ticks": 12
+      },
+      {
+       "file": "attack_02.png",
+       "ticks": 3
+      }
+     ]
+    },
+    "special": {
+     "loop": false,
+     "frames": [
+      {
+       "file": "special_00.png",
+       "ticks": 5
+      },
+      {
+       "file": "special_01.png",
+       "ticks": 5
+      },
+      {
+       "file": "special_02.png",
+       "ticks": 20
+      },
+      {
+       "file": "special_03.png",
+       "ticks": 5
+      },
+      {
+       "file": "special_04.png",
+       "ticks": 5
+      }
+     ]
+    },
+    "ultimate": {
+     "loop": false,
+     "frames": [
+      {
+       "file": "ultimate_00.png",
+       "ticks": 1
+      },
+      {
+       "file": "ultimate_01.png",
+       "ticks": 3
+      },
+      {
+       "file": "ultimate_02.png",
+       "ticks": 80
+      }
+     ]
+    },
+    "hurt": {
+     "loop": false,
+     "frames": [
+      {
+       "file": "hurt_00.png",
+       "ticks": 6
+      }
+     ]
+    },
+    "defeat": {
+     "loop": false,
+     "frames": [
+      {
+       "file": "defeat_00.png",
+       "ticks": 30
+      }
+     ]
+    },
+    "victory": {
+     "loop": true,
+     "frames": [
+      {
+       "file": "victory_00.png",
+       "ticks": 3
+      },
+      {
+       "file": "victory_01.png",
+       "ticks": 20
+      },
+      {
+       "file": "victory_02.png",
+       "ticks": 3
+      }
+     ]
+    }
+   },
+   "png_count": 19,
+   "png_bytes": 39431
+  },
+  "veloz": {
+   "canvas": [
+    129,
+    76
+   ],
+   "axis": [
+    83,
+    68
+   ],
+   "idle_height_px": 68,
+   "idle_base_px": 2,
+   "scale": 2.6765,
+   "target_height_px": 182,
+   "animations": {
+    "idle": {
+     "loop": true,
+     "frames": [
+      {
+       "file": "idle_00.png",
+       "ticks": 7
+      },
+      {
+       "file": "idle_01.png",
+       "ticks": 7
+      },
+      {
+       "file": "idle_02.png",
+       "ticks": 7
+      },
+      {
+       "file": "idle_01.png",
+       "ticks": 7
+      }
+     ]
+    },
+    "attack": {
+     "loop": false,
+     "frames": [
+      {
+       "file": "attack_00.png",
+       "ticks": 3
+      },
+      {
+       "file": "attack_01.png",
+       "ticks": 5
+      },
+      {
+       "file": "attack_02.png",
+       "ticks": 7
+      },
+      {
+       "file": "attack_03.png",
+       "ticks": 3
+      }
+     ]
+    },
+    "special": {
+     "loop": false,
+     "frames": [
+      {
+       "file": "special_00.png",
+       "ticks": 4
+      },
+      {
+       "file": "special_01.png",
+       "ticks": 25
+      },
+      {
+       "file": "special_02.png",
+       "ticks": 4
+      },
+      {
+       "file": "special_01.png",
+       "ticks": 4
+      },
+      {
+       "file": "special_00.png",
+       "ticks": 3
+      }
+     ]
+    },
+    "ultimate": {
+     "loop": false,
+     "frames": [
+      {
+       "file": "ultimate_00.png",
+       "ticks": 1
+      },
+      {
+       "file": "ultimate_01.png",
+       "ticks": 7
+      },
+      {
+       "file": "ultimate_02.png",
+       "ticks": 56
+      },
+      {
+       "file": "ultimate_00.png",
+       "ticks": 7
+      },
+      {
+       "file": "ultimate_03.png",
+       "ticks": 14
+      }
+     ]
+    },
+    "hurt": {
+     "loop": false,
+     "frames": [
+      {
+       "file": "hurt_00.png",
+       "ticks": 6
+      },
+      {
+       "file": "hurt_01.png",
+       "ticks": 6
+      }
+     ]
+    },
+    "defeat": {
+     "loop": false,
+     "frames": [
+      {
+       "file": "defeat_00.png",
+       "ticks": 30
+      }
+     ]
+    },
+    "victory": {
+     "loop": true,
+     "frames": [
+      {
+       "file": "victory_00.png",
+       "ticks": 2
+      },
+      {
+       "file": "victory_01.png",
+       "ticks": 2
+      },
+      {
+       "file": "victory_02.png",
+       "ticks": 2
+      },
+      {
+       "file": "victory_03.png",
+       "ticks": 2
+      },
+      {
+       "file": "victory_04.png",
+       "ticks": 2
+      },
+      {
+       "file": "victory_05.png",
+       "ticks": 2
+      }
+     ]
+    }
+   },
+   "png_count": 23,
+   "png_bytes": 28759
   }
  }
 }

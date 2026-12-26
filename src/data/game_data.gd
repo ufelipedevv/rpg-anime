@@ -7,8 +7,11 @@ extends RefCounted
 ## - Nomes sao ficticios (jogo de fa gratuito, sem monetizacao).
 ## - Nenhum dado aqui referencia sprite/animação (o mapa visual vive em
 ##   src/ui/hero_sprites.gd). Sprite novo so entra depois que o Felipe ver a
-##   previa e aprovar (regra fixa dele); os 3 iniciais foram aprovados em
+##   previa e aprovar (regra fixa dele); o elenco inteiro foi aprovado em
 ##   26/12/2026. O campo "color" e a cor de identidade/VFX do heroi.
+## - v1.0: inimigos sem pack aprovado (lanceiro/fera/mago/guardiao das
+##   versoes sombra) sairam do jogo -- capitulos e Torre usam so os 3
+##   inimigos e 3 chefoes com sprite proprio.
 
 # ---------------------------------------------------------------- raridades
 # Ordem crescente. Chances da invocação somam 100 (conferido em teste).
@@ -232,48 +235,23 @@ const HEROES: Dictionary = {
 		"description": "Age antes de você piscar.", "abilities": {"basic": "ability_basic", "special": "ability_special_single", "ultimate": "ability_ultimate_single"},
 		"technique_names": {"basic": "Corte Rápido", "special": "Dança de Lâminas", "ultimate": "Mil Cortes"},
 	},
-	# --- inimigos novos da v0.3 (formas sombra proprias, sem reusar heroi) ---
-	"enemy_lanca": {
-		"id": "enemy_lanca", "name": "Lanceiro Sombrio", "rarity": "comum", "summonable": false,
-		"hp": 320, "atk": 56, "def": 24, "speed": 96, "color": "#3a4a6a",
-		"description": "Alcance longo, paciência curta.", "abilities": {"basic": "ability_basic", "special": "ability_special_single", "ultimate": "ability_ultimate_single"},
-		"technique_names": {"basic": "Estocada", "special": "Lança Negra", "ultimate": "Chuva de Lanças"},
-	},
-	"enemy_fera": {
-		"id": "enemy_fera", "name": "Fera da Arena", "rarity": "comum", "summonable": false,
-		"hp": 350, "atk": 58, "def": 22, "speed": 104, "color": "#6a3a2e",
-		"description": "Garras e instinto.", "abilities": {"basic": "ability_basic", "special": "ability_special_single", "ultimate": "ability_ultimate_area"},
-		"technique_names": {"basic": "Garrada", "special": "Bote", "ultimate": "Fúria Selvagem"},
-	},
-	"enemy_mago": {
-		"id": "enemy_mago", "name": "Mago do Eclipse", "rarity": "incomum", "summonable": false,
-		"hp": 290, "atk": 62, "def": 20, "speed": 92, "color": "#4a2e6a",
-		"description": "Magia de área.", "abilities": {"basic": "ability_basic", "special": "ability_special_area", "ultimate": "ability_ultimate_area"},
-		"technique_names": {"basic": "Fagulha Negra", "special": "Nova Sombria", "ultimate": "Eclipse Total"},
-	},
-	"enemy_guardiao": {
-		"id": "enemy_guardiao", "name": "Guardião de Pedra", "rarity": "incomum", "summonable": false,
-		"hp": 460, "atk": 50, "def": 42, "speed": 64, "color": "#4a4a52",
-		"description": "Muralha viva.", "abilities": {"basic": "ability_basic", "special": "ability_special_single", "ultimate": "ability_ultimate_area"},
-		"technique_names": {"basic": "Soco de Pedra", "special": "Impacto", "ultimate": "Terremoto"},
-	},
-	# --- chefoes (silhueta/sombra estilizada honesta ate sprite aprovado) ---
+	# --- chefoes (sprite proprio aprovado no lote de 26/12/2026) ---
 	"boss_celus": {
-		"id": "boss_celus", "name": "Celus Sombrio", "rarity": "mitico", "summonable": false,
-		"hp": 700, "atk": 58, "def": 34, "speed": 98, "color": "#3f7d4f", "boss": true, "scale": 1.26,
-		"description": "O bioandroide perfeito, em forma de sombra.", "abilities": {"basic": "ability_basic", "special": "ability_special_area", "ultimate": "ability_ultimate_area"},
+		"id": "boss_celus", "name": "Celus", "rarity": "mitico", "summonable": false,
+		"hp": 700, "atk": 58, "def": 34, "speed": 98, "color": "#3f7d4f", "boss": true, "scale": 1.14,
+		"description": "O bioandroide perfeito. Quer absorver os heróis da arena.", "abilities": {"basic": "ability_basic", "special": "ability_special_area", "ultimate": "ability_ultimate_area"},
 		"technique_names": {"basic": "Golpe Perfeito", "special": "Onda Bio", "ultimate": "Explosão Perfeita"},
 	},
 	"boss_gokun_negro": {
 		"id": "boss_gokun_negro", "name": "Gokun Negro", "rarity": "mitico", "summonable": false,
-		"hp": 760, "atk": 63, "def": 36, "speed": 112, "color": "#2e2e4a", "boss": true, "scale": 1.22,
-		"description": "A sombra do heroi, caçando a arena.", "abilities": {"basic": "ability_basic", "special": "ability_special_single", "ultimate": "ability_ultimate_area"},
+		"hp": 760, "atk": 63, "def": 36, "speed": 112, "color": "#2e2e4a", "boss": true, "scale": 1.12,
+		"description": "A versão sombria do herói, caçando a arena.", "abilities": {"basic": "ability_basic", "special": "ability_special_single", "ultimate": "ability_ultimate_area"},
 		"technique_names": {"basic": "Soco Negro", "special": "Onda Negra", "ultimate": "Eclipse do Herói"},
 	},
 	"boss_sukun": {
-		"id": "boss_sukun", "name": "Sukun Sombrio", "rarity": "lendario", "summonable": false,
-		"hp": 800, "atk": 67, "def": 38, "speed": 104, "color": "#7d2e3a", "boss": true, "scale": 1.30,
-		"description": "O rei das maldições, em forma de sombra.", "abilities": {"basic": "ability_basic", "special": "ability_special_area", "ultimate": "ability_ultimate_area"},
+		"id": "boss_sukun", "name": "Sukun", "rarity": "lendario", "summonable": false,
+		"hp": 800, "atk": 67, "def": 38, "speed": 104, "color": "#7d2e3a", "boss": true, "scale": 1.16,
+		"description": "O rei das maldições. Divirta-o ou vire poeira.", "abilities": {"basic": "ability_basic", "special": "ability_special_area", "ultimate": "ability_ultimate_area"},
 		"technique_names": {"basic": "Corte Invisível", "special": "Desmantelar", "ultimate": "Santuario Malevolente"},
 	},
 }
@@ -300,8 +278,7 @@ const HERO_ELEMENTS: Dictionary = {
 	"hero_toran": "fogo", "hero_goji": "vento", "hero_vejiro": "fogo",
 	"hero_gokun_is": "vento", "hero_saito": "terra",
 	"enemy_sombra": "agua", "enemy_brutamontes": "terra",
-	"enemy_veloz": "vento", "enemy_lanca": "vento", "enemy_fera": "fogo",
-	"enemy_mago": "agua", "enemy_guardiao": "terra",
+	"enemy_veloz": "vento",
 	"boss_celus": "terra", "boss_gokun_negro": "fogo", "boss_sukun": "terra",
 }
 
@@ -339,8 +316,7 @@ const HERO_STATUS: Dictionary = {
 	"hero_vejiro": "queimadura", "hero_gokun_is": "atordoamento",
 	"hero_saito": "atordoamento",
 	"enemy_sombra": "veneno", "enemy_brutamontes": "atordoamento",
-	"enemy_veloz": "veneno", "enemy_lanca": "veneno", "enemy_fera": "queimadura",
-	"enemy_mago": "escudo", "enemy_guardiao": "escudo",
+	"enemy_veloz": "veneno",
 	"boss_celus": "veneno", "boss_gokun_negro": "queimadura",
 	"boss_sukun": "veneno",
 }
@@ -487,14 +463,6 @@ static func short_name(hero_id: String) -> String:
 			return "Sombra"
 		"enemy_veloz":
 			return "Veloz"
-		"enemy_lanca":
-			return "Lanceiro"
-		"enemy_fera":
-			return "Fera"
-		"enemy_mago":
-			return "Mago"
-		"enemy_guardiao":
-			return "Guardião"
 		"boss_celus":
 			return "Celus"
 		"boss_gokun_negro":
@@ -534,22 +502,22 @@ const CHAPTERS: Array = [
 		"nodes": [
 			{"id": "cap1_1", "name": "Sombras no Portão", "enemies": ["enemy_veloz", "enemy_sombra", "enemy_sombra"],
 				"mult": 0.85, "crystals": 30, "first_bonus": 30, "xp": 40, "objective_xp": 30, "level": 1},
-			{"id": "cap1_2", "name": "Garras e Lanças", "enemies": ["enemy_fera", "enemy_lanca", "enemy_veloz"],
+			{"id": "cap1_2", "name": "O Brutamontes", "enemies": ["enemy_brutamontes", "enemy_veloz", "enemy_sombra"],
 				"mult": 0.95, "crystals": 35, "first_bonus": 30, "xp": 45, "objective_xp": 30, "level": 2},
-			{"id": "cap1_3", "name": "O Mago do Eclipse", "enemies": ["enemy_mago", "enemy_brutamontes", "enemy_lanca"],
+			{"id": "cap1_3", "name": "Guarda da Arena", "enemies": ["enemy_sombra", "enemy_brutamontes", "enemy_veloz"],
 				"mult": 1.05, "crystals": 40, "first_bonus": 40, "xp": 50, "objective_xp": 30, "level": 3},
-			{"id": "cap1_boss", "name": "CHEFÃO: Celus Sombrio", "enemies": ["boss_celus", "enemy_sombra", "enemy_veloz"],
+			{"id": "cap1_boss", "name": "CHEFÃO: Celus", "enemies": ["boss_celus", "enemy_sombra", "enemy_veloz"],
 				"mult": 0.92, "crystals": 80, "first_bonus": 100, "xp": 90, "objective_xp": 70, "level": 4, "boss": true},
 		],
 	},
 	{
 		"id": "cap2", "name": "Capítulo 2 — O Herói Negro", "variant": "invocacao",
 		"nodes": [
-			{"id": "cap2_1", "name": "Ecos da Arena", "enemies": ["enemy_lanca", "enemy_fera", "enemy_mago"],
+			{"id": "cap2_1", "name": "Ecos da Arena", "enemies": ["enemy_veloz", "enemy_veloz", "enemy_brutamontes"],
 				"mult": 1.05, "crystals": 45, "first_bonus": 40, "xp": 60, "objective_xp": 40, "level": 5},
-			{"id": "cap2_2", "name": "Muralha Viva", "enemies": ["enemy_guardiao", "enemy_mago", "enemy_veloz"],
+			{"id": "cap2_2", "name": "Muralha Viva", "enemies": ["enemy_brutamontes", "enemy_brutamontes", "enemy_sombra"],
 				"mult": 1.12, "crystals": 50, "first_bonus": 40, "xp": 65, "objective_xp": 40, "level": 6},
-			{"id": "cap2_3", "name": "Caçada Sombria", "enemies": ["enemy_fera", "enemy_fera", "enemy_lanca"],
+			{"id": "cap2_3", "name": "Caçada Veloz", "enemies": ["enemy_veloz", "enemy_sombra", "enemy_veloz"],
 				"mult": 1.20, "crystals": 55, "first_bonus": 50, "xp": 70, "objective_xp": 40, "level": 6},
 			{"id": "cap2_boss", "name": "CHEFÃO: Gokun Negro", "enemies": ["boss_gokun_negro", "enemy_sombra", "enemy_veloz"],
 				"mult": 0.98, "crystals": 100, "first_bonus": 120, "xp": 110, "objective_xp": 90, "level": 7, "boss": true},
@@ -558,14 +526,14 @@ const CHAPTERS: Array = [
 	{
 		"id": "cap3", "name": "Capítulo 3 — O Rei das Maldições", "variant": "chefão",
 		"nodes": [
-			{"id": "cap3_1", "name": "Território Maldito", "enemies": ["enemy_mago", "enemy_guardiao", "enemy_fera"],
+			{"id": "cap3_1", "name": "Território Maldito", "enemies": ["enemy_brutamontes", "enemy_sombra", "enemy_veloz"],
 				"mult": 1.25, "crystals": 60, "first_bonus": 50, "xp": 80, "objective_xp": 50, "level": 7},
-			{"id": "cap3_2", "name": "Trono de Sombras", "enemies": ["enemy_guardiao", "enemy_lanca", "enemy_mago"],
+			{"id": "cap3_2", "name": "Trono de Sombras", "enemies": ["enemy_brutamontes", "enemy_veloz", "enemy_brutamontes"],
 				"mult": 1.32, "crystals": 65, "first_bonus": 60, "xp": 85, "objective_xp": 50, "level": 8},
-			{"id": "cap3_3", "name": "Última Guarda", "enemies": ["enemy_fera", "enemy_guardiao", "enemy_veloz"],
+			{"id": "cap3_3", "name": "Última Guarda", "enemies": ["enemy_veloz", "enemy_brutamontes", "enemy_sombra"],
 				"mult": 1.40, "crystals": 70, "first_bonus": 60, "xp": 90, "objective_xp": 50, "level": 8},
-			{"id": "cap3_boss", "name": "CHEFÃO: Sukun Sombrio", "enemies": ["boss_sukun", "enemy_lanca", "enemy_mago"],
-				"mult": 1.05, "crystals": 140, "first_bonus": 160, "xp": 140, "objective_xp": 110, "level": 9, "boss": true},
+			{"id": "cap3_boss", "name": "CHEFÃO: Sukun", "enemies": ["boss_sukun", "enemy_veloz", "enemy_sombra"],
+				"mult": 1.14, "crystals": 140, "first_bonus": 160, "xp": 140, "objective_xp": 110, "level": 9, "boss": true},
 		],
 	},
 ]
@@ -578,11 +546,11 @@ const DIALOGUES: Dictionary = {
 		{"speaker": "", "name": "Arena", "text": "Monte sua equipe, invoque heróis na sorte e suba. Cristais só vêm jogando."},
 	],
 	"cap1_boss_pre": [
-		{"speaker": "boss_celus", "name": "Celus Sombrio", "text": "Então vocês são os heróis da arena... Perfeito. Vou absorver cada um."},
+		{"speaker": "boss_celus", "name": "Celus", "text": "Então vocês são os heróis da arena... Perfeito. Vou absorver cada um."},
 		{"speaker": "", "name": "Sua equipe", "text": "Ele fica mais forte na metade da vida. Guarde o ultimate e os itens!"},
 	],
 	"cap1_boss_pos": [
-		{"speaker": "", "name": "Arena", "text": "Celus Sombrio caiu! A Torre foi liberada: andares sem fim, chefão a cada 10."},
+		{"speaker": "", "name": "Arena", "text": "Celus caiu! A Torre foi liberada: andares sem fim, chefão a cada 10."},
 	],
 	"cap2_boss_pre": [
 		{"speaker": "boss_gokun_negro", "name": "Gokun Negro", "text": "Eu sou o herói que a arena temia. Venham, se tiverem coragem."},
@@ -591,7 +559,7 @@ const DIALOGUES: Dictionary = {
 		{"speaker": "", "name": "Arena", "text": "A sombra do herói se desfez. Só resta o rei das maldições."},
 	],
 	"cap3_boss_pre": [
-		{"speaker": "boss_sukun", "name": "Sukun Sombrio", "text": "Divirtam-me, heróis. Ou virem poeira no meu santuário."},
+		{"speaker": "boss_sukun", "name": "Sukun", "text": "Divirtam-me, heróis. Ou virem poeira no meu santuário."},
 	],
 	"cap3_boss_pos": [
 		{"speaker": "", "name": "Arena", "text": "VOCÊS VENCERAM A ARENA! A Torre continua aberta para quem quer subir mais."},
@@ -641,13 +609,13 @@ static func next_node_id(node_id: String) -> String:
 
 # --------------------------------------------------------------------- Torre
 # Andares infinitos: multiplicador cresce 3% por andar; a cada 10, chefão
-# (rotaciona os 3) + 2 sombras. Recompensa cresce com o andar.
+# (rotaciona os 3) + 2 capangas. Recompensa cresce com o andar.
 const TOWER_ENEMY_ROTATION: Array = [
-	["enemy_veloz", "enemy_sombra", "enemy_lanca"],
-	["enemy_fera", "enemy_mago", "enemy_sombra"],
-	["enemy_brutamontes", "enemy_lanca", "enemy_veloz"],
-	["enemy_guardiao", "enemy_fera", "enemy_mago"],
-	["enemy_mago", "enemy_lanca", "enemy_fera"],
+	["enemy_veloz", "enemy_sombra", "enemy_brutamontes"],
+	["enemy_brutamontes", "enemy_veloz", "enemy_sombra"],
+	["enemy_sombra", "enemy_brutamontes", "enemy_veloz"],
+	["enemy_veloz", "enemy_veloz", "enemy_brutamontes"],
+	["enemy_brutamontes", "enemy_sombra", "enemy_brutamontes"],
 ]
 const TOWER_BOSS_ROTATION: Array = ["boss_celus", "boss_gokun_negro", "boss_sukun"]
 
@@ -658,7 +626,7 @@ static func tower_floor(floor_number: int) -> Dictionary:
 	var enemies: Array
 	if is_boss:
 		var boss_id: String = String(TOWER_BOSS_ROTATION[(f / 10 - 1) % TOWER_BOSS_ROTATION.size()])
-		enemies = [boss_id, "enemy_sombra", "enemy_lanca"]
+		enemies = [boss_id, "enemy_sombra", "enemy_veloz"]
 	else:
 		enemies = (TOWER_ENEMY_ROTATION[(f - 1) % TOWER_ENEMY_ROTATION.size()] as Array).duplicate()
 	return {

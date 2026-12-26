@@ -1,30 +1,54 @@
 extends RefCounted
-## Sprites aprovados pelo Felipe (26/12/2026, "Padroniza") ligados no
-## AnimationSlot. Frames extraidos dos packs MUGEN por
-## v0.1/extrair-sprites-jogo.py -> assets/heroes/<heroi>/*.png + manifest.json.
+## Sprites aprovados pelo Felipe ligados no AnimationSlot.
+## - 3 iniciais: aprovados em 26/12/2026 ("Padroniza"), extraidos por
+##   v0.1/extrair-sprites-jogo.py.
+## - Demais 23 (17 herois, 3 inimigos, 3 chefoes): lote de previas aprovado
+##   em 26/12/2026 ("Integra tudo"), extraidos por v1.0/extrair-sprites-v1.py.
+##   Goji usa a versao alternativa do lote (consistente, derrota caido).
+## Frames em assets/heroes/<personagem>/*.png + manifest.json.
 ##
-## Padronizacao (altura-alvo do idle = 180 px de exibicao, ancora nos pes):
-##   gokun  idle 49px  escala 3.6735  canvas 74x65   eixo (29,60)
-##   naruko idle 117px escala 1.5385  canvas 157x137 eixo (61,125)
-##   ichiro idle 109px escala 1.6514  canvas 184x154 eixo (80,142)
-## Canvas unico por heroi com o eixo MUGEN (pes) em posicao fixa: todo frame
-## de toda animacao compartilha a mesma ancora, ninguem flutua nem pula.
+## Padronizacao: altura-alvo do idle ~180 px de exibicao (ajuste fino por
+## silhueta no manifest: target_height_px), ancora nos pes. Canvas unico por
+## personagem com o eixo MUGEN (pes) em posicao fixa: todo frame de toda
+## animacao compartilha a mesma ancora, ninguem flutua nem pula.
 ##
-## Heroi sem sprite aprovado vira forma sombra propria (shadow_fighter.gd).
-## Sprite NOVO continua exigindo previa aprovada pelo Felipe antes de entrar.
+## TODOS os personagens tem sprite proprio -- nenhum corpo repetido ou
+## recolorido. A forma sombra (shadow_fighter.gd) ficou so como fallback
+## defensivo. Sprite NOVO continua exigindo previa aprovada pelo Felipe.
 
 const MANIFEST_PATH: String = "res://assets/heroes/manifest.json"
 const GameData = preload("res://src/data/game_data.gd")
 
-# SOMENTE os 3 iniciais aprovados pelo Felipe tem sprite. Todo o resto e
-# forma sombra propria (shadow_fighter.gd) ate a previa ser aprovada --
-# v0.3 acabou com o recolor de corpo repetido que ele rejeitou.
+# Todos os 26 personagens aprovados, cada um com o proprio sprite.
 const SPRITE_MAP: Dictionary = {
 	"hero_gokun": ["gokun", Color(1, 1, 1)],
 	"hero_naruko": ["naruko", Color(1, 1, 1)],
 	"hero_ichiro": ["ichiro", Color(1, 1, 1)],
+	"hero_ninja_aprendiz": ["ninja-aprendiz", Color(1, 1, 1)],
+	"hero_pirata_novato": ["pirata-novato", Color(1, 1, 1)],
+	"hero_guerreiro_ki": ["guerreiro-ki", Color(1, 1, 1)],
+	"hero_shinigami_aprendiz": ["shinigami-aprendiz", Color(1, 1, 1)],
+	"hero_cacador_novato": ["cacador-novato", Color(1, 1, 1)],
+	"hero_feiticeiro_aprendiz": ["feiticeiro-aprendiz", Color(1, 1, 1)],
+	"hero_gonn": ["gonn", Color(1, 1, 1)],
+	"hero_renjiro": ["renjiro", Color(1, 1, 1)],
+	"hero_zoron": ["zoron", Color(1, 1, 1)],
+	"hero_edu": ["edu", Color(1, 1, 1)],
+	"hero_rufio": ["rufio", Color(1, 1, 1)],
+	"hero_jin": ["jin", Color(1, 1, 1)],
+	"hero_toran": ["toran", Color(1, 1, 1)],
+	"hero_goji": ["goji", Color(1, 1, 1)],
+	"hero_vejiro": ["vejiro", Color(1, 1, 1)],
+	"hero_gokun_is": ["gokun-is", Color(1, 1, 1)],
+	"hero_saito": ["saito", Color(1, 1, 1)],
+	"enemy_sombra": ["sombra", Color(1, 1, 1)],
+	"enemy_brutamontes": ["brutamontes", Color(1, 1, 1)],
+	"enemy_veloz": ["veloz", Color(1, 1, 1)],
+	"boss_celus": ["celus", Color(1, 1, 1)],
+	"boss_gokun_negro": ["gokun-negro", Color(1, 1, 1)],
+	"boss_sukun": ["sukun", Color(1, 1, 1)],
 }
-const APPROVED_IDS: Array = ["hero_gokun", "hero_naruko", "hero_ichiro"]
+const APPROVED_IDS: Array = ["hero_gokun", "hero_naruko", "hero_ichiro", "hero_ninja_aprendiz", "hero_pirata_novato", "hero_guerreiro_ki", "hero_shinigami_aprendiz", "hero_cacador_novato", "hero_feiticeiro_aprendiz", "hero_gonn", "hero_renjiro", "hero_zoron", "hero_edu", "hero_rufio", "hero_jin", "hero_toran", "hero_goji", "hero_vejiro", "hero_gokun_is", "hero_saito", "enemy_sombra", "enemy_brutamontes", "enemy_veloz", "boss_celus", "boss_gokun_negro", "boss_sukun"]
 
 
 static func has_approved_sprite(hero_id: String) -> bool:

@@ -1,8 +1,8 @@
-# RPG ANIME — Lendas em Turnos (v0.5)
+# RPG ANIME — Lendas em Turnos (v1.0)
 
 Jogo de fã **gratuito, sem monetização**, nomes fictícios. Godot **4.3.stable**
 (as skills instaladas miram 4.7/4.8 — aqui não se usa sintaxe/API mais nova).
-Publicado em https://ufelipedevv.github.io/rpg-anime/?v=0.5
+Publicado em https://ufelipedevv.github.io/rpg-anime/?v=1.0
 
 História básica, como o Felipe pediu: heróis de vários mundos reunidos numa
 arena contra chefões cada vez mais fortes. Monte a equipe, fique forte e suba.
@@ -11,9 +11,45 @@ assíncrona com amigos, co-op) sem refazer a base — online **não** entra agor
 
 > **Regra fixa do Felipe:** nenhuma animação de sprite entra no jogo antes de
 > ele ver a prévia e aprovar. Os 3 iniciais foram aprovados em 26/12/2026
-> ("Padroniza"). VFX foi isentado de aprovação prévia. A v0.2 foi rejeitada
-> ("layout melhorou mas continua feio, sprites repetidos") — a v0.3 é a
-> reconstrução visual + conteúdo.
+> ("Padroniza") e o lote com os outros 23 personagens no mesmo dia
+> ("Integra tudo e tente fazer o melhor jogo de turnos"). VFX foi isentado
+> de aprovação prévia.
+
+## O que mudou na v1.0 (lançamento — elenco completo)
+
+- **Sprite próprio em TODOS os 26 personagens**: 20 heróis invocáveis,
+  3 inimigos (Sombra da Arena, Brutamontes, Veloz Sombrio) e 3 chefões
+  (Celus, Gokun Negro, Sukun), cada um com idle/ataque/especial/ultimate/
+  dano/derrota/vitória do seu pack MUGEN aprovado. **Nenhum corpo repetido,
+  nenhum recolor, nenhuma forma sombra** — os rótulos "forma sombra até o
+  sprite ser aprovado" saíram do jogo. Goji usa a versão alternativa do
+  lote (consistente, derrota caído de verdade), não a parcial.
+- **Padronização igual à dos iniciais**: altura-alvo do idle ~180 px
+  (ajuste fino por silhueta: agachado/largo menor, grandão maior), âncora
+  nos pés com eixo MUGEN fixo no canvas, filtro nearest. Extração em
+  `../v1.0/extrair-sprites-v1.py`, reusando o parser do lote de prévias.
+  Correções de extração: sprite SFF v1 com `same_pal=1` agora usa a paleta
+  do personagem (.act) — nas prévias o idle de Ninja/Caçador/Feiticeiro
+  saía quase preto; frame de efeito com fundo preto opaco (aditivo no
+  MUGEN) vira transparência; durações com teto (ataque ≤0,85 s, especial
+  ≤1,2 s, ultimate ≤1,5 s — inclusive Naruko/Ichirō, que tinham ultimate
+  de 2,5–3 s) para a batalha ficar em 2–4 min.
+- **Inimigos sem pack aprovado saíram**: lanceiro/fera/mago/guardião (formas
+  sombra das v0.3–v0.5) foram removidos; capítulos e Torre foram remontados
+  só com os 3 inimigos e 3 chefões de sprite próprio, e o chefão final
+  (Sukun) subiu o multiplicador 1,05→1,14 para continuar sendo o mais duro
+  (98,8% na referência, 25,6 ações). Variedade de inimigo menor é o preço
+  honesto de não reusar corpo — inimigo novo futuro exige prévia aprovada.
+- **Créditos completos no jogo**: os 26 autores de sprite em duas colunas,
+  só nome fictício + autor (nenhum nome oficial). Retratos da fila de
+  turnos, elenco, invocação e cut-in agora são o sprite real de todo mundo.
+- **Pacote medido** (export web local, mesmo preset do CI): `index.pck`
+  523 KB → **1,56 MB** (gzip 466 KB → **1,11 MB**); primeira carga total
+  ~9,2 MB gzip (o wasm do Godot domina, ~8 MB). 785 PNGs únicos, 1,54 MB.
+  Depois da primeira visita o navegador cacheia o wasm.
+- Testes: núcleo 301, UI smoke, assets 473 (trava sprite próprio distinto,
+  altura e teto de duração dos 26) e tabela de balanceamento — tudo verde.
+  Capturas em `../v1.0/capturas/`.
 
 ## O que mudou na v0.5 (polimento e qualidade)
 
@@ -149,12 +185,11 @@ nearest:
 | Naruko | YOUKAI | 117 px | 1,5385 | 157x137 | (61, 125) | 29 (212 KB) |
 | Ichirō | ikaruga | 109 px | 1,6514 | 184x154 | (80, 142) | 37 (95 KB) |
 
-Total: 86 PNGs únicos (frames repetidos removidos/fundidos), 333 KB.
-Herói sem sprite aprovado (17 invocáveis, inimigos e chefões) aparece como
-**forma sombra própria** (ver v0.3 acima) — nunca mais corpo de herói
-recolorido. Sprite **novo** continua exigindo prévia aprovada.
-Créditos dentro do jogo: botão "Créditos dos sprites" no hub (+ linha na
-tela de escolha). Fontes/detalhes em `../v0.1/CREDITOS-SPRITES.md`.
+Na v1.0 são **26 personagens, 785 PNGs únicos, 1,54 MB** (tabela dos 3
+iniciais acima; os outros 23 saíram do lote aprovado, extraídos por
+`../v1.0/extrair-sprites-v1.py` com a mesma padronização). Nenhum corpo
+repetido ou recolorido. Sprite **novo** continua exigindo prévia aprovada.
+Créditos dentro do jogo: botão "Créditos" no hub, com os 26 autores.
 
 ## VFX exagerado (com orçamento de performance)
 
@@ -245,12 +280,12 @@ rpg-turnos/
 │   └── ui/
 │       ├── main.gd                # telas + coreografia das ações
 │       ├── arena_background.gd    # cenário de arena por código
-│       ├── shadow_fighter.gd      # forma sombra própria (sem sprite aprovado)
+│       ├── shadow_fighter.gd      # forma sombra (fallback defensivo, sem uso na v1.0)
 │       ├── game_font.gd           # Noto Sans Black/Bold em base64
 │       ├── combatant_view.gd      # placa/barras/seta/mira do combatente
 │       ├── ui_kit.gd              # painéis/botões/barras/retratos
 │       ├── hero_placeholder.gd    # sprite no AnimationSlot, âncora nos pés
-│       ├── hero_sprites.gd        # manifest -> SpriteFrames (só 3 aprovados)
+│       ├── hero_sprites.gd        # manifest -> SpriteFrames (26 aprovados)
 │       ├── vfx.gd                 # VFX exagerado com pooling/teto
 │       └── sound_synth.gd         # sons procedurais em runtime
 └── tests/
@@ -282,7 +317,7 @@ $GODOT --headless --path . --script res://tests/test_ui_smoke.gd  # telas
 $GODOT --headless --path . --script res://tests/test_assets.gd    # assets/VFX
 $GODOT --headless --path . --script res://tests/balance_table.gd  # balanceamento
 
-# screenshots reais em ../v0.5/capturas/
+# screenshots reais em ../v1.0/capturas/
 xvfb-run -a $GODOT --path . --resolution 1280x720 \
   --script res://tests/capture_screens.gd
 
@@ -291,18 +326,17 @@ $GODOT --path .   # abrir o jogo
 
 Os testes retornam código de saída diferente de zero se algo falhar.
 
-## O que falta pra v1.0 (honesto)
+## O que falta depois da v1.0 (honesto)
 
-1. **Sprites próprios** dos 17 heróis + inimigos/chefões — hoje são formas
-   sombra honestas. Cada sprite só entra depois da prévia aprovada pelo
-   Felipe (frente separada prepara as prévias; Tōran/Rúfio/Goji/Vejiro já
-   têm prévia pronta aguardando aprovação).
-2. **Medir 60 FPS no moto g05 real** e teste completo do zero no link
-   publicado (aqui só deu para verificar build/testes/capturas). O custo de
-   abertura foi cortado na v0.5 (áudio sob demanda), mas FPS de verdade só
-   no aparelho dele.
-3. **Balanceamento fino com jogador humano**: a tabela é IA x IA; o chefão
-   do capítulo 2 foi ajustado na v0.5 (92,5% na referência). Se o Felipe
-   travar ou achar fácil, ajustar com o relato dele.
-4. **Online** (raid assíncrona com amigos) depois da v1.0 offline provar
-   diversão, com custo de servidor explicado antes.
+1. **Medir 60 FPS no moto g05 real** e o teste completo do Felipe no link
+   publicado (aqui: build, testes automatizados e capturas). O teto de
+   partículas e o áudio sob demanda já protegem o aparelho, mas FPS de
+   verdade só no celular dele.
+2. **Balanceamento com jogador humano**: a tabela é IA x IA. Se o Felipe
+   travar num chefão ou achar fácil, ajustar com o relato dele. Dificuldade
+   (relaxar x punir) segue decisão dele.
+3. **Mais variedade de inimigo** (hoje 3 tipos + 3 chefões): cada inimigo
+   novo precisa de pack + prévia aprovada por ele, como manda a regra.
+4. **Online** (raid assíncrona com amigos, depois co-op) só depois da v1.0
+   offline provar diversão, com custo de servidor explicado antes. A base
+   já está pronta: IDs estáveis, save versionado, regra separada da tela.

@@ -1,9 +1,7 @@
 extends Control
-## Telas da v0.3 — reconstrucao visual + conteudo (pedido do Felipe apos
-## rejeitar a v0.2: "layout melhorou mas continua feio, sprites repetidos").
-## - Nenhum corpo repetido: so os 3 iniciais aprovados tem sprite; todo o
-##   resto e forma sombra PROPRIA (shadow_fighter.gd), rotulada como tal.
-## - Conteudo: mapa de capitulos (3x4, chefoes-sombra), Torre infinita com
+## Telas do jogo (v1.0: elenco inteiro com sprite proprio aprovado pelo
+## Felipe em 26/12/2026 -- nenhum corpo repetido, nenhuma forma sombra).
+## - Conteudo: mapa de capitulos (3x4 com chefoes), Torre infinita com
 ##   chefao a cada 10, itens em batalha, estrelas por fragmentos, invocacao
 ##   x1/x10 com pity visivel, dialogos curtos pulaveis, velocidade 1x/2x.
 ## - Direcao de arte: arena em camadas por tela, fonte display, botoes
@@ -24,7 +22,7 @@ const ArenaBackground = preload("res://src/ui/arena_background.gd")
 const UiKit = preload("res://src/ui/ui_kit.gd")
 const CombatantView = preload("res://src/ui/combatant_view.gd")
 
-const VERSION_TEXT: String = "v0.5 — polimento: carregamento leve, como jogar e balanceamento fino"
+const VERSION_TEXT: String = "v1.0 — elenco completo: 20 heróis, inimigos e chefões com sprite próprio"
 # Formacao na arena (fracao da tela): [x dos pes, y dos pes, escala].
 const PLAYER_FORMATION: Array = [
 	[0.230, 0.795, 1.12], [0.125, 0.660, 0.94], [0.340, 0.648, 0.94],
@@ -647,7 +645,7 @@ func show_choice() -> void:
 		choose.pressed.connect(func() -> void: _on_choose_starter(picked))
 		box.add_child(choose)
 	var credits: Label = UiKit.label(
-		"Jogo de fã gratuito, sem monetização. Sprites: Griever80, YOUKAI e ikaruga (créditos no hub).",
+		"Jogo de fã gratuito, sem monetização. Sprites de packs MUGEN de fã (autores nos créditos do hub).",
 		15, Color(1, 1, 1, 0.88), 4)
 	credits.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	root.add_child(_place(credits, 0, view.y - 32, view.x, 24))
@@ -1009,24 +1007,59 @@ func show_credits() -> void:
 	var view: Vector2 = get_viewport_rect().size
 	var panel: PanelContainer = UiKit.panel(Color(0.05, 0.06, 0.15, 0.95),
 		Color(1, 1, 1, 0.28), 2, 20)
-	root.add_child(_place(panel, view.x * 0.5 - 520, 76, 1040, 472))
+	root.add_child(_place(panel, view.x * 0.5 - 560, 54, 1120, 520))
 	var box: VBoxContainer = VBoxContainer.new()
-	box.add_theme_constant_override("separation", 10)
+	box.add_theme_constant_override("separation", 8)
 	panel.add_child(box)
-	box.add_child(_title("Créditos", 40))
-	var lines: Array = [
-		"RPG ANIME — Lendas em Turnos é um jogo de fã, gratuito e sem monetização. Os nomes dos heróis são fictícios.",
-		"Sprites dos heróis iniciais (packs MUGEN de fã, animações aprovadas pelo Felipe e padronizadas):",
-		"•  Gokun — sprite de Griever80 (pack JUS/chibi, 2006).",
-		"•  Naruko — sprite de YOUKAI (pack naruto-kun).",
-		"•  Ichirō — sprite de ikaruga (pack de espadachim, 2018).",
-		"Demais heróis, inimigos e chefões são forma sombra desenhada por código deste projeto, até cada sprite passar pela prévia e aprovação do Felipe — nenhum sprite entra sem o ok dele.",
-		"Cenário, efeitos, sons e música: próprios/procedurais, gerados por código (nenhuma música oficial de anime). Fonte: Noto Sans Black/Bold, licença SIL Open Font License. Feito com Godot Engine 4.3 (licença MIT).",
+	box.add_child(_title("Créditos", 38))
+	var intro: Label = UiKit.label("RPG ANIME — Lendas em Turnos é um jogo de fã, gratuito e sem monetização. Os nomes dos heróis são fictícios. Sprites de packs MUGEN de fã, animações aprovadas pelo Felipe e padronizadas (altura/âncora nos pés):", 17, Color.WHITE, 3)
+	intro.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	box.add_child(intro)
+	var columns: HBoxContainer = HBoxContainer.new()
+	columns.add_theme_constant_override("separation", 36)
+	box.add_child(columns)
+	var left_lines: Array = [
+		"•  Gokun — Griever80",
+		"•  Naruko — YOUKAI",
+		"•  Ichirō — ikaruga",
+		"•  Ninja Aprendiz — Soulfire",
+		"•  Pirata Novato — CobraG6",
+		"•  Guerreiro de Ki — Mikel8888, ed. Shiruzato/MYTHOS",
+		"•  Shinigami Aprendiz — Soulfire",
+		"•  Caçador Novato — Soulfire",
+		"•  Feiticeiro Aprendiz — Soulfire",
+		"•  Gonn — TPHD (Thanh Phe)",
+		"•  Renjiro das Chamas — Teixeira's Mugen",
+		"•  Zoron das Três Espadas — Wenchu",
+		"•  Edu, o Alquimista — BlackJudai",
 	]
-	for line in lines:
-		var label: Label = UiKit.label(String(line), 19, Color.WHITE, 3)
-		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		box.add_child(label)
+	var right_lines: Array = [
+		"•  Rúfio — Mikel8888, ed. TrafalgarLawzz",
+		"•  Jin das Sombras — RyoumenS",
+		"•  Tōran — InSeph",
+		"•  Goji — RyoumenS",
+		"•  Vejiro, o Príncipe — Mikel8888",
+		"•  Gokun Instinto Superior — Mikel8888",
+		"•  Saito, o Careca de Um Soco — Stardust Style",
+		"•  Celus (chefão) — Mikel8888, ed. Shiruzato/MYTHOS",
+		"•  Gokun Negro (chefão) — Knightmare",
+		"•  Sukun (chefão) — RyoumenS",
+		"•  Sombra da Arena — This Boy",
+		"•  Brutamontes — Charmarher",
+		"•  Veloz Sombrio — SaxCreed",
+	]
+	for lines in [left_lines, right_lines]:
+		var column: VBoxContainer = VBoxContainer.new()
+		column.add_theme_constant_override("separation", 3)
+		column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		for line in lines:
+			var label: Label = UiKit.label(String(line), 16, Color.WHITE, 3)
+			label.clip_text = true
+			column.add_child(label)
+		columns.add_child(column)
+	var outro: Label = UiKit.label("Cenário, efeitos, sons e música: próprios/procedurais, gerados por código (nenhuma música oficial de anime). Fonte: Noto Sans Black/Bold, licença SIL Open Font License. Feito com Godot Engine 4.3 (licença MIT).", 16, Color(1, 1, 1, 0.85), 3)
+	outro.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	box.add_child(outro)
 	_back_button(root, view.x * 0.5 - 170, view.y - 92, 340)
 
 
@@ -1448,8 +1481,6 @@ func show_summon() -> void:
 				GameData.element_icon(String(hero["element"])),
 				GameData.element_name(String(hero["element"])),
 				String(GameData.STATUS_DEFS[String(hero["status"])]["name"])]
-			if not HeroSprites.has_approved_sprite(hero_id):
-				note += "\n(forma sombra até o sprite ser aprovado)"
 		if String(last_summon_result.get("pity_triggered", "")) != "":
 			note += "\nGarantia acionada: " + GameData.rarity_name(
 				String(last_summon_result["pity_triggered"])) + " ou melhor."
@@ -1666,8 +1697,7 @@ func _collection_detail_text() -> String:
 		int(hero["def"]), int(hero["speed"]),
 		GameData.technique_name(collection_selected, "special"),
 		GameData.technique_name(collection_selected, "ultimate"),
-		frags, next_star,
-		"" if HeroSprites.has_approved_sprite(collection_selected) else " • forma sombra"]
+		frags, next_star, ""]
 
 
 func _collection_card(hero_id: String, owned: bool, team_index: int) -> Button:
@@ -2060,7 +2090,7 @@ func _refresh_battle() -> void:
 		portrait.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 		chip_box.add_child(portrait)
 		var chip_name: Label = UiKit.label(
-			("AGORA " if is_now else "") + _short_name(String(c["hero_id"])),
+			("▶ " if is_now else "") + _short_name(String(c["hero_id"])),
 			11, UiKit.GOLD if is_now else Color.WHITE, 3, true)
 		chip_name.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		chip_name.clip_text = true
@@ -2115,7 +2145,7 @@ func _refresh_action_panel(current: Dictionary, finished: bool) -> void:
 	_info_title.text = "AGINDO" if battle_busy else ("VEZ DE" if is_player_turn else "TURNO INIMIGO")
 	_info_title.add_theme_color_override("font_color",
 		UiKit.GOLD if is_player_turn else Color.html("#ff8a8a"))
-	_info_name.text = String(shown["name"])
+	_info_name.text = _short_name(hero_id) if String(shown["name"]).length() > 14 else String(shown["name"])
 	var target: Dictionary = battle.get_combatant(selected_target_uid)
 	if battle_busy:
 		_info_hint.text = "Ação acontecendo..."

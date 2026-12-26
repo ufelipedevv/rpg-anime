@@ -1,9 +1,8 @@
 extends Control
-## Visual do heroi/inimigo na tela: sprite animado aprovado pelo Felipe
-## (26/12/2026) no AnimationSlot, com altura padronizada (idle 180 px) e
-## ancora nos pes sobre a sombra no chao -- ninguem flutua.
-## Heroi sem pack proprio reusa conjunto aprovado com recolor; inimigo usa
-## paleta sombria e olha para a esquerda (flip). Ver hero_sprites.gd.
+## Visual do heroi/inimigo na tela: sprite animado proprio aprovado pelo
+## Felipe (26/12/2026) no AnimationSlot, altura padronizada (~180 px) e
+## ancora nos pes sobre a sombra no chao -- ninguem flutua. Inimigo olha
+## para a esquerda (flip). Ver hero_sprites.gd.
 ## (Nome do arquivo/cena mantido da estrutura v0.1 para nao quebrar paths.)
 
 const HeroSprites = preload("res://src/ui/hero_sprites.gd")
@@ -60,8 +59,8 @@ func _apply() -> void:
 	_info = HeroSprites.hero_info(_base)
 	var frames: SpriteFrames = HeroSprites.sprite_frames(_base) if _base != "" else null
 	if frames == null:
-		# Sem sprite aprovado: forma sombra própria (v0.3), nunca corpo
-		# repetido de outro herói.
+		# Fallback defensivo (na v1.0 todos tem sprite): forma sombra
+		# própria, nunca corpo repetido de outro herói.
 		body.visible = false
 		initial_label.visible = false
 		name_label.visible = false
