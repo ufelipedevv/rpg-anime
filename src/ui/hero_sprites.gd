@@ -41,9 +41,9 @@ const SPRITE_MAP: Dictionary = {
 	"hero_gokun_is": ["gokun", Color(1.15, 1.15, 1.25)],
 	"hero_saito": ["naruko", Color(1.1, 1.05, 0.8)],
 	# Inimigos: mesmo sprite, paleta sombria (modulate escuro azulado).
-	"enemy_veloz": ["naruko", Color(0.38, 0.42, 0.62)],
-	"enemy_sombra": ["ichiro", Color(0.34, 0.36, 0.55)],
-	"enemy_brutamontes": ["gokun", Color(0.45, 0.38, 0.5)],
+	"enemy_veloz": ["naruko", Color(0.55, 0.60, 0.88)],
+	"enemy_sombra": ["ichiro", Color(0.50, 0.53, 0.80)],
+	"enemy_brutamontes": ["gokun", Color(0.68, 0.56, 0.72)],
 }
 
 static var _manifest: Dictionary = {}

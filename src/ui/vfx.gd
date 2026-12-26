@@ -41,7 +41,7 @@ var _rng: RandomNumberGenerator = RandomNumberGenerator.new()
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	set_anchors_preset(Control.PRESET_FULL_RECT)
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_rng.randomize()
 	for i in DAMAGE_LABEL_POOL:
 		var label: Label = Label.new()
@@ -136,8 +136,11 @@ func damage_number(pos: Vector2, amount: int, crit: bool) -> void:
 	label.add_theme_font_size_override("font_size", 46 if crit else 30)
 	label.add_theme_color_override("font_color",
 		Color.html("#ffd23f") if crit else Color(1, 1, 1))
-	label.visible = true
 	slot["pos"] = pos + Vector2(_rng.randf_range(-14.0, 14.0), -10.0)
+	# Posiciona ja no spawn: sem isso o label aparece 1 frame no canto (0,0).
+	label.size = label.get_minimum_size()
+	label.position = (slot["pos"] as Vector2) - label.size * 0.5
+	label.visible = true
 	slot["vel"] = Vector2(_rng.randf_range(-30.0, 30.0), -150.0)
 	slot["life"] = 0.85
 	slot["max_life"] = 0.85
@@ -198,7 +201,7 @@ func portal_active() -> bool:
 # --------------------------------------------------------------------- cut-in
 func _build_cutin() -> void:
 	_cutin_root = Control.new()
-	_cutin_root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_cutin_root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_cutin_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_cutin_root.visible = false
 	add_child(_cutin_root)

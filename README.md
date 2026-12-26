@@ -1,4 +1,4 @@
-# RPG ANIME — Lendas em Turnos (v0.1 integrada)
+# RPG ANIME — Lendas em Turnos (v0.2, reconstrução visual)
 
 Jogo de fã **gratuito, sem monetização**, nomes fictícios. Godot **4.3.stable**
 (as skills instaladas miram 4.7/4.8 — aqui não se usa sintaxe/API mais nova).
@@ -11,8 +11,54 @@ assíncrona com amigos, co-op) sem refazer a base — online **não** entra agor
 > **Regra fixa do Felipe:** nenhuma animação de sprite entra no jogo antes de
 > ele ver a prévia e aprovar. Os 3 iniciais foram aprovados em 26/12/2026
 > ("Padroniza") e estão integrados. VFX foi isentado de aprovação prévia.
-> Publicado na v0.1 em https://ufelipedevv.github.io/rpg-anime/
-> (protótipo antigo preservado na branch `prototipo-v1`).
+> A v0.1 foi publicada em https://ufelipedevv.github.io/rpg-anime/ e o Felipe
+> rejeitou o visual ("muito feio, nem tem cenário, layout não dá para entender
+> nada"). A v0.2 é a reconstrução visual completa — **ainda não publicada**.
+
+## O que mudou na v0.2 (visual, núcleo intacto)
+
+O núcleo que funcionava ficou: `battle_core`, `summon_core`, `save_data`,
+`game_data` (20 heróis invocáveis em 5 classes 55/27/12/5/1 + pity 10/30/80),
+VFX exagerado com teto de partículas e os sprites aprovados dos 3 iniciais.
+Nenhum sprite/animação de personagem novo entrou — genéricos e inimigos
+continuam recolor dos aprovados, mas agora apresentados como elenco de verdade.
+
+- **Cenário de arena anime desenhado por código** (`src/ui/arena_background.gd`,
+  `_draw` estático com geometria pré-computada, sem shader): céu em degradê com
+  sol/lua, nuvens, estrelas, montanhas em camadas, pagodes, arquibancada em
+  arco com torcida, bandeiras, pilares com braseiros, plataforma de pedra em
+  perspectiva com círculo central e emblema, brilho central, vinheta e
+  partículas ambiente leves. Aparece em todas as telas, com tom por tela
+  (pôr do sol na batalha, entardecer no hub, amanhecer na escolha, noite roxa
+  na invocação, azul profundo no elenco). Nada de fundo preto.
+- **Batalha que se entende de olhar**: personagens grandes em formação sobre o
+  chão (equipe à esquerda, inimigos à direita virados para a esquerda, fileira
+  de trás menor/mais alta), sombra sob cada um, placa com nome + classe na cor
+  da raridade, barras grossas de HP/energia com número dentro, seta dourada
+  animada + anel no chão + "VEZ DE X" de quem age, fila de turnos com retratos
+  no topo (primeiro marcado "AGORA"), mira vermelha clara no alvo — **tocar no
+  inimigo mira nele** (sem botão "Mirar neste"), painel de ações com 4 botões
+  grandes coloridos (tipo, técnica, alvo/custo; "Faltam X de energia" quando
+  não dá) e registro em caixa legível de 2 linhas. Vitória/derrota em painel
+  sobre a arena, com "Lutar de novo" / "Voltar à arena".
+- **Escolha 1 de 3** em cartões grandes: sprite, classe, estilo, HP/ATK/DEF/VEL,
+  especial/ultimate e botão de escolher na cor do herói.
+- **Hub**: equipe em destaque sobre a arena com nome/classe, cristais,
+  vitórias/derrotas, contador de heróis e botões grandes Batalha / Invocação /
+  Elenco e Equipe / Créditos.
+- **Invocação**: portal na cor da classe, revelação grande do herói (NOVO ou
+  duplicata/fragmento) e cartões de chances por classe com os nomes de quem
+  pode vir, mais contadores de garantia (pity) legíveis antes de gastar.
+- **Elenco e equipe (novo)**: todos os **20 heróis** por classe, do Lendário ao
+  Comum — quem o jogador tem aparece colorido (fragmentos indicados), quem
+  falta é silhueta com "???". **Equipe montável tocando nos cartões**
+  (colocar/tirar, máximo 3, slots no topo) ou pelo botão "3 mais raros".
+  Responde o "só tem 3 personagem": dá para ver o elenco inteiro e a sorte.
+
+Regras fixas mantidas: só horizontal com tela "vire o celular" em pé, tela
+cheia no primeiro toque, nomes fictícios, VFX exagerado com teto de partículas,
+leve para o moto g05 (cenário é `_draw` estático/cacheado; só as partículas
+ambiente redesenham), Godot 4.3 sem sintaxe nova.
 
 ## Sprites padronizados (aprovados)
 
@@ -22,8 +68,8 @@ Animações por herói: idle, ataque, especial, ultimate, dano, derrota, vitóri
 com a duração real em ticks do `.air` (60 fps). Canvas único por herói com o
 eixo MUGEN (pés) em posição fixa: toda animação compartilha a mesma âncora.
 
-**Altura-alvo do idle: 180 px de exibição** (153 px na batalha 3x3, fator
-0,85 para caber sem cortar), âncora nos pés sobre a sombra no chão, filtro
+**Altura-alvo do idle: 180 px de exibição** (frente da formação em 1,03x,
+fileira de trás em 0,87x), âncora nos pés sobre a sombra no chão, filtro
 nearest:
 
 | Herói | Autor do sprite | Idle original | Escala | Canvas | Eixo (pés) | PNGs |
@@ -73,11 +119,13 @@ pool de 8 players reutilizados.
 - **Escolha 1 de 3** no começo: Gokun, Naruko ou Ichirō (classe Raro), com
   idle animado. Os outros dois continuam podendo vir na invocação. A equipe
   3x3 já nasce completa com 2 companheiros comuns.
-- **Hub da arena**: equipe animada, cristais, vitórias/derrotas, montar
-  equipe com os 3 mais raros, créditos e toggle de redução de FX.
-- **Batalha 3x3 por velocidade**, fila de turnos visível, HP/energia,
-  mira selecionável, registro das ações e coreografia completa (animação,
-  VFX e som por ação; inimigo anima igual).
+- **Hub da arena**: equipe sobre o cenário, cristais, vitórias/derrotas,
+  contador de heróis, créditos e toggle de redução de FX.
+- **Elenco e equipe**: 20 heróis por classe (colorido/silhueta), montar a
+  equipe de até 3 tocando nos cartões ou com os 3 mais raros.
+- **Batalha 3x3 por velocidade**, fila de turnos com retratos, placa/barras
+  por combatente, mira tocável, registro das ações e coreografia completa
+  (animação, VFX e som por ação; inimigo anima igual).
   - Ataque básico gera **25** de energia; especial gasta **30/35**;
     ultimate custa **100** (cut-in); defender **+20** e metade do dano.
   - Energia inicial 25, teto 100. Vitória rende **30 cristais**.
@@ -120,12 +168,16 @@ rpg-turnos/
 │   │   └── save_data.gd           # save versionado serializável (JSON)
 │   └── ui/
 │       ├── main.gd                # telas + coreografia das ações
+│       ├── arena_background.gd    # cenário de arena por código (v0.2)
+│       ├── combatant_view.gd      # placa/barras/seta/mira do combatente
+│       ├── ui_kit.gd              # painéis/botões/barras/retratos
 │       ├── hero_placeholder.gd    # sprite no AnimationSlot, âncora nos pés
 │       ├── hero_sprites.gd        # manifest -> SpriteFrames, recolor/sombrio
-│       └── vfx.gd                 # VFX exagerado com pooling/teto
+│       ├── vfx.gd                 # VFX exagerado com pooling/teto
+│       └── sound_synth.gd         # sons procedurais em runtime
 └── tests/
     ├── test_runner.gd             # núcleo: fórmula, fila, batalha simulada, pity, save
-    ├── test_ui_smoke.gd           # UI headless: escolha/hub/créditos/invocação/batalha
+    ├── test_ui_smoke.gd           # UI headless: telas, cenário, elenco, mira
     ├── test_assets.gd             # sprites padronizados, sons, teto de partículas, cut-in
     └── capture_screens.gd         # screenshots reais (Xvfb) p/ conferir visual
 ```
@@ -150,7 +202,7 @@ $GODOT --headless --path . --script res://tests/test_runner.gd    # núcleo
 $GODOT --headless --path . --script res://tests/test_ui_smoke.gd  # telas
 $GODOT --headless --path . --script res://tests/test_assets.gd    # assets/VFX
 
-# screenshots reais em ../v0.1/capturas/
+# screenshots reais em ../v0.2/capturas/
 xvfb-run -a $GODOT --path . --resolution 1280x720 \
   --script res://tests/capture_screens.gd
 
@@ -161,12 +213,11 @@ Os testes retornam código de saída diferente de zero se algo falhar.
 
 ## O que falta (próximas etapas)
 
-1. **Felipe jogar e aprovar** a batalha integrada (portão da v0.1).
-2. **Publicação** — só quando o Felipe mandar: preservar o protótipo antigo
-   em branch/tag, subir no repositório `ufelipedevv/rpg-anime` e publicar no
-   GitHub Pages. Nada disso foi feito nesta etapa.
+1. **Felipe jogar e aprovar** o visual novo (portão da v0.2) e a
+   **publicação** no link — etapa do coordenador, só quando o Felipe mandar.
+2. **Sprites próprios** para os demais heróis/inimigos, um por vez, cada um
+   só depois da prévia aprovada pelo Felipe (frente separada prepara prévias).
 3. **Conteúdo**: fases/Torre com chefões, itens em batalha (IDs reservados),
-   estrelas por fragmentos, balanceamento com tabela automática, heróis
-   novos um por capítulo (sprite novo só com prévia aprovada).
+   estrelas por fragmentos, balanceamento com tabela automática.
 4. **Online** (raid assíncrona com amigos) depois da v1.0 offline provar
    diversão, com custo de servidor explicado antes.

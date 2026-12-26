@@ -1,0 +1,252 @@
+extends Control
+## Combatente na arena (v0.2): sprite GRANDE sobre o chão, placa com nome +
+## classe, barras grossas de HP/energia com número dentro, seta animada +
+## anel dourado de quem é o turno e mira vermelha clara no alvo.
+## Tocar no inimigo mira nele (sem botão "Mirar neste").
+## Só apresentação: quem decide turno/alvo/dano é o battle_core via main.gd.
+
+signal tapped(uid: String)
+
+const GameData = preload("res://src/data/game_data.gd")
+const UiKit = preload("res://src/ui/ui_kit.gd")
+const PlaceholderScene: PackedScene = preload("res://scenes/hero_placeholder.tscn")
+
+const VIEW_W: float = 252.0
+const VIEW_H: float = 342.0
+const ARROW_ZONE: float = 34.0
+const PLATE_H: float = 82.0
+
+var uid: String = ""
+var hero_id: String = ""
+var is_enemy: bool = false
+var _is_current: bool = false
+var _is_target: bool = false
+var _alive: bool = true
+var _t: float = 0.0
+
+var _hero_node: Control
+var _plate: PanelContainer
+var _name_label: Label
+var _hp_bar: Control
+var _energy_bar: Control
+var _tag_label: Label # "ALVO" / "DEFESA" / "CAÍDO"
+
+
+func _init() -> void:
+	custom_minimum_size = Vector2(VIEW_W, VIEW_H)
+	size = Vector2(VIEW_W, VIEW_H)
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+
+func setup(combatant: Dictionary, display_scale: float) -> void:
+	uid = String(combatant["uid"])
+	hero_id = String(combatant["hero_id"])
+	is_enemy = String(combatant["team"]) == "enemy"
+	var hero: Dictionary = GameData.get_hero(hero_id)
+	# Sprite grande ancorado nos pés (placeholder aprovado).
+	_hero_node = PlaceholderScene.instantiate()
+	_hero_node.display_scale = display_scale
+	_hero_node.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	_hero_node.position = Vector2(0, ARROW_ZONE + PLATE_H)
+	_hero_node.size = Vector2(VIEW_W, VIEW_H - ARROW_ZONE - PLATE_H)
+	_hero_node.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_hero_node)
+	_hero_node.set_hero(hero, is_enemy)
+	# Placa: nome + classe, HP e energia com número dentro.
+	_plate = UiKit.panel(UiKit.PANEL_BG, UiKit.rarity_color(String(hero["rarity"])), 2, 12, 10, 7)
+	_plate.position = Vector2((VIEW_W - 236.0) * 0.5, ARROW_ZONE)
+	_plate.size = Vector2(236, PLATE_H)
+	_plate.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_plate)
+	var box: VBoxContainer = VBoxContainer.new()
+	box.add_theme_constant_override("separation", 3)
+	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_plate.add_child(box)
+	var name_row: HBoxContainer = HBoxContainer.new()
+	name_row.add_theme_constant_override("separation", 8)
+	name_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	name_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	box.add_child(name_row)
+	_name_label = UiKit.label(String(combatant["name"]), 17, Color.WHITE, 4)
+	_name_label.clip_text = true
+	_name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	name_row.add_child(_name_label)
+	name_row.add_child(UiKit.rarity_pill(String(hero["rarity"]), 11))
+	_hp_bar = UiKit.stat_bar(int(combatant["hp"]), int(combatant["max_hp"]),
+		UiKit.hp_color(1.0), 19.0, "", 14)
+	box.add_child(_hp_bar)
+	_energy_bar = UiKit.stat_bar(int(combatant["energy"]), 100,
+		Color.html("#3fa7ff"), 14.0, "", 12)
+	box.add_child(_energy_bar)
+	_tag_label = UiKit.label("", 16, Color.html("#ff5a5a"), 6)
+	_tag_label.position = Vector2(0, ARROW_ZONE + PLATE_H + 2.0)
+	_tag_label.size = Vector2(VIEW_W, 24)
+	_tag_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	add_child(_tag_label)
+	mouse_filter = Control.MOUSE_FILTER_STOP if is_enemy else Control.MOUSE_FILTER_IGNORE
+	update_state(combatant, false, false, false, "")
+
+
+func set_tappable(tappable: bool) -> void:
+	mouse_filter = Control.MOUSE_FILTER_STOP if tappable else Control.MOUSE_FILTER_IGNORE
+
+
+func _gui_input(event: InputEvent) -> void:
+	var pressed: bool = (event is InputEventMouseButton and event.pressed
+		and event.button_index == MOUSE_BUTTON_LEFT) \
+		or (event is InputEventScreenTouch and event.pressed)
+	if pressed and _alive:
+		tapped.emit(uid)
+		accept_event()
+
+
+func update_state(c: Dictionary, is_current: bool, is_target: bool,
+		finished: bool, winner: String) -> void:
+	_is_current = is_current and bool(c["alive"]) and not finished
+	_is_target = is_target and bool(c["alive"]) and not finished
+	_alive = bool(c["alive"])
+	var hp: int = int(c["hp"])
+	var max_hp: int = int(c["max_hp"])
+	var energy: int = int(c["energy"])
+	UiKit.set_stat_bar(_hp_bar, hp, max_hp,
+		UiKit.hp_color(float(hp) / float(maxi(1, max_hp))),
+		"HP %d/%d" % [hp, max_hp])
+	var energy_fill: Color = UiKit.GOLD if energy >= 100 else Color.html("#3fa7ff")
+	UiKit.set_stat_bar(_energy_bar, energy, 100, energy_fill,
+		"ULTIMATE PRONTO!" if energy >= 100 else "Energia %d/100" % energy)
+	# Placa dourada e maior destaque em quem age agora.
+	var hero: Dictionary = GameData.get_hero(hero_id)
+	var border: Color = UiKit.GOLD if _is_current else UiKit.rarity_color(String(hero["rarity"]))
+	if _is_target:
+		border = Color.html("#ff4a4a")
+	_plate.add_theme_stylebox_override("panel", UiKit.panel_style(
+		Color(0.16, 0.12, 0.05, 0.94) if _is_current else UiKit.PANEL_BG,
+		border, 3 if (_is_current or _is_target) else 2, 12, 10, 7))
+	_name_label.add_theme_color_override("font_color",
+		UiKit.GOLD if _is_current else (Color(0.65, 0.65, 0.72) if not _alive else Color.WHITE))
+	if not _alive:
+		_tag_label.text = "CAÍDO"
+		_tag_label.add_theme_color_override("font_color", Color(0.75, 0.75, 0.82))
+	elif _is_target:
+		_tag_label.text = "◎ ALVO"
+		_tag_label.add_theme_color_override("font_color", Color.html("#ff5a5a"))
+	elif bool(c["defending"]):
+		_tag_label.text = "🛡 DEFESA"
+		_tag_label.add_theme_color_override("font_color", Color.html("#7fd4ff"))
+	else:
+		_tag_label.text = ""
+	_hero_node.set_ult_ready(_alive and energy >= 100 and not finished)
+	if not _alive:
+		if _hero_node.current_anim() != "defeat":
+			_hero_node.play_anim("defeat")
+	elif finished and winner == String(c["team"]):
+		if _hero_node.current_anim() != "victory":
+			_hero_node.play_anim("victory")
+	modulate = Color(0.72, 0.72, 0.8) if not _alive else Color.WHITE
+	set_process(_is_current or _is_target)
+	queue_redraw()
+
+
+func _process(delta: float) -> void:
+	_t += delta
+	queue_redraw()
+
+
+func _feet() -> Vector2:
+	return Vector2(VIEW_W * (0.40 if is_enemy else 0.5), VIEW_H - 14.0)
+
+
+func _draw() -> void:
+	var feet: Vector2 = _feet()
+	if _is_current:
+		# Anel dourado pulsante no chão.
+		var pulse: float = 1.0 + 0.07 * sin(_t * 5.0)
+		draw_set_transform(feet + Vector2(0, 3), 0.0, Vector2(1.0, 0.26))
+		draw_arc(Vector2.ZERO, 84.0 * pulse, 0, TAU, 56, UiKit.GOLD, 6.0)
+		draw_arc(Vector2.ZERO, 96.0 * pulse, 0, TAU, 56,
+			Color(UiKit.GOLD.r, UiKit.GOLD.g, UiKit.GOLD.b, 0.45), 4.0)
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		# Seta grande quicando sobre a placa: "é a vez dele".
+		var bounce: float = sin(_t * 5.0) * 5.0
+		var cx: float = VIEW_W * 0.5
+		var top: float = 2.0 + bounce
+		var arrow: PackedVector2Array = PackedVector2Array([
+			Vector2(cx - 17, top), Vector2(cx + 17, top),
+			Vector2(cx + 17, top + 13), Vector2(cx + 26, top + 13),
+			Vector2(cx, top + 32), Vector2(cx - 26, top + 13),
+			Vector2(cx - 17, top + 13)])
+		draw_colored_polygon(arrow, UiKit.GOLD)
+		draw_polyline(arrow + PackedVector2Array([arrow[0]]),
+			Color(0.25, 0.16, 0.0), 2.5)
+	if _is_target:
+		# Mira vermelha: anel no chão + cantos ao redor do corpo.
+		var pulse2: float = 1.0 + 0.05 * sin(_t * 6.0)
+		draw_set_transform(feet + Vector2(0, 3), 0.0, Vector2(1.0, 0.26))
+		draw_arc(Vector2.ZERO, 78.0 * pulse2, 0, TAU, 56, Color.html("#ff4a4a"), 5.0)
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		var rect: Rect2 = Rect2(30, ARROW_ZONE + PLATE_H + 16,
+			VIEW_W - 60, VIEW_H - ARROW_ZONE - PLATE_H - 26)
+		var grow: float = 3.0 * sin(_t * 6.0)
+		rect = rect.grow(grow)
+		var corner: float = 30.0
+		var red: Color = Color.html("#ff4a4a")
+		var corners: Array = [
+			[rect.position, Vector2(1, 0), Vector2(0, 1)],
+			[Vector2(rect.end.x, rect.position.y), Vector2(-1, 0), Vector2(0, 1)],
+			[Vector2(rect.position.x, rect.end.y), Vector2(1, 0), Vector2(0, -1)],
+			[rect.end, Vector2(-1, 0), Vector2(0, -1)],
+		]
+		for entry in corners:
+			var origin: Vector2 = entry[0]
+			draw_line(origin, origin + (entry[1] as Vector2) * corner, red, 6.0)
+			draw_line(origin, origin + (entry[2] as Vector2) * corner, red, 6.0)
+		# Ponto central da mira sobre o peito.
+		var chest: Vector2 = Vector2(feet.x, feet.y - 105.0)
+		draw_arc(chest, 15.0 * pulse2, 0, TAU, 32, red, 4.0)
+		draw_circle(chest, 3.5, red)
+
+
+# ------------------------------------------------- delegação p/ coreografia
+func play_anim(anim_name: String, speed_scale: float = 1.0) -> float:
+	return _hero_node.play_anim(anim_name, speed_scale)
+
+
+func current_anim() -> String:
+	return _hero_node.current_anim()
+
+
+func flash_hit(direction: float) -> void:
+	_hero_node.flash_hit(direction)
+
+
+func lunge(direction: float, distance: float, duration: float) -> void:
+	_hero_node.lunge(direction, distance, duration)
+
+
+func set_ult_ready(ready: bool) -> void:
+	_hero_node.set_ult_ready(ready)
+
+
+func feet_global() -> Vector2:
+	return _hero_node.feet_global()
+
+
+func center_global() -> Vector2:
+	return _hero_node.center_global()
+
+
+func sprite_frames() -> SpriteFrames:
+	return _hero_node.sprite_frames()
+
+
+func axis() -> Vector2:
+	return _hero_node.axis()
+
+
+func sprite_scale() -> float:
+	return _hero_node.sprite_scale()
+
+
+func is_flipped() -> bool:
+	return _hero_node.is_flipped()

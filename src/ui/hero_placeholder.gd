@@ -16,7 +16,8 @@ var _base: String = ""
 var _tint: Color = Color(1, 1, 1)
 var _flip: bool = false
 var _info: Dictionary = {}
-var display_scale: float = 1.0 # batalha usa 0.85 p/ caber 3x3 sem cortar
+var display_scale: float = 1.0 # batalha: frente 1.0, fileira de tras 0.85
+var silhouette: bool = false # colecao: heroi que o jogador ainda nao tem
 var _lunge_offset: float = 0.0:
 	set(value):
 		_lunge_offset = value
@@ -40,9 +41,10 @@ func _ready() -> void:
 	_apply()
 
 
-func set_hero(hero: Dictionary, flip: bool = false) -> void:
+func set_hero(hero: Dictionary, flip: bool = false, as_silhouette: bool = false) -> void:
 	_hero = hero.duplicate(true)
 	_flip = flip
+	silhouette = as_silhouette
 	if is_node_ready():
 		_apply()
 
@@ -76,7 +78,7 @@ func _apply() -> void:
 	animation_slot.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	animation_slot.centered = false # offset=-eixo: o eixo (pes) cai na posicao
 	animation_slot.flip_h = _flip
-	animation_slot.modulate = _tint
+	animation_slot.modulate = Color(0.04, 0.04, 0.10, 0.92) if silhouette else _tint
 	var axis: Array = _info.get("axis", [0, 0])
 	animation_slot.offset = -Vector2(float(axis[0]), float(axis[1]))
 	aura.color = HeroSprites.energy_color(hero_id)
@@ -92,7 +94,7 @@ func _layout() -> void:
 	animation_slot.scale = Vector2.ONE * scale_factor
 	# Posicao = ponto do eixo MUGEN; pes do idle ficam idle_base*escala
 	# abaixo do eixo, entao o eixo sobe isso para os pes tocarem o chao.
-	var feet_y: float = size.y - GROUND_MARGIN
+	var feet_y: float = size.y - GROUND_MARGIN * display_scale
 	animation_slot.position = Vector2(size.x * _anchor_x() + _lunge_offset,
 		feet_y - float(_info.get("idle_base_px", 0)) * scale_factor)
 	aura.position = Vector2(size.x * _anchor_x(), feet_y - 4.0)
@@ -101,14 +103,15 @@ func _layout() -> void:
 func _draw() -> void:
 	if _info.is_empty():
 		return
-	var center: Vector2 = Vector2(size.x * _anchor_x(), size.y - GROUND_MARGIN + 3.0)
+	var center: Vector2 = Vector2(size.x * _anchor_x(),
+		size.y - GROUND_MARGIN * display_scale + 3.0)
 	draw_set_transform(center, 0.0, Vector2(1.0, 0.26))
-	draw_circle(Vector2.ZERO, 64.0, Color(0, 0, 0, 0.38))
+	draw_circle(Vector2.ZERO, 70.0 * display_scale, Color(0, 0, 0, 0.42))
 	var rarity: String = String(_hero.get("rarity", "comum"))
 	var ring_color: Color = Color.html(String(
 		GameData.RARITIES.get(rarity, {}).get("color", "#9aa0a6")))
 	ring_color.a = 0.55
-	draw_arc(Vector2.ZERO, 66.0, 0.0, TAU, 48, ring_color, 5.0)
+	draw_arc(Vector2.ZERO, 72.0 * display_scale, 0.0, TAU, 48, ring_color, 5.0)
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 
@@ -145,7 +148,7 @@ func set_ult_ready(ready: bool) -> void:
 ## Toca animacao do conjunto aprovado. Retorna a duracao real em segundos
 ## (ja dividida pelo speed_scale) para a tela sincronizar VFX/som.
 func play_anim(anim_name: String, speed_scale: float = 1.0) -> float:
-	if animation_slot.sprite_frames == null \
+	if animation_slot == null or animation_slot.sprite_frames == null \
 			or not animation_slot.sprite_frames.has_animation(anim_name):
 		return 0.0
 	animation_slot.speed_scale = speed_scale
@@ -154,12 +157,14 @@ func play_anim(anim_name: String, speed_scale: float = 1.0) -> float:
 
 
 func current_anim() -> String:
+	if animation_slot == null:
+		return ""
 	return String(animation_slot.animation)
 
 
 ## Flash branco no alvo + empurrao curto (game feel do impacto).
 func flash_hit(direction: float) -> void:
-	if not animation_slot.visible:
+	if silhouette or animation_slot == null or not animation_slot.visible:
 		return
 	animation_slot.modulate = Color(2.2, 2.2, 2.2)
 	var tween: Tween = create_tween()
@@ -180,11 +185,12 @@ func lunge(direction: float, distance: float = 54.0, duration: float = 0.34) -> 
 
 
 func feet_global() -> Vector2:
-	return global_position + Vector2(size.x * _anchor_x(), size.y - GROUND_MARGIN)
+	return global_position + Vector2(size.x * _anchor_x(),
+		size.y - GROUND_MARGIN * display_scale)
 
 
 func center_global() -> Vector2:
-	return feet_global() + Vector2(0, -92)
+	return feet_global() + Vector2(0, -95.0 * display_scale)
 
 
 ## Inimigo espelhado estende o corpo para a direita do eixo; ancora a
@@ -194,7 +200,7 @@ func _anchor_x() -> float:
 
 
 func sprite_frames() -> SpriteFrames:
-	return animation_slot.sprite_frames
+	return animation_slot.sprite_frames if animation_slot != null else null
 
 
 func axis() -> Vector2:

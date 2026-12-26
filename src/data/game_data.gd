@@ -72,9 +72,9 @@ const HEROES: Dictionary = {
 	"hero_gokun": {
 		"id": "hero_gokun", "name": "Gokun", "rarity": "raro", "summonable": true,
 		"hp": 360, "atk": 58, "def": 30, "speed": 100, "color": "#ff8c2e",
-		"description": "Equilibrado, dano em area. O mais fácil de aprender.",
+		"description": "Equilibrado, dano em área. O mais fácil de aprender.",
 		"abilities": {"basic": "ability_basic", "special": "ability_special_area", "ultimate": "ability_ultimate_area"},
-		"technique_names": {"basic": "Soco de Ki", "special": "Onda de Ki", "ultimate": "Explosao Suprema"},
+		"technique_names": {"basic": "Soco de Ki", "special": "Onda de Ki", "ultimate": "Explosão Suprema"},
 	},
 	"hero_naruko": {
 		"id": "hero_naruko", "name": "Naruko", "rarity": "raro", "summonable": true,
@@ -86,7 +86,7 @@ const HEROES: Dictionary = {
 	"hero_ichiro": {
 		"id": "hero_ichiro", "name": "Ichirō", "rarity": "raro", "summonable": true,
 		"hp": 330, "atk": 68, "def": 20, "speed": 110, "color": "#2e2e38",
-		"description": "Espadachim de crítico. Dano altissimo num alvo so, defesa baixa.",
+		"description": "Espadachim de crítico. Dano altíssimo num alvo só, defesa baixa.",
 		"abilities": {"basic": "ability_basic", "special": "ability_special_single", "ultimate": "ability_ultimate_single"},
 		"technique_names": {"basic": "Corte Preciso", "special": "Lâmina Negra", "ultimate": "Corte Final"},
 	},
@@ -94,14 +94,14 @@ const HEROES: Dictionary = {
 	"hero_ninja_aprendiz": {
 		"id": "hero_ninja_aprendiz", "name": "Ninja Aprendiz", "rarity": "comum", "summonable": true,
 		"hp": 280, "atk": 46, "def": 24, "speed": 105, "color": "#7a8a99",
-		"description": "Rapido e simples.", "abilities": {"basic": "ability_basic", "special": "ability_special_single", "ultimate": "ability_ultimate_single"},
+		"description": "Rápido e simples.", "abilities": {"basic": "ability_basic", "special": "ability_special_single", "ultimate": "ability_ultimate_single"},
 		"technique_names": {"basic": "Shuriken", "special": "Investida", "ultimate": "Chuva de Shuriken"},
 	},
 	"hero_pirata_novato": {
 		"id": "hero_pirata_novato", "name": "Pirata Novato", "rarity": "comum", "summonable": true,
 		"hp": 310, "atk": 48, "def": 26, "speed": 88, "color": "#a9744f",
 		"description": "Aguenta pancada.", "abilities": {"basic": "ability_basic", "special": "ability_special_single", "ultimate": "ability_ultimate_single"},
-		"technique_names": {"basic": "Espadada", "special": "Corte Giratorio", "ultimate": "Golpe do Capitão"},
+		"technique_names": {"basic": "Espadada", "special": "Corte Giratório", "ultimate": "Golpe do Capitão"},
 	},
 	"hero_guerreiro_ki": {
 		"id": "hero_guerreiro_ki", "name": "Guerreiro de Ki", "rarity": "comum", "summonable": true,
@@ -112,11 +112,11 @@ const HEROES: Dictionary = {
 	"hero_shinigami_aprendiz": {
 		"id": "hero_shinigami_aprendiz", "name": "Shinigami Aprendiz", "rarity": "comum", "summonable": true,
 		"hp": 285, "atk": 52, "def": 22, "speed": 102, "color": "#4a4a5a",
-		"description": "Espada leve, mao pesada.", "abilities": {"basic": "ability_basic", "special": "ability_special_single", "ultimate": "ability_ultimate_single"},
+		"description": "Espada leve, mão pesada.", "abilities": {"basic": "ability_basic", "special": "ability_special_single", "ultimate": "ability_ultimate_single"},
 		"technique_names": {"basic": "Corte", "special": "Passo Veloz", "ultimate": "Corte Espiritual"},
 	},
 	"hero_cacador_novato": {
-		"id": "hero_cacador_novato", "name": "Cacador Novato", "rarity": "comum", "summonable": true,
+		"id": "hero_cacador_novato", "name": "Caçador Novato", "rarity": "comum", "summonable": true,
 		"hp": 295, "atk": 47, "def": 27, "speed": 92, "color": "#5a7d4f",
 		"description": "Punho firme.", "abilities": {"basic": "ability_basic", "special": "ability_special_single", "ultimate": "ability_ultimate_area"},
 		"technique_names": {"basic": "Soco", "special": "Soco Carregado", "ultimate": "Impacto Total"},
@@ -125,7 +125,7 @@ const HEROES: Dictionary = {
 		"id": "hero_feiticeiro_aprendiz", "name": "Feiticeiro Aprendiz", "rarity": "comum", "summonable": true,
 		"hp": 270, "atk": 51, "def": 21, "speed": 90, "color": "#6a5a8a",
 		"description": "Magia instável, dano sério.", "abilities": {"basic": "ability_basic", "special": "ability_special_area", "ultimate": "ability_ultimate_area"},
-		"technique_names": {"basic": "Fagulha", "special": "Explosao Menor", "ultimate": "Ruptura"},
+		"technique_names": {"basic": "Fagulha", "special": "Explosão Menor", "ultimate": "Ruptura"},
 	},
 	# --- Incomum ---
 	"hero_gonn": {
@@ -143,18 +143,18 @@ const HEROES: Dictionary = {
 	"hero_zoron": {
 		"id": "hero_zoron", "name": "Zoron das Três Espadas", "rarity": "incomum", "summonable": true,
 		"hp": 340, "atk": 59, "def": 29, "speed": 94, "color": "#2e7d5b",
-		"description": "Tres espadas, zero paciencia.", "abilities": {"basic": "ability_basic", "special": "ability_special_single", "ultimate": "ability_ultimate_area"},
-		"technique_names": {"basic": "Corte Triplo", "special": "Tornado de Laminas", "ultimate": "Demonio das Espadas"},
+		"description": "Três espadas, zero paciência.", "abilities": {"basic": "ability_basic", "special": "ability_special_single", "ultimate": "ability_ultimate_area"},
+		"technique_names": {"basic": "Corte Triplo", "special": "Tornado de Lâminas", "ultimate": "Demônio das Espadas"},
 	},
 	"hero_edu": {
 		"id": "hero_edu", "name": "Edu, o Alquimista", "rarity": "incomum", "summonable": true,
 		"hp": 305, "atk": 53, "def": 30, "speed": 96, "color": "#c0392b",
 		"description": "Transmuta o campo de batalha.", "abilities": {"basic": "ability_basic", "special": "ability_special_area", "ultimate": "ability_ultimate_area"},
-		"technique_names": {"basic": "Lanca de Pedra", "special": "Muro de Espinhos", "ultimate": "Colapso Alquimico"},
+		"technique_names": {"basic": "Lança de Pedra", "special": "Muro de Espinhos", "ultimate": "Colapso Alquímico"},
 	},
 	# --- Raro (alem dos iniciais) ---
 	"hero_rufio": {
-		"id": "hero_rufio", "name": "Rufio", "rarity": "raro", "summonable": true,
+		"id": "hero_rufio", "name": "Rúfio", "rarity": "raro", "summonable": true,
 		"hp": 370, "atk": 60, "def": 28, "speed": 108, "color": "#d94f4f",
 		"description": "Pirata de borracha, controle de campo.", "abilities": {"basic": "ability_basic", "special": "ability_special_single", "ultimate": "ability_ultimate_area"},
 		"technique_names": {"basic": "Soco Esticado", "special": "Metralhadora de Socos", "ultimate": "Soco Gigante"},
@@ -163,14 +163,14 @@ const HEROES: Dictionary = {
 		"id": "hero_jin", "name": "Jin das Sombras", "rarity": "raro", "summonable": true,
 		"hp": 335, "atk": 62, "def": 24, "speed": 118, "color": "#3a2e5a",
 		"description": "Soldado das sombras.", "abilities": {"basic": "ability_basic", "special": "ability_special_single", "ultimate": "ability_ultimate_single"},
-		"technique_names": {"basic": "Adaga Sombria", "special": "Extracao", "ultimate": "Exercito Sombrio"},
+		"technique_names": {"basic": "Adaga Sombria", "special": "Extração", "ultimate": "Exército Sombrio"},
 	},
 	# --- Mítico ---
 	"hero_toran": {
-		"id": "hero_toran", "name": "Toran", "rarity": "mitico", "summonable": true,
+		"id": "hero_toran", "name": "Tōran", "rarity": "mitico", "summonable": true,
 		"hp": 390, "atk": 70, "def": 34, "speed": 112, "color": "#7a5cff",
-		"description": "Espadachim do futuro, anti-chefao.", "abilities": {"basic": "ability_basic", "special": "ability_special_single", "ultimate": "ability_ultimate_area"},
-		"technique_names": {"basic": "Corte Futuro", "special": "Queima de Ki", "ultimate": "Espada da Esperanca"},
+		"description": "Espadachim do futuro, anti-chefão.", "abilities": {"basic": "ability_basic", "special": "ability_special_single", "ultimate": "ability_ultimate_area"},
+		"technique_names": {"basic": "Corte Futuro", "special": "Queima de Ki", "ultimate": "Espada da Esperança"},
 	},
 	"hero_goji": {
 		"id": "hero_goji", "name": "Goji", "rarity": "mitico", "summonable": true,
@@ -179,10 +179,10 @@ const HEROES: Dictionary = {
 		"technique_names": {"basic": "Toque Infinito", "special": "Azul e Vermelho", "ultimate": "Vazio Roxo"},
 	},
 	"hero_vejiro": {
-		"id": "hero_vejiro", "name": "Vejiro, o Principe", "rarity": "mitico", "summonable": true,
+		"id": "hero_vejiro", "name": "Vejiro, o Príncipe", "rarity": "mitico", "summonable": true,
 		"hp": 385, "atk": 74, "def": 32, "speed": 110, "color": "#5a3aff",
 		"description": "Orgulho e poder bruto.", "abilities": {"basic": "ability_basic", "special": "ability_special_area", "ultimate": "ability_ultimate_single"},
-		"technique_names": {"basic": "Soco Real", "special": "Chuva de Ki", "ultimate": "Canhao Final"},
+		"technique_names": {"basic": "Soco Real", "special": "Chuva de Ki", "ultimate": "Canhão Final"},
 	},
 	# --- Lendário ---
 	"hero_gokun_is": {
@@ -194,7 +194,7 @@ const HEROES: Dictionary = {
 	"hero_saito": {
 		"id": "hero_saito", "name": "Saito, o Careca de Um Soco", "rarity": "lendario", "summonable": true,
 		"hp": 420, "atk": 95, "def": 38, "speed": 85, "color": "#f5d921",
-		"description": "Um soco. So um. Energia carrega devagar no futuro balanceamento.", "abilities": {"basic": "ability_basic", "special": "ability_special_single", "ultimate": "ability_ultimate_single"},
+		"description": "Um soco. Só um. Energia carrega devagar no futuro balanceamento.", "abilities": {"basic": "ability_basic", "special": "ability_special_single", "ultimate": "ability_ultimate_single"},
 		"technique_names": {"basic": "Soco Normal", "special": "Soco Sério", "ultimate": "SOCÃO"},
 	},
 	# --- inimigos da arena v0.1 (nao invocaveis) ---
@@ -213,8 +213,8 @@ const HEROES: Dictionary = {
 	"enemy_veloz": {
 		"id": "enemy_veloz", "name": "Veloz Sombrio", "rarity": "comum", "summonable": false,
 		"hp": 260, "atk": 52, "def": 20, "speed": 122, "color": "#2e4a5a",
-		"description": "Age antes de voce piscar.", "abilities": {"basic": "ability_basic", "special": "ability_special_single", "ultimate": "ability_ultimate_single"},
-		"technique_names": {"basic": "Corte Rapido", "special": "Danca de Laminas", "ultimate": "Mil Cortes"},
+		"description": "Age antes de você piscar.", "abilities": {"basic": "ability_basic", "special": "ability_special_single", "ultimate": "ability_ultimate_single"},
+		"technique_names": {"basic": "Corte Rápido", "special": "Dança de Lâminas", "ultimate": "Mil Cortes"},
 	},
 }
 

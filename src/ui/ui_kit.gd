@@ -1,0 +1,211 @@
+extends RefCounted
+## Kit visual compartilhado das telas (v0.2): painéis, botões grandes,
+## placas, barras com número e retratos. Só apresentação — nenhuma regra.
+## Tudo legível deitado no moto g05: texto com contorno, botões de polegar.
+
+const GameData = preload("res://src/data/game_data.gd")
+const HeroSprites = preload("res://src/ui/hero_sprites.gd")
+
+const INK: Color = Color(0.98, 0.98, 1.0)
+const MUTED: Color = Color(0.78, 0.80, 0.90)
+const PANEL_BG: Color = Color(0.07, 0.07, 0.16, 0.88)
+const GOLD: Color = Color(0.961, 0.725, 0.129) # #f5b921
+
+static var _portrait_cache: Dictionary = {}
+
+
+static func rarity_color(rarity: String) -> Color:
+	return Color.html(String(GameData.RARITIES.get(rarity, {}).get("color", "#9aa0a6")))
+
+
+static func label(text: String, font_size: int = 20, color: Color = INK,
+		outline: int = 0) -> Label:
+	var l: Label = Label.new()
+	l.text = text
+	l.add_theme_font_size_override("font_size", font_size)
+	l.add_theme_color_override("font_color", color)
+	if outline > 0:
+		l.add_theme_color_override("font_outline_color", Color(0.02, 0.02, 0.08, 0.95))
+		l.add_theme_constant_override("outline_size", outline)
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return l
+
+
+static func panel_style(bg: Color = PANEL_BG, border: Color = Color(1, 1, 1, 0.18),
+		border_width: int = 2, radius: int = 16, margin_x: float = 16.0,
+		margin_y: float = 12.0) -> StyleBoxFlat:
+	var style: StyleBoxFlat = StyleBoxFlat.new()
+	style.bg_color = bg
+	style.border_color = border
+	style.set_border_width_all(border_width)
+	style.set_corner_radius_all(radius)
+	style.content_margin_left = margin_x
+	style.content_margin_right = margin_x
+	style.content_margin_top = margin_y
+	style.content_margin_bottom = margin_y
+	style.shadow_color = Color(0, 0, 0, 0.45)
+	style.shadow_size = 6
+	style.shadow_offset = Vector2(0, 3)
+	return style
+
+
+static func panel(bg: Color = PANEL_BG, border: Color = Color(1, 1, 1, 0.18),
+		border_width: int = 2, radius: int = 16, margin_x: float = 16.0,
+		margin_y: float = 12.0) -> PanelContainer:
+	var p: PanelContainer = PanelContainer.new()
+	p.add_theme_stylebox_override("panel",
+		panel_style(bg, border, border_width, radius, margin_x, margin_y))
+	return p
+
+
+## Botão grande colorido (normal/hover/pressionado/desabilitado legíveis).
+static func big_button(text: String, base_color: Color, font_size: int = 24,
+		min_height: float = 64.0) -> Button:
+	var button: Button = Button.new()
+	button.text = text
+	button.custom_minimum_size = Vector2(0, min_height)
+	button.add_theme_font_size_override("font_size", font_size)
+	button.add_theme_color_override("font_color", Color.WHITE)
+	button.add_theme_color_override("font_hover_color", Color.WHITE)
+	button.add_theme_color_override("font_pressed_color", Color.WHITE)
+	button.add_theme_color_override("font_disabled_color", Color(1, 1, 1, 0.55))
+	button.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.55))
+	button.add_theme_constant_override("outline_size", 6)
+	var normal: StyleBoxFlat = panel_style(base_color, base_color.lightened(0.35), 2, 14)
+	normal.content_margin_left = 18
+	normal.content_margin_right = 18
+	normal.content_margin_top = 8
+	normal.content_margin_bottom = 8
+	var hover: StyleBoxFlat = normal.duplicate()
+	hover.bg_color = base_color.lightened(0.14)
+	hover.border_color = Color(1, 1, 1, 0.85)
+	var pressed: StyleBoxFlat = normal.duplicate()
+	pressed.bg_color = base_color.darkened(0.18)
+	pressed.shadow_offset = Vector2(0, 1)
+	var disabled: StyleBoxFlat = normal.duplicate()
+	disabled.bg_color = Color(base_color.r, base_color.g, base_color.b, 0.32).lerp(
+		Color(0.16, 0.16, 0.22), 0.55)
+	disabled.border_color = Color(1, 1, 1, 0.16)
+	button.add_theme_stylebox_override("normal", normal)
+	button.add_theme_stylebox_override("hover", hover)
+	button.add_theme_stylebox_override("pressed", pressed)
+	button.add_theme_stylebox_override("disabled", disabled)
+	button.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	return button
+
+
+## Pílula de classe/raridade: "RARO" na cor da classe.
+static func rarity_pill(rarity: String, font_size: int = 15) -> PanelContainer:
+	var color: Color = rarity_color(rarity)
+	var pill: PanelContainer = PanelContainer.new()
+	var style: StyleBoxFlat = panel_style(
+		Color(color.r, color.g, color.b, 0.92), Color(1, 1, 1, 0.65), 1, 999)
+	style.content_margin_left = 12
+	style.content_margin_right = 12
+	style.content_margin_top = 2
+	style.content_margin_bottom = 3
+	style.shadow_size = 0
+	pill.add_theme_stylebox_override("panel", style)
+	var text: Label = label(GameData.rarity_name(rarity).to_upper(), font_size,
+		Color(0.05, 0.05, 0.10) if rarity in ["comum", "lendario"] else Color.WHITE)
+	text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	pill.add_child(text)
+	pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return pill
+
+
+## Barra grossa com número dentro (HP verde/vermelho, energia azul/dourada).
+static func stat_bar(value: int, max_value: int, fill: Color, height: float,
+		text: String, font_size: int = 15) -> Control:
+	var holder: Control = Control.new()
+	holder.custom_minimum_size = Vector2(0, height)
+	holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var bar: ProgressBar = ProgressBar.new()
+	bar.min_value = 0
+	bar.max_value = maxi(1, max_value)
+	bar.value = clampi(value, 0, max_value)
+	bar.show_percentage = false
+	bar.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var bg: StyleBoxFlat = StyleBoxFlat.new()
+	bg.bg_color = Color(0.04, 0.04, 0.09, 0.92)
+	bg.set_corner_radius_all(int(height * 0.42))
+	bg.border_color = Color(1, 1, 1, 0.35)
+	bg.set_border_width_all(1)
+	var fill_style: StyleBoxFlat = StyleBoxFlat.new()
+	fill_style.bg_color = fill
+	fill_style.set_corner_radius_all(int(height * 0.42))
+	bar.add_theme_stylebox_override("background", bg)
+	bar.add_theme_stylebox_override("fill", fill_style)
+	holder.add_child(bar)
+	var number: Label = label(text, font_size, Color.WHITE, 5)
+	number.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	number.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	number.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	holder.add_child(number)
+	holder.set_meta("bar", bar)
+	holder.set_meta("number", number)
+	return holder
+
+
+static func set_stat_bar(holder: Control, value: int, max_value: int,
+		fill: Color, text: String) -> void:
+	var bar: ProgressBar = holder.get_meta("bar")
+	var number: Label = holder.get_meta("number")
+	bar.max_value = maxi(1, max_value)
+	var target: float = float(clampi(value, 0, max_value))
+	if bar.is_inside_tree() and absf(bar.value - target) > 0.5:
+		var tween: Tween = bar.create_tween()
+		tween.tween_property(bar, "value", target, 0.35).set_trans(Tween.TRANS_QUAD) \
+			.set_ease(Tween.EASE_OUT)
+	else:
+		bar.value = target
+	var fill_style: StyleBoxFlat = bar.get_theme_stylebox("fill").duplicate()
+	fill_style.bg_color = fill
+	bar.add_theme_stylebox_override("fill", fill_style)
+	number.text = text
+
+
+static func hp_color(fraction: float) -> Color:
+	if fraction > 0.5:
+		return Color.html("#3ddc6e")
+	if fraction > 0.25:
+		return Color.html("#ffb02e")
+	return Color.html("#ff4a4a")
+
+
+## Retrato recortado do idle aprovado (fila de turnos, chips de equipe).
+static func portrait_texture(hero_id: String) -> Texture2D:
+	if _portrait_cache.has(hero_id):
+		return _portrait_cache[hero_id]
+	var base: String = HeroSprites.base_for(hero_id)
+	var frames: SpriteFrames = HeroSprites.sprite_frames(base) if base != "" else null
+	if frames == null or not frames.has_animation("idle"):
+		return null
+	var texture: Texture2D = frames.get_frame_texture("idle", 0)
+	var image: Image = texture.get_image()
+	var used: Rect2i = image.get_used_rect()
+	# Recorte um pouco mais fechado no rosto/tronco (metade de cima do corpo).
+	used.size.y = int(float(used.size.y) * 0.62)
+	var atlas: AtlasTexture = AtlasTexture.new()
+	atlas.atlas = texture
+	atlas.region = Rect2(used)
+	_portrait_cache[hero_id] = atlas
+	return atlas
+
+
+static func portrait(hero_id: String, size_px: float, flip: bool = false,
+		silhouette: bool = false) -> TextureRect:
+	var rect: TextureRect = TextureRect.new()
+	rect.texture = portrait_texture(hero_id)
+	rect.custom_minimum_size = Vector2(size_px, size_px)
+	rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	rect.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	rect.flip_h = flip
+	rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	if silhouette:
+		rect.modulate = Color(0.05, 0.05, 0.12, 0.9)
+	else:
+		rect.modulate = HeroSprites.tint_for(hero_id)
+	return rect

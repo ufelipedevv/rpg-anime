@@ -1,5 +1,5 @@
 ; Engine configuration file.
-; RPG ANIME - Lendas em Turnos (v0.1, estrutura)
+; RPG ANIME - Lendas em Turnos (v0.2, reconstrucao visual)
 ; Godot 4.3.stable - nao usar sintaxe/API de versoes mais novas (skills miram 4.7/4.8).
 
 config_version=5
@@ -7,7 +7,7 @@ config_version=5
 [application]
 
 config/name="RPG ANIME - Lendas em Turnos"
-config/description="Jogo de fa gratuito. RPG de turnos 3x3 com invocacao na sorte. v0.1: sprites aprovados e padronizados, VFX exagerado, sons procedurais."
+config/description="Jogo de fa gratuito. RPG de turnos 3x3 com invocacao na sorte. v0.2: cenario de arena desenhado por codigo, batalha em formacao com placa/barras/seta de turno/mira tocavel, elenco inteiro visivel e equipe montavel."
 run/main_scene="res://scenes/main.tscn"
 config/features=PackedStringArray("4.3", "GL Compatibility")
 config/icon="res://icon.svg"
@@ -25,6 +25,6 @@ window/handheld/orientation="landscape"
 renderer/rendering_method="gl_compatibility"
 renderer/rendering_method.mobile="gl_compatibility"
 textures/vram_compression/import_etc2_astc=true
-environment/defaults/default_clear_color=Color(0.05, 0.05, 0.09, 1)
+environment/defaults/default_clear_color=Color(0.10, 0.12, 0.30, 1)
 textures/canvas_textures/default_texture_filter=0
 
