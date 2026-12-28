@@ -85,7 +85,7 @@ func _apply() -> void:
 	note_label.visible = false
 	animation_slot.visible = true
 	animation_slot.sprite_frames = frames
-	animation_slot.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	animation_slot.texture_filter = HeroSprites.texture_filter_for(hero_id)
 	animation_slot.centered = false # offset=-eixo: o eixo (pes) cai na posicao
 	animation_slot.flip_h = _flip
 	animation_slot.modulate = Color(0.04, 0.04, 0.10, 0.92) if silhouette else _tint

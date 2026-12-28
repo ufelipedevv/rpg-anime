@@ -563,6 +563,9 @@ func show_cutin(frames: SpriteFrames, axis: Vector2, sprite_scale: float,
 	_cutin_sprite.sprite_frames = frames
 	_cutin_sprite.offset = -axis
 	_cutin_sprite.scale = Vector2.ONE * sprite_scale * 2.1
+	# Padrao pixel denso (v1.3): sprite grosso suaviza, denso fica nitido.
+	_cutin_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR \
+		if sprite_scale >= 2.2 else CanvasItem.TEXTURE_FILTER_NEAREST
 	_cutin_sprite.flip_h = flip
 	_cutin_sprite.modulate = Color(1, 1, 1)
 	if frames != null and frames.has_animation("ultimate"):

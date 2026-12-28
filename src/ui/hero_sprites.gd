@@ -129,3 +129,15 @@ static func energy_color(hero_id: String) -> Color:
 	if c.get_luminance() < 0.25:
 		c = c.lightened(0.5)
 	return c
+
+
+## Padronizacao de estilo (v1.3, direcao do Stanley): tres familias de
+## pixel no elenco -- densa (Naruko/Ichiro/Pirata, escala ~1.2-1.7) e
+## grossa (restante, escala ~3-4). Padrao = pixel denso: quem e grosso
+## renderiza com filtro LINEAR (suaviza o bloco, aproxima do denso sem
+## trocar sprite nem animacao); quem ja e denso fica NEAREST (nitido).
+static func texture_filter_for(hero_id: String) -> CanvasItem.TextureFilter:
+	var info: Dictionary = hero_info(base_for(hero_id))
+	if float(info.get("scale", 1.0)) >= 2.2:
+		return CanvasItem.TEXTURE_FILTER_LINEAR
+	return CanvasItem.TEXTURE_FILTER_NEAREST
