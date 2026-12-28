@@ -266,7 +266,7 @@ func _draw() -> void:
 ## grade tecnica fina e ornamentos de canto ciano sobre a arena -- a
 ## identidade fica em todas as telas sem apagar o cenario.
 func _draw_neo_frame(w: float, h: float) -> void:
-	draw_rect(Rect2(0, 0, w, h), Color(0.008, 0.030, 0.070, 0.30))
+	draw_rect(Rect2(0, 0, w, h), Color(0.008, 0.030, 0.070, 0.44)) # v1.3: fundo mais escuro (previa)
 	var grid: Color = Color(0.35, 0.75, 1.0, 0.055)
 	var step: float = 46.0
 	var x: float = step

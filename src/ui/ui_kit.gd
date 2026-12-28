@@ -590,6 +590,122 @@ static func animate_in(node: Control, delay: float = 0.0) -> void:
 			.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 
+## Botao dourado SOLIDO (v1.3, previa aprovada pelo Felipe): o BATALHAR
+## gigante e a aba ativa sao ouro macico com texto azul-marinho, filete
+## ciano por baixo e brilho de vidro -- o resto da UI continua escuro.
+static func gold_button(text: String, font_size: int = 40,
+		min_height: float = 96.0) -> Button:
+	var button: Button = Button.new()
+	button.text = text
+	button.custom_minimum_size = Vector2(0, min_height)
+	if GameFont.display() != null:
+		button.add_theme_font_override("font", GameFont.display())
+	button.add_theme_font_size_override("font_size", font_size)
+	var ink: Color = Color(0.05, 0.07, 0.22)
+	button.add_theme_color_override("font_color", ink)
+	button.add_theme_color_override("font_hover_color", ink)
+	button.add_theme_color_override("font_pressed_color", ink)
+	button.add_theme_color_override("font_disabled_color", Color(0.05, 0.07, 0.22, 0.5))
+	button.add_theme_color_override("font_outline_color", Color(1, 0.92, 0.62, 0.9))
+	button.add_theme_constant_override("outline_size", 3)
+	var normal: StyleBoxFlat = panel_style(Color.html("#f2b63c"),
+		Color.html("#ffe9a8"), 3, 14, 18, 8)
+	normal.shadow_color = Color(0.95, 0.62, 0.10, 0.55)
+	normal.shadow_size = 10
+	normal.shadow_offset = Vector2(0, 4)
+	var hover: StyleBoxFlat = normal.duplicate()
+	hover.bg_color = Color.html("#ffc94f")
+	var pressed: StyleBoxFlat = normal.duplicate()
+	pressed.bg_color = Color.html("#d99a26")
+	pressed.shadow_offset = Vector2(0, 1)
+	var disabled: StyleBoxFlat = normal.duplicate()
+	disabled.bg_color = Color(0.55, 0.48, 0.30, 0.8)
+	button.add_theme_stylebox_override("normal", normal)
+	button.add_theme_stylebox_override("hover", hover)
+	button.add_theme_stylebox_override("pressed", pressed)
+	button.add_theme_stylebox_override("disabled", disabled)
+	button.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	var gloss: ColorRect = ColorRect.new()
+	gloss.color = Color(1, 1, 1, 0.28)
+	gloss.set_anchors_preset(Control.PRESET_TOP_WIDE)
+	gloss.offset_bottom = min_height * 0.42
+	gloss.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	button.add_child(gloss)
+	var energy: ColorRect = ColorRect.new()
+	energy.color = NEO_CYAN
+	energy.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+	energy.offset_top = -5.0
+	energy.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	button.add_child(energy)
+	button.clip_contents = true
+	add_press_feedback(button)
+	return button
+
+
+## Aba da barra inferior fixa (v1.3): ativa = ouro solido (previa),
+## inativa = azul-marinho com icone+rotulo claros. Alvo de polegar alto.
+static func tab_button(icon: String, text: String, active: bool) -> Button:
+	var button: Button = Button.new()
+	button.text = icon + "\n" + text
+	button.custom_minimum_size = Vector2(0, 62)
+	if GameFont.display() != null:
+		button.add_theme_font_override("font", GameFont.display())
+	button.add_theme_font_size_override("font_size", 17)
+	var fg: Color = Color(0.05, 0.07, 0.22) if active else Color(0.82, 0.88, 1.0)
+	button.add_theme_color_override("font_color", fg)
+	button.add_theme_color_override("font_hover_color", fg)
+	button.add_theme_color_override("font_pressed_color", fg)
+	button.add_theme_color_override("font_outline_color",
+		Color(1, 0.92, 0.62, 0.8) if active else Color(0.02, 0.02, 0.08, 0.9))
+	button.add_theme_constant_override("outline_size", 3)
+	var normal: StyleBoxFlat = panel_style(
+		Color.html("#f2b63c") if active else Color(0.016, 0.035, 0.075, 0.96),
+		Color.html("#ffe9a8") if active else Color(0.25, 0.80, 1.0, 0.35),
+		2, 10, 6, 4)
+	normal.shadow_size = 0
+	var hover: StyleBoxFlat = normal.duplicate()
+	hover.bg_color = hover.bg_color.lightened(0.14)
+	var pressed: StyleBoxFlat = normal.duplicate()
+	pressed.bg_color = pressed.bg_color.darkened(0.18)
+	button.add_theme_stylebox_override("normal", normal)
+	button.add_theme_stylebox_override("hover", hover)
+	button.add_theme_stylebox_override("pressed", pressed)
+	button.add_theme_stylebox_override("disabled", normal.duplicate())
+	button.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	add_press_feedback(button)
+	return button
+
+
+## Losango ornamental dourado (v1.3): assinatura da previa nos cantos e
+## divisores. Desenhado, sem textura.
+class Diamond:
+	extends Control
+	var color: Color = Color(0.961, 0.725, 0.129)
+
+	func _init(c: Color = Color(0.961, 0.725, 0.129)) -> void:
+		color = c
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	func _draw() -> void:
+		var c: Vector2 = size * 0.5
+		var r: Vector2 = size * 0.5
+		draw_colored_polygon(PackedVector2Array([
+			c + Vector2(0, -r.y), c + Vector2(r.x, 0),
+			c + Vector2(0, r.y), c + Vector2(-r.x, 0)]), color)
+		draw_colored_polygon(PackedVector2Array([
+			c + Vector2(0, -r.y * 0.45), c + Vector2(r.x * 0.45, 0),
+			c + Vector2(0, r.y * 0.45), c + Vector2(-r.x * 0.45, 0)]),
+			Color(0.02, 0.045, 0.090))
+
+
+static func diamond(size_px: float = 16.0,
+		color: Color = Color(0.961, 0.725, 0.129)) -> Control:
+	var node: Diamond = Diamond.new(color)
+	node.custom_minimum_size = Vector2(size_px, size_px)
+	node.size = Vector2(size_px, size_px)
+	return node
+
+
 ## Titulo de tela com barra de destaque diagonal (identidade v1.1).
 static func accent_bar(color: Color = GOLD, width: float = 150.0) -> ColorRect:
 	var bar: ColorRect = ColorRect.new()

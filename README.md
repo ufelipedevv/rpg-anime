@@ -1,8 +1,8 @@
-# RPG ANIME — Lendas em Turnos (v1.2)
+# RPG ANIME — Lendas em Turnos (v1.3)
 
 Jogo de fã **gratuito, sem monetização**, nomes fictícios. Godot **4.3.stable**
 (as skills instaladas miram 4.7/4.8 — aqui não se usa sintaxe/API mais nova).
-Publicado em https://ufelipedevv.github.io/rpg-anime/?v=1.2
+Publicado em https://ufelipedevv.github.io/rpg-anime/?v=1.3
 
 História básica, como o Felipe pediu: heróis de vários mundos reunidos numa
 arena contra chefões cada vez mais fortes. Monte a equipe, fique forte e suba.
@@ -14,6 +14,28 @@ assíncrona com amigos, co-op) sem refazer a base — online **não** entra agor
 > ("Padroniza") e o lote com os outros 23 personagens no mesmo dia
 > ("Integra tudo e tente fazer o melhor jogo de turnos"). VFX foi isentado
 > de aprovação prévia.
+
+## O que mudou na v1.3 (design novo, direção do Stanley + prévia aprovada)
+
+O Stanley (gerente da equipe dos jogos) pediu design/layout top e muito
+bonito, menu e abas; a prévia visual do menu foi aprovada pelo Felipe
+("Ficou melhor do que no jogo"). A v1.3 constrói nessa direção sem mexer
+em sistemas, sprites, combate, combos, ultimates ou save:
+
+- **Menu principal novo**: logo RPG ANIME / LENDAS EM TURNOS em ouro e
+  ciano, botão **BATALHAR** dourado gigante (vai direto para a próxima
+  fase), cards de Capítulos e Torre Infinita, faixa da equipe com os 3
+  heróis e o herói escolhido pelo jogador em destaque, inteiro na área
+  segura, com placa de nome/estrelas/raridade/nível.
+- **Abas fixas embaixo** em todas as telas de menu: Início, Batalha,
+  Invocação, Equipe e Torre — a ativa em ouro sólido, como na prévia.
+  Batalha não tem abas (HUD de combate intacto).
+- **Sistema visual único**: ouro sólido para a ação principal (BATALHAR,
+  LUTAR, INVOCAR x10, aba ativa), fundo mais escuro para leitura,
+  recursos sem cara de compra (sem "+"), sem "TOQUE PARA JOGAR".
+- Ajustes pegos na autoavaliação com capturas: botão LUTAR de Capítulos
+  e Torre estava estourando o painel e sumindo — painéis comprimidos e
+  botão visível acima das abas; lajes da Torre sem invadir o cabeçalho.
 
 ## O que mudou na v1.2 (veredito do Felipe na v1.1)
 
