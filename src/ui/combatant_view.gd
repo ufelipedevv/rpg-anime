@@ -32,6 +32,9 @@ var _energy_bar: Control
 var _tag_label: Label # "ALVO" / "DEFESA" / "CAÍDO"
 var _status_row: HBoxContainer # chips de status ativo (v0.4)
 var _shield_active: bool = false
+var _hero_home_pos: Vector2 = Vector2.ZERO # posicao original do corpo (v1.1)
+var _approach_tween: Tween = null
+var _moved: bool = false
 
 
 func _init() -> void:
@@ -52,6 +55,7 @@ func setup(combatant: Dictionary, display_scale: float) -> void:
 	_hero_node.position = Vector2(0, ARROW_ZONE + PLATE_H)
 	_hero_node.size = Vector2(VIEW_W, VIEW_H - ARROW_ZONE - PLATE_H)
 	_hero_node.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_hero_home_pos = _hero_node.position
 	add_child(_hero_node)
 	_hero_node.set_hero(hero, is_enemy)
 	# Placa: nome + classe, HP e energia com número dentro.
@@ -139,6 +143,9 @@ func update_state(c: Dictionary, is_current: bool, is_target: bool,
 	if not _alive:
 		_tag_label.text = "CAÍDO"
 		_tag_label.add_theme_color_override("font_color", Color(0.75, 0.75, 0.82))
+	elif _is_current:
+		_tag_label.text = "▼ SUA VEZ" if not is_enemy else "▼ AGINDO"
+		_tag_label.add_theme_color_override("font_color", UiKit.GOLD)
 	elif _is_target:
 		_tag_label.text = "◎ ALVO"
 		_tag_label.add_theme_color_override("font_color", Color.html("#ff5a5a"))
@@ -221,6 +228,15 @@ func _draw() -> void:
 		draw_colored_polygon(arrow, UiKit.GOLD)
 		draw_polyline(arrow + PackedVector2Array([arrow[0]]),
 			Color(0.25, 0.16, 0.0), 2.5)
+		# Chevrons laterais apontando para o corpo (turno ativo).
+		for side in [-1.0, 1.0]:
+			var chev_x: float = feet.x + side * (92.0 + 6.0 * sin(_t * 5.0))
+			var chev_y: float = feet.y - 96.0
+			var chev: PackedVector2Array = PackedVector2Array([
+				Vector2(chev_x, chev_y - 18.0),
+				Vector2(chev_x - side * 16.0, chev_y),
+				Vector2(chev_x, chev_y + 18.0)])
+			draw_polyline(chev, UiKit.GOLD, 6.0)
 	if _shield_active and _alive:
 		# Bolha do escudo ao redor do corpo (v0.4).
 		var bubble_center: Vector2 = Vector2(feet.x, feet.y - 92.0)
@@ -252,10 +268,83 @@ func _draw() -> void:
 			var origin: Vector2 = entry[0]
 			draw_line(origin, origin + (entry[1] as Vector2) * corner, red, 6.0)
 			draw_line(origin, origin + (entry[2] as Vector2) * corner, red, 6.0)
-		# Ponto central da mira sobre o peito.
+		# Ponto central da mira sobre o peito + ticks girando ao redor.
 		var chest: Vector2 = Vector2(feet.x, feet.y - 105.0)
 		draw_arc(chest, 15.0 * pulse2, 0, TAU, 32, red, 4.0)
 		draw_circle(chest, 3.5, red)
+		for k in 4:
+			var ang: float = _t * 2.6 + float(k) * PI * 0.5
+			var tick_dir: Vector2 = Vector2(cos(ang), sin(ang))
+			draw_line(chest + tick_dir * 21.0, chest + tick_dir * 30.0, red, 4.0)
+
+
+# --------------------------------------- aproximacao corpo a corpo (v1.1)
+## O CORPO avanca ate perto do alvo (a placa fica na formacao, legivel) e
+## volta suavemente a posicao original registrada. Posicoes dinamicas:
+## tudo calculado dos pes atuais de atacante e alvo, sem coordenada fixa.
+func hero_home_feet_global() -> Vector2:
+	return global_position + _hero_home_pos + Vector2(
+		_hero_node.size.x * (0.40 if is_enemy else 0.5),
+		_hero_node.size.y - 14.0 * _hero_node.display_scale)
+
+
+func is_moved() -> bool:
+	return _moved
+
+
+func approach_to(target_feet: Vector2, gap: float, duration: float) -> void:
+	# Para a `gap` px dos pes do alvo, do lado de quem ataca (sem sobrepor).
+	var home_feet: Vector2 = hero_home_feet_global()
+	var side: float = -1.0 if home_feet.x <= target_feet.x else 1.0
+	var desired_feet: Vector2 = Vector2(target_feet.x + side * gap,
+		target_feet.y + 6.0)
+	var delta: Vector2 = desired_feet - home_feet
+	_move_hero(_hero_home_pos + delta, duration, true)
+
+
+func approach_to_point(desired_feet: Vector2, duration: float) -> void:
+	var delta: Vector2 = desired_feet - hero_home_feet_global()
+	_move_hero(_hero_home_pos + delta, duration, true)
+
+
+func return_home(duration: float) -> void:
+	_move_hero(_hero_home_pos, duration, false)
+
+
+func snap_home() -> void:
+	if _approach_tween != null and _approach_tween.is_valid():
+		_approach_tween.kill()
+	_hero_node.position = _hero_home_pos
+	_moved = false
+	z_index = 0
+
+
+func _move_hero(target_pos: Vector2, duration: float, forward: bool) -> void:
+	if _approach_tween != null and _approach_tween.is_valid():
+		_approach_tween.kill()
+	_moved = forward
+	z_as_relative = false
+	z_index = 60 if forward else 55
+	_approach_tween = create_tween()
+	_approach_tween.tween_property(_hero_node, "position", target_pos,
+		maxf(duration, 0.01)) \
+		.set_trans(Tween.TRANS_QUAD).set_ease(
+			Tween.EASE_OUT if forward else Tween.EASE_IN_OUT)
+	_approach_tween.tween_callback(func() -> void:
+		if not forward:
+			z_index = 0)
+
+
+func anticipation(crouch: bool, duration: float = 0.14) -> void:
+	_hero_node.anticipation(crouch, duration)
+
+
+func current_frame_texture() -> Texture2D:
+	return _hero_node.current_frame_texture()
+
+
+func axis_global() -> Vector2:
+	return _hero_node.axis_global()
 
 
 # ------------------------------------------------- delegação p/ coreografia

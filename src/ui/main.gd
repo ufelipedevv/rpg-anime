@@ -1,6 +1,9 @@
 extends Control
-## Telas do jogo (v1.0: elenco inteiro com sprite proprio aprovado pelo
-## Felipe em 26/12/2026 -- nenhum corpo repetido, nenhuma forma sombra).
+## Telas do jogo (v1.1: combat feel/UI/VFX -- identidade JRPG anime,
+## corpo a corpo com aproximacao/retorno, VFX por elemento, ultimates
+## cinematograficas curtas, fullscreen + responsivo. Elenco inteiro com
+## sprite proprio aprovado pelo Felipe em 26/12/2026, sem corpo repetido;
+## nenhuma animacao nova de personagem -- so as aprovadas + Tween/VFX).
 ## - Conteudo: mapa de capitulos (3x4 com chefoes), Torre infinita com
 ##   chefao a cada 10, itens em batalha, estrelas por fragmentos, invocacao
 ##   x1/x10 com pity visivel, dialogos curtos pulaveis, velocidade 1x/2x.
@@ -22,7 +25,7 @@ const ArenaBackground = preload("res://src/ui/arena_background.gd")
 const UiKit = preload("res://src/ui/ui_kit.gd")
 const CombatantView = preload("res://src/ui/combatant_view.gd")
 
-const VERSION_TEXT: String = "v1.0 — elenco completo: 20 heróis, inimigos e chefões com sprite próprio"
+const VERSION_TEXT: String = "v1.1 — combat feel: corpo a corpo, VFX por elemento, UI JRPG e tela cheia"
 # Formacao na arena (fracao da tela): [x dos pes, y dos pes, escala].
 const PLAYER_FORMATION: Array = [
 	[0.230, 0.795, 1.12], [0.125, 0.660, 0.94], [0.340, 0.648, 0.94],
@@ -81,6 +84,11 @@ var _speed_button: Button = null
 var _tutorial_step: int = -1
 var _tutorial_panel: PanelContainer = null
 var _tutorial_label: Label = null
+var _fs_button: Button = null
+var _fs_poll_acc: float = 0.0
+var _action_signature: String = ""
+var _queue_signature: String = ""
+var _camera_tween: Tween = null
 
 
 func _ready() -> void:
@@ -96,15 +104,27 @@ func _ready() -> void:
 	_setup_audio()
 	orientation_overlay = _make_orientation_overlay()
 	add_child(orientation_overlay)
+	_fs_button = _make_fullscreen_button()
+	add_child(_fs_button)
 	if String(save.data.get("chosen_hero_id", "")) == "":
 		show_choice()
 	else:
 		show_hub()
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
 	var view_size: Vector2 = get_viewport_rect().size
 	orientation_overlay.visible = view_size.y > view_size.x
+	if _fs_button != null:
+		var inset: Vector4 = _safe_insets()
+		_fs_button.offset_left = -62.0 - inset.z
+		_fs_button.offset_right = -10.0 - inset.z
+		_fs_button.offset_top = 10.0 + inset.y
+		_fs_button.offset_bottom = 62.0 + inset.y
+		_fs_poll_acc += delta
+		if _fs_poll_acc >= 0.6:
+			_fs_poll_acc = 0.0
+			_refresh_fullscreen_label()
 
 
 func _input(event: InputEvent) -> void:
@@ -120,8 +140,12 @@ func _input(event: InputEvent) -> void:
 		return
 	if (event is InputEventMouseButton and event.pressed) \
 			or (event is InputEventScreenTouch and event.pressed):
+		# Toque no botao de tela cheia nao dispara o auto-fullscreen junto
+		# (senao entra e sai no mesmo toque).
+		if _fs_button != null and _fs_button.get_global_rect().has_point(event.position):
+			return
 		fullscreen_tried = true
-		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
+		_request_fullscreen(true)
 
 
 func _make_orientation_overlay() -> Control:
@@ -143,7 +167,7 @@ func _make_orientation_overlay() -> Control:
 		UiKit.GOLD, 3, 18)
 	phone.custom_minimum_size = Vector2(210, 112)
 	phone.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	var phone_label: Label = UiKit.label("ARENA", 26, UiKit.GOLD, 4, true)
+	var phone_label: Label = UiKit.label("⛶ ARENA", 26, UiKit.GOLD, 4, true)
 	phone_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	phone_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	phone.add_child(phone_label)
@@ -151,15 +175,141 @@ func _make_orientation_overlay() -> Control:
 	var title: Label = UiKit.label("VIRE O CELULAR", 48, Color.WHITE, 8, true)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	box.add_child(title)
-	var sub: Label = UiKit.label("O jogo é jogado deitado, em tela cheia.", 24, Color.WHITE, 4)
+	var sub: Label = UiKit.label("O jogo é jogado deitado, em tela cheia.\nToque em ⛶ no canto para tela cheia.", 24, Color.WHITE, 4)
 	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	box.add_child(sub)
 	overlay.visible = false
+	# Celular girando em loop (apresentacao; sem animacao de personagem).
+	phone.pivot_offset = Vector2(105, 56)
+	var spin: Tween = phone.create_tween()
+	spin.set_loops()
+	spin.tween_property(phone, "rotation", -PI * 0.5, 0.9) \
+		.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN_OUT)
+	spin.tween_interval(0.55)
+	spin.tween_property(phone, "rotation", 0.0, 0.9) \
+		.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN_OUT)
+	spin.tween_interval(0.55)
 	return overlay
+
+
+# ------------------------------------------------------- tela cheia (v1.1)
+## Botao persistente em todas as telas (inclusive no aviso de girar).
+## Web: Fullscreen API via JavaScriptBridge (entrada/saida normais do
+## navegador); sem suporte, cai para o modo janela do Godot e, no pior
+## caso, o jogo ja ocupa 100% do viewport pelo shell HTML/CSS.
+func _make_fullscreen_button() -> Button:
+	var button: Button = UiKit.big_button("⛶", Color(0.05, 0.07, 0.18, 0.92), 24, 52)
+	# Margens internas pequenas: senao o tamanho minimo estoura a ancora
+	# do canto e o botao sai cortado da tela (visto na captura retrato).
+	for state in ["normal", "hover", "pressed", "disabled"]:
+		var style: StyleBoxFlat = button.get_theme_stylebox(state).duplicate()
+		style.content_margin_left = 2
+		style.content_margin_right = 2
+		style.content_margin_top = 2
+		style.content_margin_bottom = 2
+		button.add_theme_stylebox_override(state, style)
+	button.custom_minimum_size = Vector2(52, 52)
+	button.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	button.offset_left = -62.0
+	button.offset_right = -10.0
+	button.offset_top = 10.0
+	button.offset_bottom = 62.0
+	button.tooltip_text = "Tela cheia"
+	button.z_index = 200
+	button.z_as_relative = false
+	button.pressed.connect(func() -> void:
+		fullscreen_tried = true
+		_toggle_fullscreen())
+	return button
+
+
+func _js_bridge() -> Object:
+	if OS.has_feature("web") and Engine.has_singleton("JavaScriptBridge"):
+		return Engine.get_singleton("JavaScriptBridge")
+	return null
+
+
+func _fullscreen_supported() -> bool:
+	var bridge: Object = _js_bridge()
+	if bridge != null:
+		return bool(bridge.eval(
+			"!!(document.fullscreenEnabled || document.webkitFullscreenEnabled)", true))
+	return true # desktop: modo janela do Godot
+
+
+func _is_fullscreen() -> bool:
+	var bridge: Object = _js_bridge()
+	if bridge != null:
+		return bool(bridge.eval(
+			"!!(document.fullscreenElement || document.webkitFullscreenElement)", true))
+	return DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN
+
+
+func _request_fullscreen(enter: bool) -> void:
+	var bridge: Object = _js_bridge()
+	if bridge != null and _fullscreen_supported():
+		if enter:
+			bridge.eval("(document.documentElement.requestFullscreen"
+				+ " || document.documentElement.webkitRequestFullscreen)"
+				+ ".call(document.documentElement)", true)
+		else:
+			bridge.eval("(document.exitFullscreen"
+				+ " || document.webkitExitFullscreen).call(document)", true)
+		return
+	DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN
+		if enter else DisplayServer.WINDOW_MODE_WINDOWED)
+
+
+func _toggle_fullscreen() -> void:
+	_request_fullscreen(not _is_fullscreen())
+	_refresh_fullscreen_label()
+
+
+func _refresh_fullscreen_label() -> void:
+	if _fs_button == null:
+		return
+	if not _fullscreen_supported():
+		_fs_button.text = "⛶"
+		_fs_button.tooltip_text = "Navegador sem tela cheia: o jogo já ocupa a tela toda"
+		return
+	var active: bool = _is_fullscreen()
+	_fs_button.text = "✕" if active else "⛶"
+	_fs_button.tooltip_text = "Sair da tela cheia" if active else "Tela cheia"
+
+
+## Insets da safe area (notch/barras) em coordenadas do viewport.
+## x=esquerda, y=topo, z=direita, w=baixo. Sem safe area valida, zero.
+func _safe_insets() -> Vector4:
+	var window_size: Vector2i = DisplayServer.window_get_size()
+	if window_size.x <= 0 or window_size.y <= 0:
+		return Vector4.ZERO
+	var safe: Rect2i = DisplayServer.get_display_safe_area()
+	if safe.size.x <= 0 or safe.size.y <= 0 \
+			or safe.size.x > window_size.x or safe.size.y > window_size.y \
+			or safe.position.x < 0 or safe.position.y < 0:
+		return Vector4.ZERO
+	var view: Vector2 = get_viewport_rect().size
+	var ratio: Vector2 = view / Vector2(window_size)
+	return Vector4(
+		clampf(float(safe.position.x) * ratio.x, 0.0, 72.0),
+		clampf(float(safe.position.y) * ratio.y, 0.0, 48.0),
+		clampf(float(window_size.x - safe.end.x) * ratio.x, 0.0, 72.0),
+		clampf(float(window_size.y - safe.end.y) * ratio.y, 0.0, 48.0))
 
 
 # ------------------------------------------------------------------ helpers
 func _clear_screen() -> void:
+	# Cancelamento seguro: zoom/hit-stop nunca vazam para a proxima tela.
+	Engine.time_scale = 1.0
+	if _camera_tween != null and _camera_tween.is_valid():
+		_camera_tween.kill()
+	if vfx != null:
+		vfx.scale = Vector2.ONE
+		vfx.position = Vector2.ZERO
+	screen_root.position = Vector2.ZERO
+	screen_root.scale = Vector2.ONE
+	_action_signature = ""
+	_queue_signature = ""
 	for child in screen_root.get_children():
 		screen_root.remove_child(child)
 		child.queue_free()
@@ -324,10 +474,11 @@ func _screen_header(root: Control, title_text: String, subtitle: String,
 		title_color: Color = Color.WHITE) -> void:
 	var view: Vector2 = get_viewport_rect().size
 	root.add_child(_place(_title(title_text, 46, title_color), 34, 14, 760, 58))
+	root.add_child(_place(UiKit.accent_bar(UiKit.GOLD, 190.0), 38, 68, 190, 6))
 	var sub: Label = UiKit.label(subtitle, 19, Color(1, 1, 1, 0.95), 5)
-	root.add_child(_place(sub, 36, 74, 820, 28))
+	root.add_child(_place(sub, 36, 80, 820, 28))
 	var crystals: PanelContainer = _crystals_pill()
-	root.add_child(_place(crystals, view.x - 252, 20, 218, 46))
+	root.add_child(_place(crystals, view.x - 316, 20, 218, 46))
 
 
 # -------------------------------------------------------------------- áudio
@@ -582,6 +733,7 @@ func show_choice() -> void:
 		var card: PanelContainer = UiKit.panel(Color(0.05, 0.07, 0.18, 0.92),
 			hero_color, 3, 22, 16, 12)
 		root.add_child(_place(card, x0 + float(i) * (card_w + gap), 138, card_w, card_h))
+		UiKit.animate_in(card, float(i) * 0.09)
 		var box: VBoxContainer = VBoxContainer.new()
 		box.add_theme_constant_override("separation", 5)
 		card.add_child(box)
@@ -673,12 +825,12 @@ func show_hub() -> void:
 	root.add_child(_place(_title("ARENA", 54), 36, 14, 420, 66))
 	var sub: Label = UiKit.label("Monte sua equipe, fique forte e suba.", 21,
 		Color(1, 1, 1, 0.96), 5)
-	root.add_child(_place(sub, 38, 82, 560, 30))
+	root.add_child(_place(sub, 38, 88, 560, 30))
 	# Barra de status.
 	var status: HBoxContainer = HBoxContainer.new()
 	status.add_theme_constant_override("separation", 10)
 	status.alignment = BoxContainer.ALIGNMENT_END
-	root.add_child(_place(status, view.x - 700, 20, 664, 46))
+	root.add_child(_place(status, view.x - 764, 20, 664, 46))
 	status.add_child(_crystals_pill())
 	var record: PanelContainer = UiKit.panel(UiKit.PANEL_BG, Color(1, 1, 1, 0.25), 2, 999, 16, 7)
 	record.add_child(UiKit.label("Vitórias %d  •  Derrotas %d" % [
@@ -699,7 +851,7 @@ func show_hub() -> void:
 			cleared_count, int(save.data["tower_best"]),
 			"/".join(team_levels.map(func(v: Variant) -> String: return str(v)))],
 		18, Color.html("#ffd98a"), 4, true)
-	root.add_child(_place(progress, 38, 112, 620, 26))
+	root.add_child(_place(progress, 38, 120, 620, 26))
 	# Equipe em destaque sobre a arena (grande, com estrelas).
 	var team: Array = _team_padded()
 	var spots: Array = [[0.155, 0.800, 1.08], [0.345, 0.855, 1.32], [0.535, 0.800, 1.08]]
@@ -777,6 +929,11 @@ func show_hub() -> void:
 		Color.html("#3c445e"), 58, func() -> void: show_settings())
 	settings_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row3.add_child(settings_btn)
+	root.add_child(_place(UiKit.accent_bar(UiKit.GOLD, 170.0), 38, 76, 170, 6))
+	var menu_index: int = 0
+	for menu_child in menu.get_children():
+		UiKit.animate_in(menu_child, float(menu_index) * 0.06)
+		menu_index += 1
 	var version: Label = UiKit.label(VERSION_TEXT, 15, Color(1, 1, 1, 0.85), 4)
 	root.add_child(_place(version, 36, view.y - 32, 640, 24))
 
@@ -1859,9 +2016,9 @@ func _build_battle_screen() -> void:
 		root.add_child(view_node)
 		card_nodes[String(c["uid"])] = view_node
 	# Fila de turnos.
-	var queue_panel: PanelContainer = UiKit.panel(Color(0.05, 0.05, 0.13, 0.90),
-		Color(1, 1, 1, 0.30), 2, 16, 12, 6)
-	root.add_child(_place(queue_panel, view.x * 0.5 - 400, 8, 800, 72))
+	var queue_panel: PanelContainer = UiKit.panel(UiKit.PANEL_BG_DEEP,
+		UiKit.GOLD, 2, 16, 12, 6)
+	root.add_child(_place(queue_panel, view.x * 0.5 - 392, 8, 784, 72))
 	var queue_row: HBoxContainer = HBoxContainer.new()
 	queue_row.add_theme_constant_override("separation", 8)
 	queue_row.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -1870,28 +2027,29 @@ func _build_battle_screen() -> void:
 	_queue_box = HBoxContainer.new()
 	_queue_box.add_theme_constant_override("separation", 6)
 	queue_row.add_child(_queue_box)
-	# Rodada + fugir + velocidade.
+	# Rodada + fugir + velocidade (respeitando safe area + botao ⛶).
+	var inset: Vector4 = _safe_insets()
 	_round_label = UiKit.label("RODADA 1", 19, Color.WHITE, 5, true)
 	var round_panel: PanelContainer = UiKit.panel(UiKit.PANEL_BG,
-		Color(1, 1, 1, 0.30), 2, 999, 14, 7)
+		UiKit.CYAN, 2, 999, 14, 7)
 	round_panel.add_child(_round_label)
-	root.add_child(_place(round_panel, 16, 14, 156, 44))
-	var flee: Button = UiKit.big_button("FUGIR", Color.html("#3c445e"), 17, 44)
+	root.add_child(_place(round_panel, 16 + inset.x, 14 + inset.y, 156, 44))
+	var flee: Button = UiKit.big_button("◀ FUGIR", Color.html("#3c445e"), 17, 44)
 	flee.pressed.connect(func() -> void:
 		battle_generation += 1
 		show_hub())
-	root.add_child(_place(flee, 16, 66, 110, 44))
+	root.add_child(_place(flee, 16 + inset.x, 66 + inset.y, 124, 44))
 	_speed_button = UiKit.big_button("VELOCIDADE %dx" % int(_battle_speed()),
 		Color.html("#3c445e"), 17, 44)
 	_speed_button.pressed.connect(func() -> void:
 		save.data["battle_speed"] = 1 if _battle_speed() >= 2.0 else 2
 		_persist()
 		_speed_button.text = "VELOCIDADE %dx" % int(_battle_speed()))
-	root.add_child(_place(_speed_button, view.x - 196, 14, 180, 44))
+	root.add_child(_place(_speed_button, view.x - 248 - inset.z, 14 + inset.y, 180, 44))
 	var hint_panel: PanelContainer = UiKit.panel(UiKit.PANEL_BG,
 		Color.html("#ff4a4a"), 2, 999, 14, 7)
 	hint_panel.add_child(UiKit.label("◎ Toque num inimigo para mirar", 17, Color.WHITE, 4, true))
-	root.add_child(_place(hint_panel, view.x - 330, 66, 314, 42))
+	root.add_child(_place(hint_panel, view.x - 382 - inset.z, 66 + inset.y, 314, 42))
 	# Barra grande do chefão.
 	_boss_label = UiKit.label("", 19, Color.html("#ff9a9a"), 5, true)
 	_boss_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -1914,7 +2072,7 @@ func _build_battle_screen() -> void:
 			14, UiKit.element_color(element), 4, true))
 		legend_row.add_child(UiKit.label(">", 14, Color.WHITE, 4, true))
 	legend_row.add_child(UiKit.label("x2 / x0,5", 14, UiKit.GOLD, 4, true))
-	root.add_child(_place(legend, 14, 118, 356, 36))
+	root.add_child(_place(legend, 14 + inset.x, 118 + inset.y, 356, 36))
 	# Tutorial guiado da primeira batalha (curto, pulável, nao bloqueia).
 	_tutorial_panel = UiKit.panel(Color(0.06, 0.10, 0.20, 0.97),
 		UiKit.GOLD, 3, 16, 16, 10)
@@ -1960,14 +2118,17 @@ func _build_battle_screen() -> void:
 	action_style.content_margin_left = 14
 	action_style.content_margin_right = 14
 	action_style.content_margin_top = 9
-	action_style.content_margin_bottom = 9
+	action_style.content_margin_bottom = 9.0 + inset.w
+	action_style.corner_radius_top_left = 26
+	action_style.corner_radius_top_right = 6
 	action_panel.add_theme_stylebox_override("panel", action_style)
 	root.add_child(_place(action_panel, 0, view.y - 118, view.x, 118))
 	var action_row: HBoxContainer = HBoxContainer.new()
 	action_row.add_theme_constant_override("separation", 12)
 	action_panel.add_child(action_row)
-	_info_portrait = UiKit.portrait("hero_gokun", 82)
-	action_row.add_child(_info_portrait)
+	var info_frame: PanelContainer = UiKit.portrait_frame("hero_gokun", 88)
+	_info_portrait = info_frame.get_meta("portrait_rect")
+	action_row.add_child(info_frame)
 	var info_box: VBoxContainer = VBoxContainer.new()
 	info_box.custom_minimum_size = Vector2(200, 0)
 	info_box.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -2072,6 +2233,10 @@ func _refresh_battle() -> void:
 		_queue_box.remove_child(child)
 		child.queue_free()
 	var queue_uids: Array = battle.peek_queue(7)
+	var queue_sig: String = ",".join(queue_uids.map(
+		func(u: Variant) -> String: return String(u)))
+	var queue_changed: bool = queue_sig != _queue_signature
+	_queue_signature = queue_sig
 	for i in queue_uids.size():
 		var c: Dictionary = battle.get_combatant(String(queue_uids[i]))
 		var is_now: bool = i == 0 and not finished and not battle_busy
@@ -2085,8 +2250,8 @@ func _refresh_battle() -> void:
 		chip_box.alignment = BoxContainer.ALIGNMENT_CENTER
 		chip_box.add_theme_constant_override("separation", 0)
 		chip.add_child(chip_box)
-		var portrait: TextureRect = UiKit.portrait(String(c["hero_id"]), 28,
-			String(c["team"]) == "enemy")
+		var portrait: PanelContainer = UiKit.portrait_frame(
+			String(c["hero_id"]), 32, String(c["team"]) == "enemy")
 		portrait.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 		chip_box.add_child(portrait)
 		var chip_name: Label = UiKit.label(
@@ -2096,6 +2261,8 @@ func _refresh_battle() -> void:
 		chip_name.clip_text = true
 		chip_box.add_child(chip_name)
 		_queue_box.add_child(chip)
+		if queue_changed:
+			UiKit.animate_in(chip, float(i) * 0.035)
 	for c in battle.combatants:
 		var view_node: Control = card_nodes.get(String(c["uid"]))
 		if view_node != null and is_instance_valid(view_node):
@@ -2162,14 +2329,20 @@ func _refresh_action_panel(current: Dictionary, finished: bool) -> void:
 			GameData.element_name(String(target.get("element", "terra"))), matchup]
 	else:
 		_info_hint.text = "Ele está agindo. Prepare-se!"
+	var action_sig: String = "%s|%s|%s|%s" % [String(shown["uid"]),
+		str(_items_open), str(battle_busy), str(is_player_turn)]
+	var action_changed: bool = action_sig != _action_signature
+	_action_signature = action_sig
 	if _items_open and is_player_turn and not battle_busy:
 		_build_item_buttons(shown)
+		if action_changed:
+			_animate_action_buttons()
 		return
 	var defs: Array = [
-		["basic", "ATAQUE", Color.html("#d96a1e")],
+		["basic", "⚔ ATAQUE", Color.html("#d96a1e")],
 		["special", "◆ ESPECIAL", Color.html("#2563c9")],
 		["ultimate", "★ ULTIMATE", Color.html("#8a3ffc")],
-		["defend", "DEFENDER", Color.html("#1e8a7a")],
+		["defend", "⛨ DEFENDER", Color.html("#1e8a7a")],
 	]
 	for def in defs:
 		var kind: String = String(def[0])
@@ -2223,6 +2396,16 @@ func _refresh_action_panel(current: Dictionary, finished: bool) -> void:
 		_items_open = true
 		_refresh_battle())
 	_actions_box.add_child(item_button)
+	if action_changed:
+		_animate_action_buttons()
+
+
+func _animate_action_buttons() -> void:
+	var index: int = 0
+	for child in _actions_box.get_children():
+		if child is Control:
+			UiKit.animate_in(child, float(index) * 0.045)
+			index += 1
 
 
 func _highlight_tutorial_button(button: Button) -> void:
@@ -2426,7 +2609,10 @@ func _on_player_action(kind: String) -> void:
 	battle_busy = true
 	_acting_uid = String(current["uid"])
 	_refresh_battle()
-	await _play_events_fx(result["events"], kind, battle_generation)
+	var generation: int = battle_generation
+	await _play_events_fx(result["events"], kind, generation)
+	if battle == null or generation != battle_generation:
+		return # fugiu/trocou de tela no meio: nada de avancar turno fantasma
 	battle_busy = false
 	_acting_uid = ""
 	_after_action()
@@ -2450,7 +2636,10 @@ func _on_player_item(item_id: String) -> void:
 	battle_busy = true
 	_acting_uid = String(current["uid"])
 	_refresh_battle()
-	await _play_item_fx(result["events"], battle_generation)
+	var generation: int = battle_generation
+	await _play_item_fx(result["events"], generation)
+	if battle == null or generation != battle_generation:
+		return
 	battle_busy = false
 	_acting_uid = ""
 	_after_action()
@@ -2480,6 +2669,8 @@ func _play_item_fx(events: Array, generation: int) -> void:
 
 
 func _after_action() -> void:
+	if battle == null:
+		return
 	if battle.is_finished():
 		_finish_battle()
 		_refresh_battle()
@@ -2568,7 +2759,69 @@ func _play_status_events(events: Array, generation: int) -> void:
 		_refresh_battle()
 
 
-## Coreografia visual de uma ação já resolvida pelo núcleo.
+## Zoom cinematografico curto (ultimate/especial forte): escala a arena e
+## a camada de VFX juntas em torno do foco, para o efeito continuar
+## alinhado com os corpos. Volta sozinho; cancelamento reseta em
+## _clear_screen. Nao mexe em regra nem em posicao de formacao.
+func _camera_zoom(focus: Vector2, zoom: float, duration: float) -> void:
+	if _battle_root == null or not is_instance_valid(_battle_root):
+		return
+	if _camera_tween != null and _camera_tween.is_valid():
+		_camera_tween.kill()
+	_battle_root.pivot_offset = focus
+	vfx.pivot_offset = focus
+	_camera_tween = create_tween()
+	_camera_tween.set_parallel(true)
+	_camera_tween.tween_property(_battle_root, "scale", Vector2.ONE * zoom, duration) \
+		.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	_camera_tween.tween_property(vfx, "scale", Vector2.ONE * zoom, duration) \
+		.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+
+
+func _camera_reset(duration: float = 0.30) -> void:
+	if _battle_root == null or not is_instance_valid(_battle_root):
+		if vfx != null:
+			vfx.scale = Vector2.ONE
+		return
+	if _camera_tween != null and _camera_tween.is_valid():
+		_camera_tween.kill()
+	_camera_tween = create_tween()
+	_camera_tween.set_parallel(true)
+	_camera_tween.tween_property(_battle_root, "scale", Vector2.ONE, duration) \
+		.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN_OUT)
+	_camera_tween.tween_property(vfx, "scale", Vector2.ONE, duration) \
+		.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN_OUT)
+
+
+## Dash com motion trail: enquanto o corpo se move, solta afterimages do
+## frame atual + rastro de energia. Retorna false se a batalha foi
+## cancelada (fugir/nova batalha) no meio do caminho.
+func _dash_trail(actor_node: Control, color: Color, element: String,
+		duration: float, generation: int) -> bool:
+	var steps: int = maxi(2, int(duration / 0.045))
+	var last_feet: Vector2 = actor_node.feet_global()
+	for i in steps:
+		if not await _wait_fx(duration / float(steps), generation):
+			return false
+		if not is_instance_valid(actor_node):
+			return false
+		vfx.afterimage(actor_node.current_frame_texture(),
+			actor_node.axis_global(), actor_node.sprite_scale(),
+			actor_node.is_flipped(), color, actor_node.axis())
+		var feet_now: Vector2 = actor_node.feet_global()
+		vfx.energy_trail(last_feet + Vector2(0, -70), feet_now + Vector2(0, -70),
+			color, element, 5)
+		last_feet = feet_now
+	return true
+
+
+## Coreografia visual de uma acao ja resolvida pelo nucleo (v1.1).
+## Fluxo corpo a corpo obrigatorio: registra a posicao original ->
+## preparacao -> avanca ate perto do alvo (sem sobrepor) -> animacao de
+## ataque aprovada -> VFX sincronizado no impacto -> dano do inimigo ->
+## retorno suave -> so entao a proxima acao e liberada (battle_busy).
+## Area: avanca ate a frente do grupo e o VFX acerta cada alvo em
+## sequencia. Cancelamento (fugir/trocar de tela) aborta sem travar turno.
 func _play_events_fx(events: Array, kind: String, generation: int) -> void:
 	if events.is_empty():
 		return
@@ -2580,9 +2833,12 @@ func _play_events_fx(events: Array, kind: String, generation: int) -> void:
 	var hero_id: String = String(actor.get("hero_id", ""))
 	var direction: float = 1.0 if String(actor.get("team", "player")) == "player" else -1.0
 	var color: Color = HeroSprites.energy_color(hero_id)
+	var element: String = GameData.element_of(hero_id)
 	if kind == "defend":
-		vfx.aura_burst(actor_node.feet_global(), Color.html("#7fd4ff"), 20)
-		vfx.ring(actor_node.feet_global(), Color.html("#7fd4ff"), 90.0, 5.0, 0.4)
+		actor_node.anticipation(true, 0.16 / _battle_speed())
+		vfx.aura_burst(actor_node.feet_global(), Color.html("#7fd4ff"), 22)
+		vfx.ring(actor_node.feet_global(), Color.html("#7fd4ff"), 95.0, 6.0, 0.45)
+		vfx.shockwave(actor_node.feet_global(), Color.html("#7fd4ff"), 110.0, 6.0, 0.4)
 		_play_sound("defend")
 		await _wait_fx(0.45, generation)
 		await _play_status_events(events, generation)
@@ -2599,9 +2855,16 @@ func _play_events_fx(events: Array, kind: String, generation: int) -> void:
 			"boss_phase":
 				phase_events.append(event)
 	if damage_events.is_empty():
+		await _play_status_events(events, generation)
 		return
 	var power: int = 1 if kind == "basic" else (2 if kind == "special" else 3)
 	var anim_name: String = "attack" if kind == "basic" else kind
+	var ability: Dictionary = GameData.ability_for_kind(hero_id, kind)
+	var is_area: bool = String(ability.get("target", "")) == "all_enemies" \
+		or damage_events.size() > 1
+	# Posicao original registrada (a placa nunca sai da formacao).
+	var home_feet: Vector2 = actor_node.hero_home_feet_global()
+	# --- Ultimate: cut-in curto (arte aprovada) + camera aproximando.
 	if kind == "ultimate":
 		_play_sound("special", -8.0)
 		if actor_node.is_shadow():
@@ -2615,25 +2878,66 @@ func _play_events_fx(events: Array, kind: String, generation: int) -> void:
 		while vfx.cutin_active():
 			if not await _wait_fx(0.05, generation):
 				vfx.skip_cutin()
+				_camera_reset(0.1)
 				return
 		_play_sound("ultimate")
 	elif kind == "special":
 		_play_sound("special")
+	# --- Preparacao: agacha, aura sobe, anel nos pes.
+	actor_node.anticipation(true, 0.15 / _battle_speed())
 	if power >= 2:
-		vfx.aura_burst(actor_node.feet_global(), color, 30 if power == 3 else 20)
-		vfx.ring(actor_node.feet_global(), color, 105.0, 6.0, 0.45)
+		vfx.aura_burst(actor_node.feet_global(), color, 32 if power == 3 else 22)
+		vfx.ring(actor_node.feet_global(), color, 110.0, 6.0, 0.45)
+		vfx.shockwave(actor_node.feet_global(), color, 120.0, 6.0, 0.4)
+	else:
+		vfx.aura_burst(actor_node.feet_global(), color, 10)
+	if not await _wait_fx(0.16 if power == 1 else 0.24, generation):
+		_camera_reset(0.1)
+		return
+	if not is_instance_valid(actor_node):
+		return
+	# --- Avanco ate perto do alvo (ou a frente do grupo, se area).
+	var primary_node: Control = card_nodes.get(
+		String(damage_events[0]["target_uid"]))
+	var dash_duration: float = 0.24 if power == 1 else 0.28
+	if is_area:
+		var center_feet: Vector2 = Vector2.ZERO
+		var counted: int = 0
+		for event in damage_events:
+			var node: Control = card_nodes.get(String(event["target_uid"]))
+			if node != null and is_instance_valid(node):
+				center_feet += node.hero_home_feet_global()
+				counted += 1
+		if counted > 0:
+			center_feet /= float(counted)
+			var stand: Vector2 = Vector2(
+				center_feet.x - direction * 235.0, center_feet.y + 26.0)
+			actor_node.approach_to_point(stand, dash_duration / _battle_speed())
+	elif primary_node != null and is_instance_valid(primary_node):
+		var gap: float = 118.0 if power == 1 else (150.0 if power == 2 else 132.0)
+		actor_node.approach_to(primary_node.hero_home_feet_global(), gap,
+			dash_duration / _battle_speed())
+	if power >= 3 and primary_node != null and is_instance_valid(primary_node):
+		_camera_zoom(primary_node.center_global(), 1.10, 0.34 / _battle_speed())
+	elif power == 2 and not is_area and primary_node != null \
+			and is_instance_valid(primary_node):
+		_camera_zoom(primary_node.center_global(), 1.05, 0.30 / _battle_speed())
+	if not await _dash_trail(actor_node, color, element, dash_duration, generation):
+		_camera_reset(0.1)
+		return
+	# --- Animacao de ataque aprovada; impacto sincronizado no meio dela.
 	var raw_duration: float = HeroSprites.animation_duration(
 		HeroSprites.base_for(hero_id), anim_name)
 	var target_duration: float = 0.5 if power == 1 else (0.8 if power == 2 else 1.05)
 	var speed_scale: float = clampf(raw_duration / target_duration, 0.85, 2.4) \
 		if raw_duration > 0.0 else 1.0
 	var anim_duration: float = actor_node.play_anim(anim_name, speed_scale * _battle_speed())
-	if kind == "basic":
-		actor_node.lunge(direction, 72.0, clampf(anim_duration, 0.3, 0.6))
-		if not await _wait_fx(anim_duration * 0.55, generation):
-			return
-	else:
-		if not await _wait_fx(maxf(anim_duration, target_duration) * 0.45, generation):
+	actor_node.anticipation(false, 0.12 / _battle_speed())
+	var impact_wait: float = clampf(anim_duration * 0.48, 0.16, 0.55)
+	if power >= 2 and is_area:
+		# Area: projéteis/rajadas saem do atacante para cada alvo.
+		if not await _wait_fx(impact_wait * 0.6, generation):
+			_abort_choreography(actor_node)
 			return
 		var from_pos: Vector2 = actor_node.center_global() + Vector2(direction * 52.0, -18.0)
 		for event in damage_events:
@@ -2641,24 +2945,53 @@ func _play_events_fx(events: Array, kind: String, generation: int) -> void:
 			if target_node != null and is_instance_valid(target_node):
 				var to_pos: Vector2 = target_node.center_global()
 				if kind == "ultimate":
-					vfx.beam(from_pos, to_pos, color, 50.0, 0.5)
-				vfx.projectile(from_pos, to_pos, color, 0.3)
-		if not await _wait_fx(0.32, generation):
+					vfx.beam(from_pos, to_pos, color, 52.0, 0.5)
+				vfx.projectile(from_pos, to_pos, color, 0.30, element)
+		if not await _wait_fx(0.30, generation):
+			_abort_choreography(actor_node)
 			return
+	elif power >= 2:
+		# Especial/ultimate em 1 alvo: energia concentrada no golpe de perto.
+		if not await _wait_fx(impact_wait * 0.55, generation):
+			_abort_choreography(actor_node)
+			return
+		if primary_node != null and is_instance_valid(primary_node):
+			var from_pos2: Vector2 = actor_node.center_global() + Vector2(direction * 46.0, -14.0)
+			vfx.projectile(from_pos2, primary_node.center_global(), color, 0.16, element)
+			if kind == "ultimate":
+				vfx.beam(from_pos2, primary_node.center_global(), color, 56.0, 0.45)
+		if not await _wait_fx(impact_wait * 0.45 + 0.10, generation):
+			_abort_choreography(actor_node)
+			return
+	else:
+		if not await _wait_fx(impact_wait, generation):
+			_abort_choreography(actor_node)
+			return
+	# --- Impacto(s): VFX por elemento + dano + animacao de dano do alvo.
+	var impact_index: int = 0
 	for event in damage_events:
 		var target_node: Control = card_nodes.get(String(event["target_uid"]))
 		if target_node == null or not is_instance_valid(target_node):
 			continue
-		vfx.impact(target_node.center_global() + Vector2(0, -8), color, power,
-			int(event["amount"]), bool(event["crit"]))
+		if impact_index > 0:
+			if not await _wait_fx(0.09, generation):
+				_abort_choreography(actor_node)
+				return
+		impact_index += 1
+		# Basico e fisico (slash na cor do heroi); especial/ultimate usam
+		# o elemento do personagem. Nunca o mesmo efeito generico em tudo.
+		var fx_element: String = "fisico" if kind == "basic" else element
+		vfx.impact_elemental(target_node.center_global() + Vector2(0, -8),
+			target_node.feet_global(), color, power,
+			int(event["amount"]), bool(event["crit"]), fx_element, direction)
 		if bool(event["crit"]):
 			_play_sound("crit", -4.0)
 		var mult_fx: float = float(event.get("element_mult", 1.0))
 		if mult_fx > 1.0:
-			vfx.float_text(target_node.center_global() + Vector2(0, -78),
+			vfx.float_text(target_node.center_global() + Vector2(0, -92),
 				"VANTAGEM x2!", UiKit.GOLD, 28)
 		elif mult_fx < 1.0:
-			vfx.float_text(target_node.center_global() + Vector2(0, -78),
+			vfx.float_text(target_node.center_global() + Vector2(0, -92),
 				"desvantagem x0,5", Color(0.75, 0.78, 0.9), 22)
 		if int(event.get("absorbed", 0)) > 0:
 			vfx.float_text(target_node.center_global() + Vector2(0, 18),
@@ -2669,7 +3002,8 @@ func _play_events_fx(events: Array, kind: String, generation: int) -> void:
 			target_node.play_anim("hurt", _battle_speed())
 	if kind == "basic":
 		_play_sound("impact")
-	if not await _wait_fx(0.3, generation):
+	if not await _wait_fx(0.30, generation):
+		_abort_choreography(actor_node)
 		return
 	for uid in defeated_uids:
 		var target_node: Control = card_nodes.get(String(uid))
@@ -2686,12 +3020,18 @@ func _play_events_fx(events: Array, kind: String, generation: int) -> void:
 			boss_node.play_anim("special", _battle_speed())
 	if not phase_events.is_empty():
 		if not await _wait_fx(0.55, generation):
+			_abort_choreography(actor_node)
 			return
 		_refresh_battle()
-	if not await _wait_fx(0.3, generation):
-		return
-	if is_instance_valid(actor_node) and bool(actor.get("alive", true)):
-		actor_node.play_anim("idle")
+	# --- Retorno suave a posicao original registrada.
+	_camera_reset(0.34 / _battle_speed())
+	if is_instance_valid(actor_node):
+		var return_duration: float = 0.30
+		actor_node.return_home(return_duration / _battle_speed())
+		if not await _dash_trail(actor_node, color, element, return_duration, generation):
+			return
+		if is_instance_valid(actor_node) and bool(actor.get("alive", true)):
+			actor_node.play_anim("idle")
 	for event in damage_events:
 		var target_node: Control = card_nodes.get(String(event["target_uid"]))
 		if target_node != null and is_instance_valid(target_node) \
@@ -2709,6 +3049,15 @@ func _play_events_fx(events: Array, kind: String, generation: int) -> void:
 	await _play_status_events(applied_events, generation)
 	_refresh_battle()
 	await _play_status_events(turn_start_events, generation)
+
+
+## Cancelamento/interrupcao no meio da coreografia: corpo volta na hora,
+## camera reseta e o relogio do jogo nunca fica preso no hit-stop.
+func _abort_choreography(actor_node: Control) -> void:
+	Engine.time_scale = 1.0
+	_camera_reset(0.12)
+	if actor_node != null and is_instance_valid(actor_node):
+		actor_node.snap_home()
 
 
 func _battle_team_ids() -> Array:

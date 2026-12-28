@@ -28,6 +28,9 @@ var _particles: Array = []
 var _rings: Array = []
 var _beams: Array = []
 var _projectiles: Array = []
+var _slashes: Array = [] # v1.1 cortes em arco
+var _shockwaves: Array = [] # v1.1 ondas achatadas no chao
+var _afterimages: Array = [] # v1.1 fantasmas do dash {node,life,max_life}
 var _damage_labels: Array = [] # {label, pos, vel, life, max_life}
 var _flash_alpha: float = 0.0
 var _flash_color: Color = Color(1, 1, 1)
@@ -128,9 +131,109 @@ func beam(from_pos: Vector2, to_pos: Vector2, color: Color,
 		burst(from_pos.lerp(to_pos, float(i) / float(steps)), color, 2, 90.0, 4.0, 0.35, 0.0)
 
 
-func projectile(from_pos: Vector2, to_pos: Vector2, color: Color, duration: float = 0.32) -> void:
+func projectile(from_pos: Vector2, to_pos: Vector2, color: Color,
+		duration: float = 0.32, element: String = "energia") -> void:
 	_projectiles.append({"from": from_pos, "to": to_pos, "color": color,
-		"t": 0.0, "duration": maxf(duration, 0.05)})
+		"t": 0.0, "duration": maxf(duration, 0.05), "element": element})
+
+
+## Corte em arco (slash) na direcao do golpe: 2-3 laminas de luz paralelas
+## com nucleo branco. Vento ganha cortes horizontais longos; fisico, um
+## corte diagonal pesado.
+func slash(pos: Vector2, direction: float, color: Color, power: int = 1,
+		element: String = "fisico") -> void:
+	var count: int = 3 if element == "vento" else (2 if power >= 2 else 1)
+	for i in count:
+		_slashes.append({"pos": pos + Vector2(0, float(i - 1) * 26.0),
+			"dir": direction, "color": color, "t": 0.0,
+			"life": 0.30, "max_life": 0.30,
+			"radius": (120.0 if element == "vento" else 92.0) * (1.0 + 0.28 * float(power - 1)),
+			"angle": -0.55 + float(i) * 0.38, "width": 13.0 + 5.0 * float(power - 1)})
+
+
+## Onda de choque achatada no chao (terra/impacto pesado/ultimate).
+func shockwave(pos: Vector2, color: Color, max_radius: float = 170.0,
+		width: float = 9.0, life: float = 0.45) -> void:
+	_shockwaves.append({"pos": pos, "radius": 16.0, "max_radius": max_radius,
+		"width": width, "life": life, "max_life": life, "color": color})
+	# Poeira/terra levantando nas bordas da onda.
+	for i in 12:
+		if _particles.size() >= _particle_cap():
+			break
+		var side: float = -1.0 if i % 2 == 0 else 1.0
+		_particles.append({"pos": pos + Vector2(side * _rng.randf_range(20.0, 70.0), 0),
+			"vel": Vector2(side * _rng.randf_range(140.0, 300.0),
+				_rng.randf_range(-190.0, -70.0)),
+			"life": 0.55, "max_life": 0.55, "size": _rng.randf_range(4.0, 9.0),
+			"color": color, "gravity": 620.0, "shape": 2})
+
+
+## Explosao: nucleo de fogo, fumaca subindo, anel e flash (fogo/ultimate).
+func explosion(pos: Vector2, color: Color, power: int = 2) -> void:
+	var scale_factor: float = 1.0 + 0.5 * float(power - 1)
+	burst(pos, Color.html("#ffd23f"), int(18 * scale_factor), 380.0 * scale_factor, 7.0, 0.45, -120.0)
+	burst(pos, color, int(20 * scale_factor), 300.0 * scale_factor, 8.0, 0.6, -60.0)
+	for i in int(10 * scale_factor): # fumaca
+		if _particles.size() >= _particle_cap():
+			break
+		_particles.append({"pos": pos + Vector2(_rng.randf_range(-34.0, 34.0),
+				_rng.randf_range(-20.0, 10.0)),
+			"vel": Vector2(_rng.randf_range(-40.0, 40.0), _rng.randf_range(-150.0, -70.0)),
+			"life": _rng.randf_range(0.6, 1.0), "max_life": 1.0,
+			"size": _rng.randf_range(13.0, 24.0),
+			"color": Color(0.16, 0.14, 0.18, 0.55), "gravity": -90.0, "shape": 0})
+	ring(pos, color, 120.0 * scale_factor, 9.0, 0.42)
+	flash(color, 0.16 + 0.08 * float(power - 1), power >= 3)
+
+
+## Rastro de energia entre dois pontos (dash/projétil): particulas ao longo
+## da linha, forma conforme o elemento.
+func energy_trail(from_pos: Vector2, to_pos: Vector2, color: Color,
+		element: String = "energia", count: int = 14) -> void:
+	var shape: int = 3 if element == "agua" else (2 if element == "terra" else 0)
+	for i in count:
+		if _particles.size() >= _particle_cap():
+			return
+		var t: float = float(i) / float(maxi(1, count - 1))
+		_particles.append({"pos": from_pos.lerp(to_pos, t)
+				+ Vector2(_rng.randf_range(-9.0, 9.0), _rng.randf_range(-16.0, 16.0)),
+			"vel": Vector2(_rng.randf_range(-24.0, 24.0),
+				_rng.randf_range(-70.0, -16.0) if element in ["fogo", "energia"] else _rng.randf_range(-24.0, 24.0)),
+			"life": _rng.randf_range(0.28, 0.5), "max_life": 0.5,
+			"size": _rng.randf_range(4.0, 9.0), "color": color,
+			"gravity": -140.0 if element in ["fogo", "energia"] else 60.0,
+			"shape": shape})
+
+
+## Fantasma do dash (motion trail): copia translucida do frame atual do
+## sprite aprovado, some em ~0,28s. Pool pequeno, sem instanciar em massa.
+func afterimage(texture: Texture2D, pos: Vector2, draw_scale: float,
+		flip: bool, color: Color, axis: Vector2) -> void:
+	if texture == null:
+		return
+	var node: Sprite2D = null
+	for entry in _afterimages:
+		if float(entry["life"]) <= 0.0:
+			node = entry["node"]
+			entry["life"] = 0.28
+			entry["max_life"] = 0.28
+			break
+	if node == null:
+		if _afterimages.size() >= 14:
+			return
+		node = Sprite2D.new()
+		node.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		node.centered = false
+		node.z_index = -1
+		add_child(node)
+		_afterimages.append({"node": node, "life": 0.28, "max_life": 0.28})
+	node.texture = texture
+	node.offset = -axis
+	node.scale = Vector2.ONE * draw_scale
+	node.flip_h = flip
+	node.position = pos
+	node.modulate = Color(color.r, color.g, color.b, 0.42)
+	node.visible = true
 
 
 func damage_number(pos: Vector2, amount: int, crit: bool) -> void:
@@ -192,6 +295,60 @@ func impact(pos: Vector2, color: Color, power: int, amount: int, crit: bool) -> 
 	flash(Color(1, 1, 1), 0.10 + 0.11 * float(power - 1), power >= 3)
 	shake(4.0 + 5.0 * float(power - 1) + (4.0 if crit else 0.0))
 	hit_stop(0.045 + 0.03 * float(power - 1) + (0.03 if crit else 0.0))
+
+
+## Impacto com identidade por elemento (v1.1) -- nada de efeito generico:
+## fisico=slash pesado, fogo=explosao/chamas, vento=cortes horizontais,
+## terra=pedras+shockwave no chao, agua=gotas+anel, energia=raio/nucleo.
+func impact_elemental(pos: Vector2, feet_pos: Vector2, color: Color,
+		power: int, amount: int, crit: bool, element: String,
+		direction: float) -> void:
+	match element:
+		"fogo":
+			explosion(pos, Color.html("#ff5a2e"), power)
+			aura_burst(feet_pos, Color.html("#ff6a2e"), 16 + 8 * power)
+			slash(pos, direction, Color.html("#ffb02e"), power, "fogo")
+		"vento":
+			slash(pos, direction, Color.html("#3ddc97"), power, "vento")
+			sparks(pos, Color(1, 1, 1), 8 + 5 * power, 640.0)
+			energy_trail(pos + Vector2(-direction * 150.0, 6), pos + Vector2(direction * 60.0, -6),
+				Color.html("#3ddc97"), "vento", 12)
+		"terra":
+			shockwave(feet_pos, Color.html("#c98a4b"), 130.0 + 55.0 * float(power), 10.0)
+			for i in 12 + 7 * power: # pedras voando
+				if _particles.size() >= _particle_cap():
+					break
+				_particles.append({"pos": feet_pos + Vector2(_rng.randf_range(-30.0, 30.0), -4),
+					"vel": Vector2(_rng.randf_range(-260.0, 260.0), _rng.randf_range(-430.0, -170.0)),
+					"life": 0.65, "max_life": 0.65, "size": _rng.randf_range(5.0, 11.0),
+					"color": Color.html("#c98a4b") if i % 3 else Color.html("#8a5a30"),
+					"gravity": 900.0, "shape": 2})
+			slash(pos, direction, Color.html("#e8b06a"), power, "terra")
+		"agua":
+			ring(pos, Color.html("#2e9bff"), 95.0 + 30.0 * float(power), 8.0, 0.45)
+			ring(pos, Color(1, 1, 1, 0.85), 62.0 + 20.0 * float(power), 4.0, 0.36)
+			for i in 16 + 8 * power: # gotas em arco
+				if _particles.size() >= _particle_cap():
+					break
+				var ang: float = _rng.randf_range(-2.6, -0.5)
+				_particles.append({"pos": pos,
+					"vel": Vector2(cos(ang), sin(ang)) * _rng.randf_range(200.0, 430.0),
+					"life": 0.6, "max_life": 0.6, "size": _rng.randf_range(4.0, 8.0),
+					"color": Color.html("#57c8ff") if i % 3 else Color(1, 1, 1),
+					"gravity": 760.0, "shape": 3})
+			slash(pos, direction, Color.html("#57c8ff"), power, "agua")
+		_: # fisico / energia: slash na cor do heroi + nucleo
+			slash(pos, direction, color, power, "fisico")
+			burst(pos, color, 12 + 8 * power, 320.0, 5.5, 0.5)
+			sparks(pos, Color(1, 1, 1), 8 + 4 * power, 580.0)
+	# Base comum proporcional (numero, flash, shake, hit-stop).
+	damage_number(pos, amount, crit)
+	flash(Color(1, 1, 1), 0.08 + 0.10 * float(power - 1), power >= 3)
+	shake(4.0 + 5.0 * float(power - 1) + (4.0 if crit else 0.0))
+	hit_stop(0.045 + 0.03 * float(power - 1) + (0.03 if crit else 0.0))
+	if power >= 3:
+		shockwave(feet_pos, color, 220.0, 11.0, 0.55)
+		ring(pos, color, 150.0, 9.0, 0.5)
 
 
 # --------------------------------------------------------------------- portal
@@ -484,10 +641,32 @@ func _process(delta: float) -> void:
 		var pr: Dictionary = _projectiles[i]
 		pr["t"] = float(pr["t"]) + delta / float(pr["duration"])
 		var pos: Vector2 = _projectile_pos(pr)
-		burst(pos, pr["color"], 2, 40.0, 5.0, 0.3, 0.0)
+		energy_trail(pos, pos, pr["color"], String(pr.get("element", "energia")), 2)
 		if float(pr["t"]) >= 1.0:
 			_projectiles.remove_at(i)
 		dirty = true
+	for i in range(_slashes.size() - 1, -1, -1):
+		_slashes[i]["t"] = float(_slashes[i]["t"]) + delta
+		_slashes[i]["life"] = float(_slashes[i]["life"]) - delta
+		if float(_slashes[i]["life"]) <= 0.0:
+			_slashes.remove_at(i)
+		dirty = true
+	for i in range(_shockwaves.size() - 1, -1, -1):
+		var sw: Dictionary = _shockwaves[i]
+		sw["life"] = float(sw["life"]) - delta
+		sw["radius"] = lerpf(float(sw["radius"]), float(sw["max_radius"]),
+			clampf(delta * 9.0, 0.0, 1.0))
+		if float(sw["life"]) <= 0.0:
+			_shockwaves.remove_at(i)
+		dirty = true
+	for entry2 in _afterimages:
+		if float(entry2["life"]) > 0.0:
+			entry2["life"] = float(entry2["life"]) - delta
+			var ghost_node: Sprite2D = entry2["node"]
+			var frac2: float = clampf(float(entry2["life"]) / float(entry2["max_life"]), 0.0, 1.0)
+			ghost_node.modulate.a = 0.42 * frac2
+			if float(entry2["life"]) <= 0.0:
+				ghost_node.visible = false
 	for entry in _damage_labels:
 		if float(entry["life"]) > 0.0:
 			entry["life"] = float(entry["life"]) - delta
@@ -577,6 +756,31 @@ func _draw() -> void:
 		draw_circle(pos, 26.0, Color(color.r, color.g, color.b, 0.35))
 		draw_circle(pos, 15.0, color)
 		draw_circle(pos, 7.0, Color(1, 1, 1))
+	for sw2 in _shockwaves:
+		var frac_sw: float = clampf(float(sw2["life"]) / float(sw2["max_life"]), 0.0, 1.0)
+		var color_sw: Color = sw2["color"]
+		draw_set_transform(sw2["pos"], 0.0, Vector2(1.0, 0.26))
+		draw_arc(Vector2.ZERO, float(sw2["radius"]), 0.0, TAU, 56,
+			Color(color_sw.r, color_sw.g, color_sw.b, 0.9 * frac_sw),
+			float(sw2["width"]) * frac_sw + 1.0)
+		draw_arc(Vector2.ZERO, float(sw2["radius"]) * 0.72, 0.0, TAU, 48,
+			Color(1, 1, 1, 0.55 * frac_sw), 3.0)
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	for sl in _slashes:
+		var frac_sl: float = clampf(float(sl["life"]) / float(sl["max_life"]), 0.0, 1.0)
+		var color_sl: Color = sl["color"]
+		var dir_sl: float = float(sl["dir"])
+		var center_sl: Vector2 = sl["pos"]
+		var radius_sl: float = float(sl["radius"]) * (1.12 - 0.12 * frac_sl)
+		var base_ang: float = float(sl["angle"]) + (1.0 - frac_sl) * 0.9
+		var points: PackedVector2Array = PackedVector2Array()
+		for step in 17:
+			var a: float = base_ang + (float(step) / 16.0 - 0.5) * 1.9
+			points.append(center_sl + Vector2(cos(a) * dir_sl, sin(a)) * radius_sl)
+		draw_polyline(points, Color(color_sl.r, color_sl.g, color_sl.b, 0.75 * frac_sl),
+			float(sl["width"]) * frac_sl + 2.0)
+		draw_polyline(points, Color(1, 1, 1, 0.95 * frac_sl),
+			float(sl["width"]) * 0.38 * frac_sl + 1.0)
 	for r in _rings:
 		var frac: float = clampf(float(r["life"]) / float(r["max_life"]), 0.0, 1.0)
 		var color: Color = r["color"]
@@ -586,11 +790,26 @@ func _draw() -> void:
 		var frac: float = clampf(float(p["life"]) / float(p["max_life"]), 0.0, 1.0)
 		var color: Color = p["color"]
 		color.a *= frac
-		if int(p["shape"]) == 1: # faisca: linha na direcao da velocidade
-			var dir: Vector2 = (p["vel"] as Vector2).normalized()
-			draw_line(p["pos"], (p["pos"] as Vector2) - dir * float(p["size"]), color, 3.0)
-		else:
-			draw_circle(p["pos"], float(p["size"]) * (0.4 + 0.6 * frac), color)
+		match int(p["shape"]):
+			1: # faisca: linha na direcao da velocidade
+				var dir: Vector2 = (p["vel"] as Vector2).normalized()
+				draw_line(p["pos"], (p["pos"] as Vector2) - dir * float(p["size"]), color, 3.0)
+			2: # pedra/terra: quadrado girando com a vida
+				var half: float = float(p["size"]) * (0.4 + 0.6 * frac)
+				var rot: float = float(p["life"]) * 9.0
+				var corners: PackedVector2Array = PackedVector2Array()
+				for k in 4:
+					var a2: float = rot + float(k) * PI * 0.5
+					corners.append((p["pos"] as Vector2) + Vector2(cos(a2), sin(a2)) * half)
+				draw_colored_polygon(corners, color)
+			3: # gota: circulo alongado na direcao da velocidade
+				var dir3: Vector2 = (p["vel"] as Vector2).normalized()
+				var sz3: float = float(p["size"]) * (0.4 + 0.6 * frac)
+				draw_line((p["pos"] as Vector2) - dir3 * sz3 * 1.6,
+					(p["pos"] as Vector2) + dir3 * sz3 * 0.6, color, sz3)
+				draw_circle(p["pos"], sz3 * 0.55, color)
+			_:
+				draw_circle(p["pos"], float(p["size"]) * (0.4 + 0.6 * frac), color)
 	if not _cutin.is_empty():
 		# linhas de velocidade atravessando a tela
 		var offset: float = fmod(float(Time.get_ticks_msec()) * 1.6, 220.0)

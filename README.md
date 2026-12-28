@@ -1,8 +1,8 @@
-# RPG ANIME — Lendas em Turnos (v1.0)
+# RPG ANIME — Lendas em Turnos (v1.1)
 
 Jogo de fã **gratuito, sem monetização**, nomes fictícios. Godot **4.3.stable**
 (as skills instaladas miram 4.7/4.8 — aqui não se usa sintaxe/API mais nova).
-Publicado em https://ufelipedevv.github.io/rpg-anime/?v=1.0
+Publicado em https://ufelipedevv.github.io/rpg-anime/?v=1.1
 
 História básica, como o Felipe pediu: heróis de vários mundos reunidos numa
 arena contra chefões cada vez mais fortes. Monte a equipe, fique forte e suba.
@@ -14,6 +14,51 @@ assíncrona com amigos, co-op) sem refazer a base — online **não** entra agor
 > ("Padroniza") e o lote com os outros 23 personagens no mesmo dia
 > ("Integra tudo e tente fazer o melhor jogo de turnos"). VFX foi isentado
 > de aprovação prévia.
+
+## O que mudou na v1.1 (combat feel, UI/UX, VFX e tela cheia)
+
+Evolução sobre a v1.0, sem recriar do zero: sistemas, personagens, sprites
+aprovados, mecânicas, IDs e save preservados. **Nenhuma animação nova de
+personagem** — só as aprovadas, movidas por Tween; VFX procedural novo
+(exceção combinada).
+
+- **Corpo a corpo de verdade**: preparação (agacha + aura), dash com
+  afterimages/rastro até perto do alvo (sem sobrepor, distância calculada
+  dos pés atuais), animação de ataque aprovada, VFX sincronizado no
+  impacto, animação de dano do alvo e retorno suave à posição original.
+  Vale para herói e inimigo/chefão. Especial de 1 alvo avança e concentra
+  a energia no golpe; área avança até a frente do grupo e acerta cada alvo
+  em sequência. O turno só libera depois do retorno; fugir no meio cancela
+  sem travar (corpo volta, zoom/hit-stop resetam).
+- **VFX por elemento, nada genérico**: básico = slash físico na cor do
+  herói; fogo = explosão/chamas, vento = cortes horizontais, terra =
+  pedras + shockwave no chão, água = gotas + anéis. Slash, impact, energy
+  trails, partículas, shockwave, explosão, flash, screen shake, hit-stop
+  e motion trail, tudo no teto de partículas existente (220/80 reduzido).
+- **Ultimates cinematográficas curtas**: cut-in com a arte aprovada
+  (pulável), aproximação de câmera (zoom da arena+VFX em torno do alvo),
+  raio + explosão elemental, hit-stop e shockwave — sem alongar as ações
+  comuns.
+- **UI JRPG anime**: painéis azul-noite com canto cortado em diagonal e
+  filete dourado/ciano, botões com faixa de energia e ícones de ação
+  (⚔ ◆ ★ ⛨), menus que abrem com fade/pop escalonado, seleção com escala
+  e brilho, retratos emoldurados na cor da raridade (fila de turnos e
+  painel de ação), barras de HP/energia segmentadas com brilho e barra
+  fantasma do dano, indicadores de turno (anel, seta, chevrons, "SUA VEZ")
+  e de alvo (mira com ticks girando). Identidade aplicada em todas as
+  telas via `ui_kit.gd`.
+- **Fullscreen + responsivo**: botão ⛶ persistente em todas as telas
+  (inclusive no aviso de girar) usando a Fullscreen API do navegador via
+  JavaScriptBridge, com saída normal e detecção de falta de suporte
+  (fallback: modo janela do Godot; o jogo já ocupa 100% do viewport).
+  Shell HTML próprio (`web_shell.html`) com CSS 100%/100dvh sem margens,
+  `viewport-fit=cover`, sem scroll/zoom acidental e fundo da arena.
+  Safe areas consideradas no HUD de batalha e no botão. Em pé continua
+  pedindo para virar (sem rotação de 90°); deitado joga em tela cheia.
+- Testes: núcleo 301, UI smoke, assets 473, balanceamento e o novo
+  `tests/test_choreography.gd` (19 checagens: avanço/retorno de herói e
+  inimigo, turno travado na animação, especial, ultimate em área, morte
+  do alvo, cancelamento). Capturas em `../v1.1/capturas/`.
 
 ## O que mudou na v1.0 (lançamento — elenco completo)
 
@@ -265,6 +310,7 @@ depois já é dado puro e serializável:
 rpg-turnos/
 ├── project.godot                  # Godot 4.3, 1280x720, stretch canvas_items
 ├── icon.svg
+├── web_shell.html                 # shell web v1.1: 100% viewport, safe area, fullscreen
 ├── assets/
 │   ├── heroes/<heroi>/*.png       # frames aprovados + manifest.json
 │   └── audio/*.wav                # sons procedurais
@@ -315,9 +361,10 @@ $GODOT --headless --path . --import
 $GODOT --headless --path . --script res://tests/test_runner.gd    # núcleo
 $GODOT --headless --path . --script res://tests/test_ui_smoke.gd  # telas
 $GODOT --headless --path . --script res://tests/test_assets.gd    # assets/VFX
+$GODOT --headless --path . --script res://tests/test_choreography.gd # coreografia v1.1
 $GODOT --headless --path . --script res://tests/balance_table.gd  # balanceamento
 
-# screenshots reais em ../v1.0/capturas/
+# screenshots reais em ../v1.1/capturas/
 xvfb-run -a $GODOT --path . --resolution 1280x720 \
   --script res://tests/capture_screens.gd
 

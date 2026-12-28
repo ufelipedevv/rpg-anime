@@ -218,8 +218,43 @@ func lunge(direction: float, distance: float = 54.0, duration: float = 0.34) -> 
 
 
 func feet_global() -> Vector2:
-	return global_position + Vector2(size.x * _anchor_x(),
+	return global_position + Vector2(size.x * _anchor_x() + _lunge_offset,
 		size.y - GROUND_MARGIN * display_scale)
+
+
+## Frame atual do sprite aprovado (para afterimage/motion trail do dash).
+func current_frame_texture() -> Texture2D:
+	if animation_slot == null or animation_slot.sprite_frames == null:
+		return null
+	var anim: StringName = animation_slot.animation
+	if not animation_slot.sprite_frames.has_animation(anim):
+		return null
+	return animation_slot.sprite_frames.get_frame_texture(anim, animation_slot.frame)
+
+
+## Posicao do eixo (pes) em coordenadas globais, para o afterimage casar
+## exatamente com o sprite na tela.
+func axis_global() -> Vector2:
+	if animation_slot == null:
+		return feet_global()
+	return animation_slot.global_position
+
+
+## Preparacao do golpe (v1.1): agacha/estica o corpo inteiro a partir dos
+## pes (squash & stretch de apresentacao; sprite aprovado nao muda).
+func anticipation(crouch: bool, duration: float = 0.14) -> void:
+	if animation_slot == null or not animation_slot.visible:
+		return
+	var tween: Tween = create_tween()
+	var target: Vector2 = Vector2(1.06, 0.92) if crouch else Vector2(0.96, 1.05)
+	# Escala relativa ao tamanho de exibicao atual do slot.
+	var base_scale: float = float(_info.get("scale", 1.0)) * display_scale
+	tween.tween_property(animation_slot, "scale",
+		Vector2(base_scale * target.x, base_scale * target.y), duration) \
+		.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tween.tween_property(animation_slot, "scale",
+		Vector2.ONE * base_scale, duration * 1.4) \
+		.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 
 func center_global() -> Vector2:
