@@ -13,6 +13,17 @@ const VARIANCE_MAX: float = 1.1
 const DEFEND_DAMAGE_FACTOR: float = 0.5
 const STARTING_ENERGY: int = 25
 const MAX_ENERGY: int = 100
+# Combo (v1.2): cada golpe que acerta soma para o time do atacante
+# (basico 1, especial 2, ultimate 3 por alvo; teto por acao), bonus de
+# dano por stack com teto, marcos devolvem energia e apanhar quebra o
+# combo do time atingido. Deterministico e serializavel (online futuro).
+const COMBO_MAX_PER_ACTION: int = 6
+const COMBO_BONUS_PER_STACK: float = 0.02
+const COMBO_BONUS_CAP: float = 0.30
+const COMBO_ENEMY_BONUS_PER_STACK: float = 0.01
+const COMBO_ENEMY_BONUS_CAP: float = 0.15
+const COMBO_MILESTONES: Array = [10, 20, 30]
+const COMBO_MILESTONE_ENERGY: int = 10
 
 var combatants: Array = [] # Array de Dictionary (serializável)
 var queue: Array = [] # uids que ainda agem nesta rodada, em ordem
@@ -24,20 +35,45 @@ var seed_value: int = 0
 var rng: RandomNumberGenerator = RandomNumberGenerator.new()
 var items: Dictionary = {} # item_id -> estoque restante (limitado por batalha)
 var enemy_mult: float = 1.0
+var combo_player: int = 0
+var combo_enemy: int = 0
+var combo_best_player: int = 0
+var combo_best_enemy: int = 0
 
 
 ## Formula pura (testavel com numero exato):
 ## dano = atk * power * 100 / (100 + defesa), variancia, crítico, defesa
 ## ativa e vantagem elemental (0,5 / 1 / 2, v0.4).
 static func calculate_damage(atk: int, power: float, defense: int, variance: float,
-		is_crit: bool, is_defending: bool, element_mult: float = 1.0) -> int:
+		is_crit: bool, is_defending: bool, element_mult: float = 1.0,
+		combo_mult: float = 1.0) -> int:
 	var raw: float = float(atk) * power * 100.0 / (100.0 + float(defense))
-	raw *= variance * element_mult
+	raw *= variance * element_mult * combo_mult
 	if is_crit:
 		raw *= CRIT_MULTIPLIER
 	if is_defending:
 		raw *= DEFEND_DAMAGE_FACTOR
 	return maxi(1, int(round(raw)))
+
+
+func combo_of(team: String) -> int:
+	return combo_player if team == "player" else combo_enemy
+
+
+func combo_bonus(team: String) -> float:
+	if team == "player":
+		return minf(COMBO_BONUS_CAP, float(combo_player) * COMBO_BONUS_PER_STACK)
+	return minf(COMBO_ENEMY_BONUS_CAP,
+		float(combo_enemy) * COMBO_ENEMY_BONUS_PER_STACK)
+
+
+func _set_combo(team: String, value: int) -> void:
+	if team == "player":
+		combo_player = value
+		combo_best_player = maxi(combo_best_player, value)
+	else:
+		combo_enemy = value
+		combo_best_enemy = maxi(combo_best_enemy, value)
 
 
 ## options: {"enemy_mult": float, "player_stars": {hero_id: estrelas},
@@ -49,6 +85,10 @@ func setup(player_hero_ids: Array, enemy_hero_ids: Array, battle_seed: int,
 	combatants.clear()
 	winner = ""
 	action_count = 0
+	combo_player = 0
+	combo_enemy = 0
+	combo_best_player = 0
+	combo_best_enemy = 0
 	round_number = 1
 	enemy_mult = float(options.get("enemy_mult", 1.0))
 	var player_stars: Dictionary = options.get("player_stars", {})
@@ -347,15 +387,22 @@ func apply_action(actor_uid: String, kind: String, target_uid: String = "") -> D
 		if targets.is_empty():
 			return {"ok": false, "error": "sem_alvo", "events": [], "winner": winner}
 		var is_area: bool = String(ability["target"]) == "all_enemies"
+		var actor_team: String = String(actor["team"])
+		var foe_team: String = "enemy" if actor_team == "player" else "player"
+		var hits_per_target: int = 1 if kind == "basic" else (2 if kind == "special" else 3)
+		var combo_added: int = 0
+		var combo_broken_done: bool = false
 		for target in targets:
 			var variance: float = rng.randf_range(VARIANCE_MIN, VARIANCE_MAX)
 			var is_crit: bool = rng.randf() < CRIT_CHANCE
 			var element_mult: float = GameData.element_multiplier(
 				String(actor.get("element", "terra")),
 				String(target.get("element", "terra")))
+			var combo_mult: float = 1.0 + combo_bonus(actor_team)
 			var raw_amount: int = calculate_damage(
 				int(actor["atk"]), float(ability["power"]), int(target["def"]),
-				variance, is_crit, bool(target["defending"]), element_mult)
+				variance, is_crit, bool(target["defending"]), element_mult,
+				combo_mult)
 			# Escudo absorve primeiro (v0.4).
 			var absorbed: int = mini(shield_hp_of(target), raw_amount)
 			if absorbed > 0:
@@ -372,9 +419,45 @@ func apply_action(actor_uid: String, kind: String, target_uid: String = "") -> D
 				"target_uid": String(target["uid"]), "target_name": String(target["name"]),
 				"amount": amount, "absorbed": absorbed, "crit": is_crit, "kind": kind,
 				"element_mult": element_mult,
+				"combo": combo_of(actor_team),
+				"combo_bonus_percent": int(round((combo_mult - 1.0) * 100.0)),
 				"technique": GameData.technique_name(hero_id, kind),
 				"target_hp": int(target["hp"]), "target_max_hp": int(target["max_hp"]),
 			})
+			# Combo (v1.2): acertou = soma pro time e quebra o do outro.
+			if raw_amount > 0:
+				if not combo_broken_done and combo_of(foe_team) > 0:
+					events.append({"type": "combo_broken", "team": foe_team,
+						"lost": combo_of(foe_team),
+						"actor_uid": actor_uid,
+						"target_uid": String(target["uid"])})
+					_set_combo(foe_team, 0)
+				combo_broken_done = true
+				var add: int = mini(hits_per_target,
+					COMBO_MAX_PER_ACTION - combo_added)
+				if add > 0:
+					var before_combo: int = combo_of(actor_team)
+					_set_combo(actor_team, before_combo + add)
+					combo_added += add
+					events.append({"type": "combo", "team": actor_team,
+						"count": combo_of(actor_team),
+						"bonus_percent": int(round(combo_bonus(actor_team) * 100.0)),
+						"actor_uid": actor_uid,
+						"target_uid": String(target["uid"])})
+					for milestone in COMBO_MILESTONES:
+						if before_combo < int(milestone) \
+								and combo_of(actor_team) >= int(milestone):
+							for ally in combatants:
+								if String(ally["team"]) == actor_team \
+										and bool(ally["alive"]):
+									ally["energy"] = clampi(
+										int(ally["energy"]) + COMBO_MILESTONE_ENERGY,
+										0, MAX_ENERGY)
+							events.append({"type": "combo_milestone",
+								"team": actor_team, "count": int(milestone),
+								"energy_gain": COMBO_MILESTONE_ENERGY,
+								"actor_uid": actor_uid,
+								"target_uid": String(target["uid"])})
 			if not bool(target["alive"]):
 				events.append({
 					"type": "defeated", "target_uid": String(target["uid"]),
@@ -582,7 +665,7 @@ func _ai_pick_target(actor: Dictionary, opponents: Array) -> Dictionary:
 # ------------------------------------------------------------- serialização
 func to_dict() -> Dictionary:
 	return {
-		"version": 3,
+		"version": 4,
 		"items": items.duplicate(),
 		"enemy_mult": enemy_mult,
 		"seed": seed_value,
@@ -593,11 +676,15 @@ func to_dict() -> Dictionary:
 		"round_number": round_number,
 		"winner": winner,
 		"action_count": action_count,
+		"combo_player": combo_player,
+		"combo_enemy": combo_enemy,
+		"combo_best_player": combo_best_player,
+		"combo_best_enemy": combo_best_enemy,
 	}
 
 
 func from_dict(data: Dictionary) -> bool:
-	if int(data.get("version", 0)) < 1 or int(data.get("version", 0)) > 3:
+	if int(data.get("version", 0)) < 1 or int(data.get("version", 0)) > 4:
 		return false
 	items = (data.get("items", {}) as Dictionary).duplicate()
 	enemy_mult = float(data.get("enemy_mult", 1.0))
@@ -621,4 +708,8 @@ func from_dict(data: Dictionary) -> bool:
 	round_number = int(data.get("round_number", 1))
 	winner = String(data.get("winner", ""))
 	action_count = int(data.get("action_count", 0))
+	combo_player = int(data.get("combo_player", 0))
+	combo_enemy = int(data.get("combo_enemy", 0))
+	combo_best_player = int(data.get("combo_best_player", combo_player))
+	combo_best_enemy = int(data.get("combo_best_enemy", combo_enemy))
 	return true

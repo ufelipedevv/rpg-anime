@@ -1,8 +1,8 @@
-# RPG ANIME — Lendas em Turnos (v1.1)
+# RPG ANIME — Lendas em Turnos (v1.2)
 
 Jogo de fã **gratuito, sem monetização**, nomes fictícios. Godot **4.3.stable**
 (as skills instaladas miram 4.7/4.8 — aqui não se usa sintaxe/API mais nova).
-Publicado em https://ufelipedevv.github.io/rpg-anime/?v=1.1
+Publicado em https://ufelipedevv.github.io/rpg-anime/?v=1.2
 
 História básica, como o Felipe pediu: heróis de vários mundos reunidos numa
 arena contra chefões cada vez mais fortes. Monte a equipe, fique forte e suba.
@@ -14,6 +14,53 @@ assíncrona com amigos, co-op) sem refazer a base — online **não** entra agor
 > ("Padroniza") e o lote com os outros 23 personagens no mesmo dia
 > ("Integra tudo e tente fazer o melhor jogo de turnos"). VFX foi isentado
 > de aprovação prévia.
+
+## O que mudou na v1.2 (veredito do Felipe na v1.1)
+
+Ele aprovou as animações de ataques/ultimates, mas apontou: tela cheia
+cortando parte da tela, UI ainda feia (mandou imagem de referência de UI
+kit neo-fantasy), ultimates genéricas e pediu sistema de combos.
+
+- **Corte de tela corrigido**: as telas eram montadas com posições do
+  tamanho antigo do viewport; ao entrar no fullscreen o tamanho mudava e
+  nada se reposicionava. Agora a tela atual é reconstruída a cada mudança
+  de tamanho (batalha preserva o estado), o zoom de câmera da ultimate
+  que cortava o HUD saiu, e o CSS do canvas parou de competir com o
+  resize do Godot. Conferido em capturas 16:9, 20:9, 19.5:9, 4:3 e
+  portrait (pedindo para girar, sem rotação de 90°).
+- **UI neo-fantasy da referência**: azul-marinho com grade fina e
+  ornamentos de canto, painéis escuros translúcidos de borda fina ciano,
+  chevrons de fase (SUA VEZ azul / TURNO INIMIGO vermelho / PRONTO
+  dourado), barra superior com timeline de turnos (retratos + setas),
+  paleta de ações por cor (atacar vermelho, defender azul, especial
+  ciano, ultimate dourado, itens verde), ícones quadrados de elemento,
+  barras segmentadas inclinadas com dano fantasma, carga de ultimate
+  rosa→dourado, painéis de status com retrato e pop-ups
+  CRÍTICO/FRAQUEZA/RESISTÊNCIA. Identidade em todas as telas.
+- **Ultimates e especiais temáticos nos 26 personagens**: cada um com
+  silhueta/cor/coreografia próprias desenhadas por código (os packs MUGEN
+  locais só tinham os frames do corpo recortados, sem o efeito). Gokun
+  carrega a esfera azul nas mãos e dispara o feixe sustentado
+  ("Onda Suprema Azul" — nome exibido continua fictício), Naruko tem
+  esfera espiral e esfera gigante com clones, Ichirō onda crescente
+  negra de borda vermelha, Rúfio metralhadora de socos e punho gigante,
+  Zoron tornado de três espadas com aura demoníaca, Goji funde azul e
+  vermelho em roxo, Vejiro chuva de ki e canhão do príncipe, Gokun
+  Instinto Superior aura prateada e rajada instintiva, Saito um soco com
+  canhão de ar e rachadura, Jin exército de sombras, Tōran feixe de
+  espada, Renjiro dragão de chamas, Edu círculo de transmutação com
+  espinhos, Gonn punho de pedra, comuns com assinatura por arquétipo e
+  chefões próprios (Sukun: santuário com grade de cortes). Feixe/esfera
+  planta e dispara; soco/espada avança corpo a corpo (v1.1 aprovada).
+  Nenhuma animação nova de personagem — só as aprovadas + VFX.
+- **Sistema de combos**: cada golpe que acerta soma combo do time
+  (básico 1, especial 2, ultimate 3 por alvo, teto de 6 por ação),
+  +2% de dano por stack até +30%, marcos x10/x20/x30 mostram BREAK! e
+  devolvem +10 de energia à equipe, apanhar quebra o combo (QUEBROU!),
+  defender/item não somam nem quebram. Inimigos têm combo próprio menor
+  (+1%/stack, teto +15%). Regra determinística no núcleo, serializável.
+- Testes: núcleo 301, combo/assinaturas 17, UI smoke, coreografia 19,
+  assets 473 e balanceamento — tudo verde. Capturas em `../v1.2/capturas/`.
 
 ## O que mudou na v1.1 (combat feel, UI/UX, VFX e tela cheia)
 

@@ -259,6 +259,39 @@ func _draw() -> void:
 	_draw_foreground(pal, w, h)
 	draw_texture_rect(_vignette_texture, Rect2(Vector2.ZERO, size), false,
 		Color(0.02, 0.01, 0.08, 0.85))
+	_draw_neo_frame(w, h)
+
+
+## Moldura neo-fantasy (v1.2, referencia do Felipe): veu azul-marinho,
+## grade tecnica fina e ornamentos de canto ciano sobre a arena -- a
+## identidade fica em todas as telas sem apagar o cenario.
+func _draw_neo_frame(w: float, h: float) -> void:
+	draw_rect(Rect2(0, 0, w, h), Color(0.008, 0.030, 0.070, 0.30))
+	var grid: Color = Color(0.35, 0.75, 1.0, 0.055)
+	var step: float = 46.0
+	var x: float = step
+	while x < w:
+		draw_line(Vector2(x, 0), Vector2(x, h), grid, 1.0)
+		x += step
+	var y: float = step
+	while y < h:
+		draw_line(Vector2(0, y), Vector2(w, y), grid, 1.0)
+		y += step
+	# Ornamentos de canto: L duplo ciano (decorative elements da referencia).
+	var cyan: Color = Color(0.35, 0.85, 1.0, 0.75)
+	var gold: Color = Color(1.0, 0.72, 0.16, 0.8)
+	var m: float = 10.0
+	var len1: float = 54.0
+	var len2: float = 30.0
+	for corner in [Vector2(m, m), Vector2(w - m, m),
+			Vector2(m, h - m), Vector2(w - m, h - m)]:
+		var sx: float = 1.0 if corner.x < w * 0.5 else -1.0
+		var sy: float = 1.0 if corner.y < h * 0.5 else -1.0
+		draw_line(corner, corner + Vector2(sx * len1, 0), cyan, 2.5)
+		draw_line(corner, corner + Vector2(0, sy * len1), cyan, 2.5)
+		var inner: Vector2 = corner + Vector2(sx * 8.0, sy * 8.0)
+		draw_line(inner, inner + Vector2(sx * len2, 0), gold, 2.0)
+		draw_line(inner, inner + Vector2(0, sy * len2), gold, 2.0)
 
 
 func _draw_sky(pal: Dictionary, w: float, h: float, horizon: float) -> void:

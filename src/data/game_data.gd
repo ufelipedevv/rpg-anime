@@ -93,21 +93,21 @@ const HEROES: Dictionary = {
 		"hp": 360, "atk": 58, "def": 30, "speed": 100, "color": "#ff8c2e",
 		"description": "Equilibrado, dano em área. O mais fácil de aprender.",
 		"abilities": {"basic": "ability_basic", "special": "ability_special_area", "ultimate": "ability_ultimate_area"},
-		"technique_names": {"basic": "Soco de Ki", "special": "Onda de Ki", "ultimate": "Explosão Suprema"},
+		"technique_names": {"basic": "Soco de Ki", "special": "Esferas de Ki", "ultimate": "Onda Suprema Azul"},
 	},
 	"hero_naruko": {
 		"id": "hero_naruko", "name": "Naruko", "rarity": "raro", "summonable": true,
 		"hp": 320, "atk": 54, "def": 26, "speed": 125, "color": "#ffb02e",
 		"description": "Velocidade e clones. Age primeiro e prepara o campo.",
 		"abilities": {"basic": "ability_basic", "special": "ability_special_single", "ultimate": "ability_ultimate_area"},
-		"technique_names": {"basic": "Kunai Rápida", "special": "Clone das Sombras", "ultimate": "Tempestade de Clones"},
+		"technique_names": {"basic": "Kunai Rápida", "special": "Esfera Espiral", "ultimate": "Esfera Gigante dos Clones"},
 	},
 	"hero_ichiro": {
 		"id": "hero_ichiro", "name": "Ichirō", "rarity": "raro", "summonable": true,
 		"hp": 330, "atk": 68, "def": 20, "speed": 110, "color": "#2e2e38",
 		"description": "Espadachim de crítico. Dano altíssimo num alvo só, defesa baixa.",
 		"abilities": {"basic": "ability_basic", "special": "ability_special_single", "ultimate": "ability_ultimate_single"},
-		"technique_names": {"basic": "Corte Preciso", "special": "Lâmina Negra", "ultimate": "Corte Final"},
+		"technique_names": {"basic": "Corte Preciso", "special": "Onda Crescente Negra", "ultimate": "Onda Negra Final"},
 	},
 	# --- Comum (genericos) ---
 	"hero_ninja_aprendiz": {
@@ -151,25 +151,25 @@ const HEROES: Dictionary = {
 		"id": "hero_gonn", "name": "Gonn", "rarity": "incomum", "summonable": true,
 		"hp": 320, "atk": 55, "def": 28, "speed": 98, "color": "#3f9e4d",
 		"description": "Soco que carrega como pedra.", "abilities": {"basic": "ability_basic", "special": "ability_special_single", "ultimate": "ability_ultimate_single"},
-		"technique_names": {"basic": "Soco", "special": "Pedra", "ultimate": "Pedra Total"},
+		"technique_names": {"basic": "Soco", "special": "Punho de Pedra", "ultimate": "Punho de Pedra Total"},
 	},
 	"hero_renjiro": {
 		"id": "hero_renjiro", "name": "Renjiro das Chamas", "rarity": "incomum", "summonable": true,
 		"hp": 315, "atk": 57, "def": 25, "speed": 104, "color": "#e04a2e",
 		"description": "Espada de fogo.", "abilities": {"basic": "ability_basic", "special": "ability_special_area", "ultimate": "ability_ultimate_area"},
-		"technique_names": {"basic": "Corte Flamejante", "special": "Onda de Fogo", "ultimate": "Inferno"},
+		"technique_names": {"basic": "Corte Flamejante", "special": "Onda de Fogo", "ultimate": "Dragão de Chamas"},
 	},
 	"hero_zoron": {
 		"id": "hero_zoron", "name": "Zoron das Três Espadas", "rarity": "incomum", "summonable": true,
 		"hp": 340, "atk": 59, "def": 29, "speed": 94, "color": "#2e7d5b",
 		"description": "Três espadas, zero paciência.", "abilities": {"basic": "ability_basic", "special": "ability_special_single", "ultimate": "ability_ultimate_area"},
-		"technique_names": {"basic": "Corte Triplo", "special": "Tornado de Lâminas", "ultimate": "Demônio das Espadas"},
+		"technique_names": {"basic": "Corte Triplo", "special": "Tornado de Lâminas", "ultimate": "Demônio das Três Espadas"},
 	},
 	"hero_edu": {
 		"id": "hero_edu", "name": "Edu, o Alquimista", "rarity": "incomum", "summonable": true,
 		"hp": 305, "atk": 53, "def": 30, "speed": 96, "color": "#c0392b",
 		"description": "Transmuta o campo de batalha.", "abilities": {"basic": "ability_basic", "special": "ability_special_area", "ultimate": "ability_ultimate_area"},
-		"technique_names": {"basic": "Lança de Pedra", "special": "Muro de Espinhos", "ultimate": "Colapso Alquímico"},
+		"technique_names": {"basic": "Lança de Pedra", "special": "Muro de Espinhos", "ultimate": "Círculo de Transmutação"},
 	},
 	# --- Raro (alem dos iniciais) ---
 	"hero_rufio": {
@@ -189,26 +189,26 @@ const HEROES: Dictionary = {
 		"id": "hero_toran", "name": "Tōran", "rarity": "mitico", "summonable": true,
 		"hp": 390, "atk": 70, "def": 34, "speed": 112, "color": "#7a5cff",
 		"description": "Espadachim do futuro, anti-chefão.", "abilities": {"basic": "ability_basic", "special": "ability_special_single", "ultimate": "ability_ultimate_area"},
-		"technique_names": {"basic": "Corte Futuro", "special": "Queima de Ki", "ultimate": "Espada da Esperança"},
+		"technique_names": {"basic": "Corte Futuro", "special": "Queima de Ki", "ultimate": "Feixe da Espada da Esperança"},
 	},
 	"hero_goji": {
 		"id": "hero_goji", "name": "Goji", "rarity": "mitico", "summonable": true,
 		"hp": 380, "atk": 72, "def": 36, "speed": 106, "color": "#4a6aff",
 		"description": "Feiticeiro vendado, escudo e atordoamento.", "abilities": {"basic": "ability_basic", "special": "ability_special_area", "ultimate": "ability_ultimate_area"},
-		"technique_names": {"basic": "Toque Infinito", "special": "Azul e Vermelho", "ultimate": "Vazio Roxo"},
+		"technique_names": {"basic": "Toque Infinito", "special": "Azul e Vermelho", "ultimate": "Fusão Roxa"},
 	},
 	"hero_vejiro": {
 		"id": "hero_vejiro", "name": "Vejiro, o Príncipe", "rarity": "mitico", "summonable": true,
 		"hp": 385, "atk": 74, "def": 32, "speed": 110, "color": "#5a3aff",
 		"description": "Orgulho e poder bruto.", "abilities": {"basic": "ability_basic", "special": "ability_special_area", "ultimate": "ability_ultimate_single"},
-		"technique_names": {"basic": "Soco Real", "special": "Chuva de Ki", "ultimate": "Canhão Final"},
+		"technique_names": {"basic": "Soco Real", "special": "Chuva de Ki", "ultimate": "Canhão do Príncipe"},
 	},
 	# --- Lendário ---
 	"hero_gokun_is": {
 		"id": "hero_gokun_is", "name": "Gokun Instinto Superior", "rarity": "lendario", "summonable": true,
 		"hp": 440, "atk": 82, "def": 40, "speed": 130, "color": "#e8e8f2",
 		"description": "O corpo se move sozinho.", "abilities": {"basic": "ability_basic", "special": "ability_special_single", "ultimate": "ability_ultimate_area"},
-		"technique_names": {"basic": "Golpe Instintivo", "special": "Desvio Perfeito", "ultimate": "Instinto Total"},
+		"technique_names": {"basic": "Golpe Instintivo", "special": "Desvio Perfeito", "ultimate": "Rajada Instintiva"},
 	},
 	"hero_saito": {
 		"id": "hero_saito", "name": "Saito, o Careca de Um Soco", "rarity": "lendario", "summonable": true,
@@ -240,19 +240,19 @@ const HEROES: Dictionary = {
 		"id": "boss_celus", "name": "Celus", "rarity": "mitico", "summonable": false,
 		"hp": 700, "atk": 58, "def": 34, "speed": 98, "color": "#3f7d4f", "boss": true, "scale": 1.14,
 		"description": "O bioandroide perfeito. Quer absorver os heróis da arena.", "abilities": {"basic": "ability_basic", "special": "ability_special_area", "ultimate": "ability_ultimate_area"},
-		"technique_names": {"basic": "Golpe Perfeito", "special": "Onda Bio", "ultimate": "Explosão Perfeita"},
+		"technique_names": {"basic": "Golpe Perfeito", "special": "Onda Bio", "ultimate": "Feixe Perfeito"},
 	},
 	"boss_gokun_negro": {
 		"id": "boss_gokun_negro", "name": "Gokun Negro", "rarity": "mitico", "summonable": false,
 		"hp": 760, "atk": 63, "def": 36, "speed": 112, "color": "#2e2e4a", "boss": true, "scale": 1.12,
 		"description": "A versão sombria do herói, caçando a arena.", "abilities": {"basic": "ability_basic", "special": "ability_special_single", "ultimate": "ability_ultimate_area"},
-		"technique_names": {"basic": "Soco Negro", "special": "Onda Negra", "ultimate": "Eclipse do Herói"},
+		"technique_names": {"basic": "Soco Negro", "special": "Esfera Negra", "ultimate": "Feixe Negro do Eclipse"},
 	},
 	"boss_sukun": {
 		"id": "boss_sukun", "name": "Sukun", "rarity": "lendario", "summonable": false,
 		"hp": 800, "atk": 67, "def": 38, "speed": 104, "color": "#7d2e3a", "boss": true, "scale": 1.16,
 		"description": "O rei das maldições. Divirta-o ou vire poeira.", "abilities": {"basic": "ability_basic", "special": "ability_special_area", "ultimate": "ability_ultimate_area"},
-		"technique_names": {"basic": "Corte Invisível", "special": "Desmantelar", "ultimate": "Santuario Malevolente"},
+		"technique_names": {"basic": "Corte Invisível", "special": "Desmantelar", "ultimate": "Santuário Malevolente"},
 	},
 }
 
@@ -463,6 +463,8 @@ static func short_name(hero_id: String) -> String:
 			return "Sombra"
 		"enemy_veloz":
 			return "Veloz"
+		"enemy_brutamontes":
+			return "Bruta"
 		"boss_celus":
 			return "Celus"
 		"boss_gokun_negro":

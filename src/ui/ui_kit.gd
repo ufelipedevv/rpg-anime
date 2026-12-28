@@ -1,8 +1,9 @@
 extends RefCounted
-## Kit visual compartilhado das telas (v1.1: identidade JRPG anime --
-## paineis azul-noite com canto cortado em diagonal, filete dourado/ciano,
-## botoes com faixa de energia, barras segmentadas com dano fantasma e
-## retratos emoldurados). So apresentacao -- nenhuma regra.
+## Kit visual compartilhado das telas (v1.2: identidade NEO-FANTASY da
+## imagem de referencia do Felipe -- azul-marinho quase preto, grade fina,
+## paineis escuros translucidos com borda fina ciano e cantos chanfrados,
+## chevrons coloridos por fase/acao, barras segmentadas inclinadas e
+## icones quadrados com brilho). So apresentacao -- nenhuma regra.
 ## Tudo legivel deitado no moto g05: texto com contorno, botoes de polegar.
 
 const GameData = preload("res://src/data/game_data.gd")
@@ -12,8 +13,13 @@ const GameFont = preload("res://src/ui/game_font.gd")
 
 const INK: Color = Color(0.98, 0.98, 1.0)
 const MUTED: Color = Color(0.78, 0.80, 0.90)
-const PANEL_BG: Color = Color(0.045, 0.055, 0.14, 0.92)
-const PANEL_BG_DEEP: Color = Color(0.025, 0.03, 0.09, 0.96)
+const PANEL_BG: Color = Color(0.030, 0.065, 0.125, 0.90)
+const PANEL_BG_DEEP: Color = Color(0.016, 0.035, 0.075, 0.95)
+const NAVY: Color = Color(0.020, 0.045, 0.090)
+const NEO_CYAN: Color = Color(0.25, 0.80, 1.0)
+const NEO_RED: Color = Color(1.0, 0.28, 0.34)
+const NEO_BLUE: Color = Color(0.22, 0.55, 1.0)
+const NEO_GOLD: Color = Color(1.0, 0.72, 0.16)
 const GOLD: Color = Color(0.961, 0.725, 0.129) # #f5b921
 const CYAN: Color = Color(0.30, 0.85, 1.0)
 const ENERGY_BLUE: Color = Color(0.247, 0.655, 1.0)
@@ -49,22 +55,23 @@ static func panel_style(bg: Color = PANEL_BG, border: Color = Color(1, 1, 1, 0.1
 	style.bg_color = bg
 	style.border_color = border
 	style.set_border_width_all(border_width)
-	# Assinatura v1.1: canto cortado (diagonal JRPG) em cima-esquerda e
-	# embaixo-direita; os outros dois quase retos. radius>=999 = pilula.
+	# Assinatura neo-fantasy: cantos quase retos com chanfro discreto
+	# (referencia: paineis tecnicos de borda fina). radius>=999 = pilula.
 	if radius >= 999:
 		style.set_corner_radius_all(999)
 	else:
-		style.corner_radius_top_left = radius + 8
-		style.corner_radius_bottom_right = radius + 8
-		style.corner_radius_top_right = maxi(3, radius / 3)
-		style.corner_radius_bottom_left = maxi(3, radius / 3)
+		var r: int = clampi(radius / 3, 2, 7)
+		style.corner_radius_top_left = r + 5
+		style.corner_radius_bottom_right = r + 5
+		style.corner_radius_top_right = r
+		style.corner_radius_bottom_left = r
 	style.anti_aliasing = true
 	style.content_margin_left = margin_x
 	style.content_margin_right = margin_x
 	style.content_margin_top = margin_y
 	style.content_margin_bottom = margin_y
 	style.shadow_color = Color(0, 0, 0, 0.45)
-	style.shadow_size = 6
+	style.shadow_size = 4
 	style.shadow_offset = Vector2(0, 3)
 	return style
 
@@ -93,16 +100,21 @@ static func big_button(text: String, base_color: Color, font_size: int = 24,
 	button.add_theme_color_override("font_disabled_color", Color(1, 1, 1, 0.55))
 	button.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.55))
 	button.add_theme_constant_override("outline_size", 6)
-	var normal: StyleBoxFlat = panel_style(base_color, base_color.lightened(0.35), 2, 14)
+	# Neo-fantasy: fundo escuro translucido tingido da cor da acao, borda
+	# fina brilhante (na referencia o botao e escuro, a cor mora na borda).
+	var dark_bg: Color = Color(0.020, 0.045, 0.090, 0.94).lerp(
+		Color(base_color.r, base_color.g, base_color.b, 0.94), 0.38)
+	var normal: StyleBoxFlat = panel_style(dark_bg,
+		base_color.lightened(0.30), 2, 10)
 	normal.content_margin_left = 18
 	normal.content_margin_right = 18
 	normal.content_margin_top = 8
 	normal.content_margin_bottom = 8
 	var hover: StyleBoxFlat = normal.duplicate()
-	hover.bg_color = base_color.lightened(0.14)
+	hover.bg_color = dark_bg.lightened(0.22)
 	hover.border_color = Color(1, 1, 1, 0.85)
 	var pressed: StyleBoxFlat = normal.duplicate()
-	pressed.bg_color = base_color.darkened(0.18)
+	pressed.bg_color = dark_bg.darkened(0.25)
 	pressed.shadow_offset = Vector2(0, 1)
 	var disabled: StyleBoxFlat = normal.duplicate()
 	disabled.bg_color = Color(base_color.r, base_color.g, base_color.b, 0.32).lerp(
@@ -116,19 +128,20 @@ static func big_button(text: String, base_color: Color, font_size: int = 24,
 	# Brilho de vidro na metade de cima + faixa de energia na base e
 	# filete diagonal no canto (identidade v1.1, sem custo de textura).
 	var gloss: ColorRect = ColorRect.new()
-	gloss.color = Color(1, 1, 1, 0.15)
+	gloss.color = Color(1, 1, 1, 0.07)
 	gloss.set_anchors_preset(Control.PRESET_TOP_WIDE)
 	gloss.offset_bottom = min_height * 0.40
 	gloss.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	button.add_child(gloss)
+	# Barra de acento a esquerda na cor da acao (paleta da referencia).
 	var stripe: ColorRect = ColorRect.new()
-	stripe.color = Color(1, 1, 1, 0.55)
-	stripe.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
-	stripe.offset_top = -5.0
+	stripe.color = base_color.lightened(0.25)
+	stripe.set_anchors_preset(Control.PRESET_LEFT_WIDE)
+	stripe.offset_right = 6.0
 	stripe.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	button.add_child(stripe)
 	var notch: ColorRect = ColorRect.new()
-	notch.color = Color(1, 1, 1, 0.28)
+	notch.color = Color(base_color.r, base_color.g, base_color.b, 0.85)
 	notch.set_anchors_preset(Control.PRESET_TOP_LEFT)
 	notch.offset_right = 26.0
 	notch.offset_bottom = 5.0
@@ -235,112 +248,218 @@ static func status_chip(text: String, status_id: String) -> PanelContainer:
 	return chip
 
 
-## Barra grossa com número dentro (HP verde/vermelho, energia azul/dourada).
-## v1.1: segmentada (marcas a cada 10%), brilho na metade de cima e barra
-## fantasma clara que desce atras do dano -- leitura de JRPG, custo zero.
+## Barra segmentada inclinada estilo neo-fantasy (referencia: gauges com
+## segmentos em paralelogramo, HP verde->vermelho, carga de ultimate
+## rosa->dourado). Desenhada por codigo: fundo escuro, segmentos com
+## respiro, barra fantasma do dano descendo atras e numero por cima.
+class NeoBar:
+	extends Control
+	var value: float = 0.0
+	var ghost: float = 0.0
+	var max_value: float = 1.0
+	var fill: Color = Color(0.24, 0.86, 0.43)
+	var bar_height: float = 17.0
+	var _ghost_wait: float = 0.0
+	var _number: Label = null
+
+	func _make_label(t: String, fs: int, c: Color) -> Label:
+		var l: Label = Label.new()
+		l.text = t
+		if GameFont.display() != null:
+			l.add_theme_font_override("font", GameFont.display())
+		l.add_theme_font_size_override("font_size", fs)
+		l.add_theme_color_override("font_color", c)
+		l.add_theme_color_override("font_outline_color", Color(0.02, 0.02, 0.08, 0.95))
+		l.add_theme_constant_override("outline_size", 5)
+		l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		return l
+
+	func setup(v: int, mv: int, f: Color, h: float, text: String,
+			font_size: int) -> void:
+		value = float(clampi(v, 0, mv))
+		ghost = value
+		max_value = float(maxi(1, mv))
+		fill = f
+		bar_height = h
+		custom_minimum_size = Vector2(0, h)
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		clip_contents = true
+		_number = _make_label(text, font_size, Color.WHITE)
+		_number.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		_number.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		_number.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		add_child(_number)
+
+	func set_values(v: int, mv: int, f: Color, text: String) -> void:
+		max_value = float(maxi(1, mv))
+		fill = f
+		var target: float = float(clampi(v, 0, mv))
+		if is_inside_tree() and absf(value - target) > 0.5:
+			var tween: Tween = create_tween()
+			tween.tween_property(self, "value", target, 0.22) \
+				.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+			tween.tween_callback(queue_redraw)
+			if target < ghost:
+				_ghost_wait = 0.30
+			else:
+				ghost = target
+		else:
+			value = target
+			ghost = target
+		_number.text = text
+		queue_redraw()
+
+	func _process(delta: float) -> void:
+		var dirty: bool = false
+		if _ghost_wait > 0.0:
+			_ghost_wait -= delta
+		elif ghost > value:
+			ghost = maxf(value, ghost - max_value * delta * 1.4)
+			dirty = true
+		if dirty:
+			queue_redraw()
+
+	func _segment(x0: float, x1: float, h: float, slant: float) -> PackedVector2Array:
+		return PackedVector2Array([
+			Vector2(x0 + slant, 1.0), Vector2(x1 + slant, 1.0),
+			Vector2(x1, h - 1.0), Vector2(x0, h - 1.0)])
+
+	func _draw() -> void:
+		var w: float = size.x
+		var h: float = size.y
+		if w <= 4.0 or h <= 2.0:
+			return
+		var slant: float = minf(7.0, h * 0.42)
+		var usable: float = w - slant - 2.0
+		# Fundo escuro com borda fina.
+		draw_colored_polygon(_segment(0.0, w - slant, h, slant),
+			Color(0.012, 0.030, 0.065, 0.95))
+		var segments: int = 18
+		var seg_w: float = usable / float(segments)
+		var frac: float = clampf(value / max_value, 0.0, 1.0)
+		var ghost_frac: float = clampf(ghost / max_value, 0.0, 1.0)
+		for i in segments:
+			var x0: float = 1.0 + float(i) * seg_w
+			var x1: float = x0 + seg_w - 2.0
+			var seg_center: float = (float(i) + 0.5) / float(segments)
+			if seg_center <= ghost_frac and ghost_frac > frac:
+				draw_colored_polygon(_segment(x0, x1, h, slant),
+					Color(1.0, 0.92, 0.72, 0.85))
+			if seg_center <= frac:
+				# Degrade ao longo da barra (verde->amarelo->vermelho no HP
+				# vem da cor passada; aqui clareia rumo a ponta).
+				var c: Color = fill.lerp(Color(1, 1, 1), 0.22 * seg_center)
+				draw_colored_polygon(_segment(x0, x1, h, slant), c)
+				draw_line(Vector2(x0 + slant, 2.0), Vector2(x1 + slant, 2.0),
+					Color(1, 1, 1, 0.45), 2.0)
+			else:
+				draw_colored_polygon(_segment(x0, x1, h, slant),
+					Color(0.10, 0.16, 0.28, 0.55))
+		draw_polyline(PackedVector2Array([
+			Vector2(slant, 1.0), Vector2(w - 1.0, 1.0),
+			Vector2(w - slant - 1.0, h - 1.0), Vector2(1.0, h - 1.0),
+			Vector2(slant, 1.0)]), Color(0.55, 0.85, 1.0, 0.65), 1.5)
+
+
 static func stat_bar(value: int, max_value: int, fill: Color, height: float,
 		text: String, font_size: int = 15) -> Control:
-	var holder: Control = Control.new()
-	holder.custom_minimum_size = Vector2(0, height)
-	holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var ghost: ProgressBar = ProgressBar.new()
-	ghost.min_value = 0
-	ghost.max_value = maxi(1, max_value)
-	ghost.value = clampi(value, 0, max_value)
-	ghost.show_percentage = false
-	ghost.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	ghost.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var ghost_bg: StyleBoxFlat = StyleBoxFlat.new()
-	ghost_bg.bg_color = Color(0.03, 0.035, 0.09, 0.94)
-	ghost_bg.corner_radius_top_left = int(height * 0.55)
-	ghost_bg.corner_radius_bottom_right = int(height * 0.55)
-	ghost_bg.corner_radius_top_right = 3
-	ghost_bg.corner_radius_bottom_left = 3
-	ghost_bg.border_color = Color(1, 1, 1, 0.42)
-	ghost_bg.set_border_width_all(1)
-	var ghost_fill: StyleBoxFlat = StyleBoxFlat.new()
-	ghost_fill.bg_color = Color(1.0, 0.92, 0.72, 0.95)
-	ghost_fill.corner_radius_top_left = int(height * 0.55)
-	ghost_fill.corner_radius_bottom_right = int(height * 0.55)
-	ghost_fill.corner_radius_top_right = 3
-	ghost_fill.corner_radius_bottom_left = 3
-	ghost.add_theme_stylebox_override("background", ghost_bg)
-	ghost.add_theme_stylebox_override("fill", ghost_fill)
-	holder.add_child(ghost)
-	var bar: ProgressBar = ProgressBar.new()
-	bar.min_value = 0
-	bar.max_value = maxi(1, max_value)
-	bar.value = clampi(value, 0, max_value)
-	bar.show_percentage = false
-	bar.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var empty: StyleBoxFlat = StyleBoxFlat.new()
-	empty.bg_color = Color(0, 0, 0, 0)
-	var fill_style: StyleBoxFlat = StyleBoxFlat.new()
-	fill_style.bg_color = fill
-	fill_style.corner_radius_top_left = int(height * 0.55)
-	fill_style.corner_radius_bottom_right = int(height * 0.55)
-	fill_style.corner_radius_top_right = 3
-	fill_style.corner_radius_bottom_left = 3
-	bar.add_theme_stylebox_override("background", empty)
-	bar.add_theme_stylebox_override("fill", fill_style)
-	holder.add_child(bar)
-	# Marcas de segmento + brilho (nao interceptam toque).
-	for i in range(1, 10):
-		var tick: ColorRect = ColorRect.new()
-		tick.color = Color(0.02, 0.02, 0.08, 0.55)
-		tick.anchor_left = float(i) / 10.0
-		tick.anchor_right = float(i) / 10.0
-		tick.offset_left = -1.0
-		tick.offset_right = 1.0
-		tick.offset_top = 1.0
-		tick.offset_bottom = -1.0
-		tick.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		holder.add_child(tick)
-	var shine: ColorRect = ColorRect.new()
-	shine.color = Color(1, 1, 1, 0.20)
-	shine.set_anchors_preset(Control.PRESET_TOP_WIDE)
-	shine.offset_bottom = height * 0.38
-	shine.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	holder.add_child(shine)
-	var number: Label = label(text, font_size, Color.WHITE, 5, true)
-	number.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	number.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	number.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	holder.add_child(number)
-	holder.set_meta("bar", bar)
-	holder.set_meta("ghost", ghost)
-	holder.set_meta("number", number)
-	return holder
+	var bar: NeoBar = NeoBar.new()
+	bar.setup(value, max_value, fill, height, text, font_size)
+	return bar
 
 
 static func set_stat_bar(holder: Control, value: int, max_value: int,
 		fill: Color, text: String) -> void:
-	var bar: ProgressBar = holder.get_meta("bar")
-	var ghost: ProgressBar = holder.get_meta("ghost")
-	var number: Label = holder.get_meta("number")
-	bar.max_value = maxi(1, max_value)
-	ghost.max_value = maxi(1, max_value)
-	var target: float = float(clampi(value, 0, max_value))
-	if bar.is_inside_tree() and absf(bar.value - target) > 0.5:
-		var tween: Tween = bar.create_tween()
-		tween.tween_property(bar, "value", target, 0.22) \
-			.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-		# Fantasma: segura um instante e desce atras (dano "atrasado").
-		var ghost_tween: Tween = ghost.create_tween()
-		if target < ghost.value:
-			ghost_tween.tween_interval(0.28)
-			ghost_tween.tween_property(ghost, "value", target, 0.55) \
-				.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-		else:
-			ghost_tween.tween_property(ghost, "value", target, 0.22)
-	else:
-		bar.value = target
-		ghost.value = target
-	var fill_style: StyleBoxFlat = bar.get_theme_stylebox("fill").duplicate()
-	fill_style.bg_color = fill
-	bar.add_theme_stylebox_override("fill", fill_style)
-	number.text = text
+	if holder is NeoBar:
+		(holder as NeoBar).set_values(value, max_value, fill, text)
+
+
+## Chevron de fase/acao (referencia: PLAYER TURN azul, ENEMY TURN
+## vermelho, BREAK/READY dourado) -- seta larga com texto dentro.
+class NeoChevron:
+	extends Control
+	var text: String = ""
+	var color: Color = Color(0.22, 0.55, 1.0)
+	var active: bool = true
+	var font_size: int = 16
+	var _label: Label = null
+
+	func _make_label(t: String, fs: int, c: Color) -> Label:
+		var l: Label = Label.new()
+		l.text = t
+		if GameFont.display() != null:
+			l.add_theme_font_override("font", GameFont.display())
+		l.add_theme_font_size_override("font_size", fs)
+		l.add_theme_color_override("font_color", c)
+		l.add_theme_color_override("font_outline_color", Color(0.02, 0.02, 0.08, 0.95))
+		l.add_theme_constant_override("outline_size", 5)
+		l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		return l
+
+	func setup(t: String, c: Color, is_active: bool, fs: int = 16) -> void:
+		text = t
+		color = c
+		active = is_active
+		font_size = fs
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_label = _make_label(t, fs, Color.WHITE if is_active
+			else Color(1, 1, 1, 0.55))
+		_label.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		add_child(_label)
+
+	func set_active(is_active: bool, t: String = "") -> void:
+		active = is_active
+		if t != "":
+			text = t
+			_label.text = t
+		_label.add_theme_color_override("font_color",
+			Color.WHITE if is_active else Color(1, 1, 1, 0.55))
+		queue_redraw()
+
+	func _draw() -> void:
+		var w: float = size.x
+		var h: float = size.y
+		if w <= 8.0 or h <= 4.0:
+			return
+		var notch: float = minf(16.0, h * 0.45)
+		var points: PackedVector2Array = PackedVector2Array([
+			Vector2(1, 1), Vector2(w - notch - 1, 1),
+			Vector2(w - 1, h * 0.5), Vector2(w - notch - 1, h - 1),
+			Vector2(1, h - 1), Vector2(notch + 1, h * 0.5)])
+		var bg: Color = Color(0.020, 0.045, 0.090, 0.94).lerp(
+			Color(color.r, color.g, color.b, 0.94), 0.55 if active else 0.16)
+		draw_colored_polygon(points, bg)
+		var border: Color = color.lightened(0.35) if active \
+			else Color(color.r, color.g, color.b, 0.45)
+		draw_polyline(points + PackedVector2Array([points[0]]), border, 2.0)
+		if active:
+			draw_line(Vector2(notch + 4, 3), Vector2(w - notch - 4, 3),
+				Color(1, 1, 1, 0.55), 2.0)
+
+
+static func chevron(text: String, color: Color, active: bool = true,
+		font_size: int = 16) -> Control:
+	var node: NeoChevron = NeoChevron.new()
+	node.setup(text, color, active, font_size)
+	return node
+
+
+## Icone quadrado com brilho (referencia: skill/attribute icons).
+static func icon_chip(symbol: String, color: Color,
+		size_px: float = 34.0, font_size: int = 18) -> PanelContainer:
+	var chip: PanelContainer = panel(
+		Color(0.020, 0.045, 0.090, 0.94).lerp(
+			Color(color.r, color.g, color.b, 0.94), 0.42),
+		color.lightened(0.35), 2, 8, 2, 2)
+	chip.custom_minimum_size = Vector2(size_px, size_px)
+	chip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var text: Label = label(symbol, font_size, Color.WHITE, 4, true)
+	text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	text.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	chip.add_child(text)
+	return chip
 
 
 static func hp_color(fraction: float) -> Color:
@@ -410,7 +529,7 @@ static func progress_bar(fraction: float, fill: Color, height: float = 12.0) -> 
 	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var bg_style: StyleBoxFlat = StyleBoxFlat.new()
 	bg_style.bg_color = Color(0.03, 0.03, 0.09, 0.9)
-	bg_style.set_corner_radius_all(int(height * 0.5))
+	bg_style.set_corner_radius_all(3)
 	bg_style.border_color = Color(1, 1, 1, 0.28)
 	bg_style.set_border_width_all(1)
 	bg.add_theme_stylebox_override("panel", bg_style)
@@ -423,7 +542,7 @@ static func progress_bar(fraction: float, fill: Color, height: float = 12.0) -> 
 	fill_panel.offset_bottom = height * 0.5
 	var fill_style: StyleBoxFlat = StyleBoxFlat.new()
 	fill_style.bg_color = fill
-	fill_style.set_corner_radius_all(int(height * 0.5))
+	fill_style.set_corner_radius_all(3)
 	fill_panel.add_theme_stylebox_override("panel", fill_style)
 	fill_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	holder.add_child(fill_panel)

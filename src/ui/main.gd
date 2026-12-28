@@ -1,5 +1,7 @@
 extends Control
-## Telas do jogo (v1.1: combat feel/UI/VFX -- identidade JRPG anime,
+## Telas do jogo (v1.2: UI neo-fantasy da referencia do Felipe, ultimates
+## tematicas por personagem, sistema de combos e correcao do corte de tela
+## no fullscreen -- layout reconstruido a cada mudanca de tamanho).
 ## corpo a corpo com aproximacao/retorno, VFX por elemento, ultimates
 ## cinematograficas curtas, fullscreen + responsivo. Elenco inteiro com
 ## sprite proprio aprovado pelo Felipe em 26/12/2026, sem corpo repetido;
@@ -25,7 +27,7 @@ const ArenaBackground = preload("res://src/ui/arena_background.gd")
 const UiKit = preload("res://src/ui/ui_kit.gd")
 const CombatantView = preload("res://src/ui/combatant_view.gd")
 
-const VERSION_TEXT: String = "v1.1 — combat feel: corpo a corpo, VFX por elemento, UI JRPG e tela cheia"
+const VERSION_TEXT: String = "v1.2 — UI neo-fantasy, ultimates temáticas, combos e tela sem corte"
 # Formacao na arena (fracao da tela): [x dos pes, y dos pes, escala].
 const PLAYER_FORMATION: Array = [
 	[0.230, 0.795, 1.12], [0.125, 0.660, 0.94], [0.340, 0.648, 0.94],
@@ -89,6 +91,14 @@ var _fs_poll_acc: float = 0.0
 var _action_signature: String = ""
 var _queue_signature: String = ""
 var _camera_tween: Tween = null
+var _current_screen: String = "hub"
+var _resize_pending: bool = false
+var _last_view_size: Vector2 = Vector2.ZERO
+var _phase_chevrons: Dictionary = {}
+var _combo_panel: PanelContainer = null
+var _combo_label: Label = null
+var _combo_bonus_label: Label = null
+var _enemy_combo_label: Label = null
 
 
 func _ready() -> void:
@@ -106,6 +116,9 @@ func _ready() -> void:
 	add_child(orientation_overlay)
 	_fs_button = _make_fullscreen_button()
 	add_child(_fs_button)
+	_last_view_size = get_viewport_rect().size
+	get_viewport().size_changed.connect(func() -> void:
+		_resize_pending = true)
 	if String(save.data.get("chosen_hero_id", "")) == "":
 		show_choice()
 	else:
@@ -115,6 +128,19 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	var view_size: Vector2 = get_viewport_rect().size
 	orientation_overlay.visible = view_size.y > view_size.x
+	# CORTE DE TELA (v1.2): entrar/sair do fullscreen muda o viewport, mas
+	# as telas sao montadas com posicoes absolutas do tamanho antigo -- era
+	# isso que cortava parte da tela no moto g05. Agora a tela atual e
+	# reconstruida no tamanho novo (batalha preserva o estado; se estiver
+	# no meio de uma animacao, espera ela terminar).
+	if _resize_pending and view_size != _last_view_size \
+			and view_size.x > 0.0 and view_size.y > 0.0:
+		if not battle_busy and _dialogue_overlay == null:
+			_resize_pending = false
+			_last_view_size = view_size
+			_rebuild_current_screen()
+	elif view_size == _last_view_size:
+		_resize_pending = false
 	if _fs_button != null:
 		var inset: Vector4 = _safe_insets()
 		_fs_button.offset_left = -62.0 - inset.z
@@ -125,6 +151,35 @@ func _process(delta: float) -> void:
 		if _fs_poll_acc >= 0.6:
 			_fs_poll_acc = 0.0
 			_refresh_fullscreen_label()
+
+
+func _rebuild_current_screen() -> void:
+	match _current_screen:
+		"choice":
+			show_choice()
+		"settings":
+			show_settings()
+		"help":
+			show_help()
+		"credits":
+			show_credits()
+		"chapters":
+			show_chapters()
+		"tower":
+			show_tower()
+		"summon":
+			show_summon()
+		"collection":
+			show_collection()
+		"battle":
+			if battle != null:
+				_build_battle_screen()
+				_refresh_tutorial()
+				_refresh_battle()
+			else:
+				show_hub()
+		_:
+			show_hub()
 
 
 func _input(event: InputEvent) -> void:
@@ -475,6 +530,8 @@ func _screen_header(root: Control, title_text: String, subtitle: String,
 	var view: Vector2 = get_viewport_rect().size
 	root.add_child(_place(_title(title_text, 46, title_color), 34, 14, 760, 58))
 	root.add_child(_place(UiKit.accent_bar(UiKit.GOLD, 190.0), 38, 68, 190, 6))
+	root.add_child(_place(UiKit.chevron("◆ ARENA", UiKit.NEO_BLUE, true, 14),
+		244, 62, 150, 30))
 	var sub: Label = UiKit.label(subtitle, 19, Color(1, 1, 1, 0.95), 5)
 	root.add_child(_place(sub, 36, 80, 820, 28))
 	var crystals: PanelContainer = _crystals_pill()
@@ -706,6 +763,7 @@ func _maybe_dialogue(dialogue_id: String, done: Callable) -> void:
 
 # ------------------------------------------------------------ escolha 1 de 3
 func show_choice() -> void:
+	_current_screen = "choice"
 	battle_generation += 1
 	var root: Control = _new_screen("escolha")
 	var view: Vector2 = get_viewport_rect().size
@@ -818,6 +876,7 @@ func _on_choose_starter(hero_id: String) -> void:
 
 # ----------------------------------------------------------------------- hub
 func show_hub() -> void:
+	_current_screen = "hub"
 	battle_generation += 1
 	battle = null
 	var root: Control = _new_screen("hub")
@@ -990,6 +1049,7 @@ func _on_best_team() -> void:
 ## Som (buses Music/SFX), acessibilidade separada (shake/flash/partículas),
 ## velocidade de batalha e reativar o tutorial. Tudo salvo na hora.
 func show_settings() -> void:
+	_current_screen = "settings"
 	battle_generation += 1
 	var root: Control = _new_screen("hub")
 	var view: Vector2 = get_viewport_rect().size
@@ -1116,6 +1176,7 @@ func _settings_toggle(label_text: String, save_key: String) -> Button:
 ## Regras em uma tela (v0.5): tudo que o tutorial ensina, consultavel a
 ## qualquer hora — energia, elementos, status, itens, sorte e Torre.
 func show_help() -> void:
+	_current_screen = "help"
 	battle_generation += 1
 	var root: Control = _new_screen("colecao")
 	var view: Vector2 = get_viewport_rect().size
@@ -1143,6 +1204,7 @@ func show_help() -> void:
 		["ELEMENTOS", "▲ Fogo > » Vento > ■ Terra > ▼ Água > ▲ Fogo. Vantagem bate x2, desvantagem x0,5 — o botão avisa VANTAGEM x2!"],
 	]
 	var topics_right: Array = [
+		["COMBOS", "Cada golpe que acerta soma COMBO do seu time: +2% de dano por stack (até +30%). Nos marcos x10/x20/x30 vem BREAK! e +10 de energia pra equipe. Se um inimigo acertar vocês, o combo QUEBRA e zera — defender e item não somam nem quebram."],
 		["STATUS", "Queimadura e Veneno tiram HP por turno, Atordoamento faz perder o turno e Escudo absorve dano. Especial/ultimate aplicam o status do herói."],
 		["ITENS E NÍVEL", "Cura, Energia e Revive têm estoque por batalha e gastam o turno. Vencer dá XP (nível até 20) e cristais."],
 		["INVOCAÇÃO E TORRE", "Cristal só jogando: Comum 55% • Incomum 27% • Raro 12% • Mítico 5% • Lendário 1%, com garantia (pity). Duplicata vira fragmentos → estrelas. A Torre sobe sem fim, chefão a cada 10 andares."],
@@ -1159,6 +1221,7 @@ func show_help() -> void:
 
 # ------------------------------------------------------------------- créditos
 func show_credits() -> void:
+	_current_screen = "credits"
 	battle_generation += 1
 	var root: Control = _new_screen("colecao")
 	var view: Vector2 = get_viewport_rect().size
@@ -1222,6 +1285,7 @@ func show_credits() -> void:
 
 # ----------------------------------------------------------------- capítulos
 func show_chapters() -> void:
+	_current_screen = "chapters"
 	battle_generation += 1
 	battle = null
 	var chapter: Dictionary = GameData.CHAPTERS[clampi(chapter_tab, 0, 2)]
@@ -1411,6 +1475,7 @@ func _start_chapter_battle(node_id: String) -> void:
 
 # --------------------------------------------------------------------- Torre
 func show_tower() -> void:
+	_current_screen = "tower"
 	battle_generation += 1
 	battle = null
 	var root: Control = _new_screen("torre")
@@ -1544,6 +1609,7 @@ func _start_tower_battle() -> void:
 
 # ------------------------------------------------------------------ invocação
 func show_summon() -> void:
+	_current_screen = "summon"
 	battle_generation += 1
 	var root: Control = _new_screen("invocacao")
 	var view: Vector2 = get_viewport_rect().size
@@ -1765,6 +1831,7 @@ func _on_summon(count: int) -> void:
 
 # ------------------------------------------------------- elenco + montar equipe
 func show_collection() -> void:
+	_current_screen = "collection"
 	battle_generation += 1
 	var root: Control = _new_screen("colecao")
 	var view: Vector2 = get_viewport_rect().size
@@ -1947,6 +2014,7 @@ func _on_collection_tap(hero_id: String) -> void:
 
 # ------------------------------------------------------------------- batalha
 func show_battle(context: Dictionary = {}) -> void:
+	_current_screen = "battle"
 	battle_generation += 1
 	if context.is_empty():
 		context = {
@@ -1999,6 +2067,7 @@ func _build_battle_screen() -> void:
 		"boss" if bool(battle_context.get("boss", false)) else "battle")
 	_battle_root = root
 	var view: Vector2 = get_viewport_rect().size
+	var inset: Vector4 = _safe_insets()
 	var ordered: Array = battle.combatants.duplicate()
 	ordered.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
 		return int(a["slot"]) > int(b["slot"]))
@@ -2015,68 +2084,120 @@ func _build_battle_screen() -> void:
 		view_node.tapped.connect(_on_enemy_tapped)
 		root.add_child(view_node)
 		card_nodes[String(c["uid"])] = view_node
-	# Fila de turnos.
-	var queue_panel: PanelContainer = UiKit.panel(UiKit.PANEL_BG_DEEP,
-		UiKit.GOLD, 2, 16, 12, 6)
-	root.add_child(_place(queue_panel, view.x * 0.5 - 392, 8, 784, 72))
-	var queue_row: HBoxContainer = HBoxContainer.new()
-	queue_row.add_theme_constant_override("separation", 8)
-	queue_row.alignment = BoxContainer.ALIGNMENT_CENTER
-	queue_panel.add_child(queue_row)
-	queue_row.add_child(UiKit.label("ORDEM\nDOS TURNOS", 13, UiKit.GOLD, 4, true))
+	# ---- Barra superior neo-fantasy (referencia): chevrons de fase a
+	# esquerda, timeline de turnos no centro, velocidade/fugir a direita
+	# (espaco reservado pro botao de tela cheia persistente).
+	var top_bar: PanelContainer = UiKit.panel(UiKit.PANEL_BG_DEEP,
+		Color(0.35, 0.80, 1.0, 0.55), 2, 10, 12, 6)
+	root.add_child(_place(top_bar, 8 + inset.x, 6 + inset.y,
+		view.x - 16 - inset.x - inset.z, 66))
+	var top_row: HBoxContainer = HBoxContainer.new()
+	top_row.add_theme_constant_override("separation", 10)
+	top_bar.add_child(top_row)
+	var phase_box: VBoxContainer = VBoxContainer.new()
+	phase_box.add_theme_constant_override("separation", 4)
+	phase_box.alignment = BoxContainer.ALIGNMENT_CENTER
+	top_row.add_child(phase_box)
+	var chevron_row: HBoxContainer = HBoxContainer.new()
+	chevron_row.add_theme_constant_override("separation", 4)
+	phase_box.add_child(chevron_row)
+	_phase_chevrons.clear()
+	for def in [["player", "SUA VEZ", UiKit.NEO_BLUE, 104],
+			["enemy", "TURNO INIMIGO", UiKit.NEO_RED, 134],
+			["ready", "PRONTO ★", UiKit.NEO_GOLD, 94]]:
+		var chev: Control = UiKit.chevron(String(def[1]), def[2], false, 15)
+		chev.custom_minimum_size = Vector2(float(def[3]), 30)
+		chevron_row.add_child(chev)
+		_phase_chevrons[String(def[0])] = chev
+	_round_label = UiKit.label("RODADA 1", 14, UiKit.MUTED, 3, true)
+	phase_box.add_child(_round_label)
+	# Timeline de ordem dos turnos (retratos + setas, atual destacado).
+	var timeline_box: VBoxContainer = VBoxContainer.new()
+	timeline_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	timeline_box.alignment = BoxContainer.ALIGNMENT_CENTER
+	timeline_box.add_theme_constant_override("separation", 0)
+	top_row.add_child(timeline_box)
 	_queue_box = HBoxContainer.new()
-	_queue_box.add_theme_constant_override("separation", 6)
-	queue_row.add_child(_queue_box)
-	# Rodada + fugir + velocidade (respeitando safe area + botao ⛶).
-	var inset: Vector4 = _safe_insets()
-	_round_label = UiKit.label("RODADA 1", 19, Color.WHITE, 5, true)
-	var round_panel: PanelContainer = UiKit.panel(UiKit.PANEL_BG,
-		UiKit.CYAN, 2, 999, 14, 7)
-	round_panel.add_child(_round_label)
-	root.add_child(_place(round_panel, 16 + inset.x, 14 + inset.y, 156, 44))
-	var flee: Button = UiKit.big_button("◀ FUGIR", Color.html("#3c445e"), 17, 44)
-	flee.pressed.connect(func() -> void:
-		battle_generation += 1
-		show_hub())
-	root.add_child(_place(flee, 16 + inset.x, 66 + inset.y, 124, 44))
-	_speed_button = UiKit.big_button("VELOCIDADE %dx" % int(_battle_speed()),
-		Color.html("#3c445e"), 17, 44)
+	_queue_box.add_theme_constant_override("separation", 3)
+	_queue_box.alignment = BoxContainer.ALIGNMENT_CENTER
+	timeline_box.add_child(_queue_box)
+	var top_buttons: HBoxContainer = HBoxContainer.new()
+	top_buttons.add_theme_constant_override("separation", 8)
+	top_buttons.alignment = BoxContainer.ALIGNMENT_CENTER
+	top_row.add_child(top_buttons)
+	_speed_button = UiKit.big_button("▶▶ %dx" % int(_battle_speed()),
+		Color.html("#2563c9"), 18, 48)
+	_speed_button.custom_minimum_size = Vector2(84, 48)
+	_speed_button.tooltip_text = "Velocidade da batalha"
 	_speed_button.pressed.connect(func() -> void:
 		save.data["battle_speed"] = 1 if _battle_speed() >= 2.0 else 2
 		_persist()
-		_speed_button.text = "VELOCIDADE %dx" % int(_battle_speed()))
-	root.add_child(_place(_speed_button, view.x - 248 - inset.z, 14 + inset.y, 180, 44))
+		_speed_button.text = "▶▶ %dx" % int(_battle_speed()))
+	top_buttons.add_child(_speed_button)
+	var flee: Button = UiKit.big_button("↩ FUGIR", Color.html("#c93a3a"), 18, 48)
+	flee.custom_minimum_size = Vector2(104, 48)
+	flee.pressed.connect(func() -> void:
+		battle_generation += 1
+		show_hub())
+	top_buttons.add_child(flee)
+	var fs_spacer: Control = Control.new()
+	fs_spacer.custom_minimum_size = Vector2(56, 48)
+	fs_spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	top_buttons.add_child(fs_spacer)
+	# Legenda de elementos em icones quadrados (quem bate em quem).
+	var legend: HBoxContainer = HBoxContainer.new()
+	legend.add_theme_constant_override("separation", 5)
+	root.add_child(_place(legend, 14 + inset.x, 80 + inset.y, 360, 38))
+	for i in GameData.ELEMENT_ORDER.size():
+		var element: String = String(GameData.ELEMENT_ORDER[i])
+		legend.add_child(UiKit.icon_chip(GameData.element_icon(element),
+			UiKit.element_color(element), 34, 17))
+		var el_name: Label = UiKit.label(GameData.element_name(element),
+			13, UiKit.element_color(element), 3, true)
+		el_name.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		legend.add_child(el_name)
+		legend.add_child(UiKit.label("›", 16, Color.WHITE, 3, true))
+	var legend_hint: Label = UiKit.label("x2/x0,5", 13, UiKit.GOLD, 3, true)
+	legend_hint.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	legend.add_child(legend_hint)
+	# Dica de mira a direita.
 	var hint_panel: PanelContainer = UiKit.panel(UiKit.PANEL_BG,
-		Color.html("#ff4a4a"), 2, 999, 14, 7)
-	hint_panel.add_child(UiKit.label("◎ Toque num inimigo para mirar", 17, Color.WHITE, 4, true))
-	root.add_child(_place(hint_panel, view.x - 382 - inset.z, 66 + inset.y, 314, 42))
+		UiKit.NEO_RED, 2, 8, 12, 5)
+	hint_panel.add_child(UiKit.label("◎ Toque num inimigo para mirar",
+		16, Color.WHITE, 4, true))
+	root.add_child(_place(hint_panel, view.x - 330 - inset.z, 80 + inset.y, 316, 38))
 	# Barra grande do chefão.
 	_boss_label = UiKit.label("", 19, Color.html("#ff9a9a"), 5, true)
 	_boss_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	root.add_child(_place(_boss_label, view.x * 0.5 - 280, 84, 560, 26))
+	root.add_child(_place(_boss_label, view.x * 0.5 - 280, 78 + inset.y, 560, 26))
 	_boss_bar = UiKit.stat_bar(1, 1, Color.html("#ff4a4a"), 18.0, "", 13)
-	root.add_child(_place(_boss_bar, view.x * 0.5 - 280, 110, 560, 18))
+	root.add_child(_place(_boss_bar, view.x * 0.5 - 280, 104 + inset.y, 560, 18))
 	_boss_bar.visible = false
 	_boss_label.visible = false
-	# Legenda de elementos (quem bate em quem, sem complicar o layout).
-	var legend: PanelContainer = UiKit.panel(Color(0.04, 0.04, 0.10, 0.88),
-		Color(1, 1, 1, 0.30), 1, 999, 12, 5)
-	var legend_row: HBoxContainer = HBoxContainer.new()
-	legend_row.add_theme_constant_override("separation", 5)
-	legend_row.alignment = BoxContainer.ALIGNMENT_CENTER
-	legend.add_child(legend_row)
-	for i in GameData.ELEMENT_ORDER.size():
-		var element: String = String(GameData.ELEMENT_ORDER[i])
-		legend_row.add_child(UiKit.label("%s %s" % [
-			GameData.element_icon(element), GameData.element_name(element)],
-			14, UiKit.element_color(element), 4, true))
-		legend_row.add_child(UiKit.label(">", 14, Color.WHITE, 4, true))
-	legend_row.add_child(UiKit.label("x2 / x0,5", 14, UiKit.GOLD, 4, true))
-	root.add_child(_place(legend, 14 + inset.x, 118 + inset.y, 356, 36))
+	# ---- Combo (v1.2): contador grande dourado a direita, inimigo menor
+	# a esquerda, estilo "COMBO x24 / BREAK!" da referencia.
+	_combo_panel = UiKit.panel(Color(0.10, 0.07, 0.02, 0.88),
+		UiKit.NEO_GOLD, 2, 10, 14, 8)
+	root.add_child(_place(_combo_panel, view.x * 0.5 - 119,
+		view.y - 272, 238, 92))
+	var combo_box: VBoxContainer = VBoxContainer.new()
+	combo_box.alignment = BoxContainer.ALIGNMENT_CENTER
+	combo_box.add_theme_constant_override("separation", 0)
+	_combo_panel.add_child(combo_box)
+	_combo_label = UiKit.label("COMBO x0", 40, UiKit.GOLD, 7, true)
+	_combo_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	combo_box.add_child(_combo_label)
+	_combo_bonus_label = UiKit.label("acerte para somar dano", 15,
+		Color.html("#ffd98a"), 3, true)
+	_combo_bonus_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	combo_box.add_child(_combo_bonus_label)
+	_combo_panel.visible = false
+	_enemy_combo_label = UiKit.label("", 24, Color.html("#ff8a8a"), 6, true)
+	root.add_child(_place(_enemy_combo_label, 16 + inset.x, 122 + inset.y, 260, 34))
 	# Tutorial guiado da primeira batalha (curto, pulável, nao bloqueia).
 	_tutorial_panel = UiKit.panel(Color(0.06, 0.10, 0.20, 0.97),
 		UiKit.GOLD, 3, 16, 16, 10)
-	root.add_child(_place(_tutorial_panel, view.x * 0.5 - 400, view.y - 238, 800, 68))
+	root.add_child(_place(_tutorial_panel, view.x * 0.5 - 400, view.y - 246, 800, 68))
 	var tutorial_row: HBoxContainer = HBoxContainer.new()
 	tutorial_row.add_theme_constant_override("separation", 12)
 	_tutorial_panel.add_child(tutorial_row)
@@ -2101,36 +2222,36 @@ func _build_battle_screen() -> void:
 	tutorial_row.add_child(tutorial_skip)
 	_tutorial_panel.visible = false
 	# Registro (1 linha).
-	var log_panel: PanelContainer = UiKit.panel(Color(0.04, 0.04, 0.10, 0.85),
-		Color(1, 1, 1, 0.22), 1, 12, 14, 4)
-	root.add_child(_place(log_panel, view.x * 0.5 - 380, view.y - 162, 760, 36))
+	var log_w: float = minf(820.0, view.x - 80.0)
+	var log_panel: PanelContainer = UiKit.panel(Color(0.02, 0.04, 0.09, 0.88),
+		Color(0.35, 0.80, 1.0, 0.40), 1, 8, 14, 4)
+	root.add_child(_place(log_panel, view.x * 0.5 - log_w * 0.5,
+		view.y - 170, log_w, 36))
 	_log_label = UiKit.label("", 15, Color(1, 1, 1, 0.97), 3)
 	_log_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_log_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_log_label.clip_text = true
 	log_panel.add_child(_log_label)
-	# Painel de ações.
+	# ---- Paleta de acoes neo-fantasy (cores por tipo, referencia).
 	var action_panel: PanelContainer = PanelContainer.new()
 	var action_style: StyleBoxFlat = StyleBoxFlat.new()
-	action_style.bg_color = Color(0.04, 0.04, 0.12, 0.95)
-	action_style.border_color = UiKit.GOLD
-	action_style.border_width_top = 3
-	action_style.content_margin_left = 14
-	action_style.content_margin_right = 14
-	action_style.content_margin_top = 9
-	action_style.content_margin_bottom = 9.0 + inset.w
-	action_style.corner_radius_top_left = 26
-	action_style.corner_radius_top_right = 6
+	action_style.bg_color = Color(0.016, 0.035, 0.075, 0.96)
+	action_style.border_color = Color(0.35, 0.80, 1.0, 0.65)
+	action_style.border_width_top = 2
+	action_style.content_margin_left = 14.0 + inset.x
+	action_style.content_margin_right = 14.0 + inset.z
+	action_style.content_margin_top = 10
+	action_style.content_margin_bottom = 10.0 + inset.w
 	action_panel.add_theme_stylebox_override("panel", action_style)
-	root.add_child(_place(action_panel, 0, view.y - 118, view.x, 118))
+	root.add_child(_place(action_panel, 0, view.y - 126, view.x, 126))
 	var action_row: HBoxContainer = HBoxContainer.new()
 	action_row.add_theme_constant_override("separation", 12)
 	action_panel.add_child(action_row)
-	var info_frame: PanelContainer = UiKit.portrait_frame("hero_gokun", 88)
+	var info_frame: PanelContainer = UiKit.portrait_frame("hero_gokun", 92)
 	_info_portrait = info_frame.get_meta("portrait_rect")
 	action_row.add_child(info_frame)
 	var info_box: VBoxContainer = VBoxContainer.new()
-	info_box.custom_minimum_size = Vector2(200, 0)
+	info_box.custom_minimum_size = Vector2(208, 0)
 	info_box.alignment = BoxContainer.ALIGNMENT_CENTER
 	info_box.add_theme_constant_override("separation", 0)
 	action_row.add_child(info_box)
@@ -2150,13 +2271,14 @@ func _build_battle_screen() -> void:
 
 # ------------------------------------------------------------------ tutorial
 const TUTORIAL_STEPS: Array = [
-	"TUTORIAL 1/5 — Toque num inimigo para mirar. A fila no topo mostra a ordem dos turnos.",
-	"TUTORIAL 2/5 — ATAQUE básico gera +25 de energia. É a vez do seu herói: ataque!",
-	"TUTORIAL 3/5 — ESPECIAL gasta energia e pode aplicar status: queimadura, veneno, atordoamento ou escudo.",
-	"TUTORIAL 4/5 — Com 100 de energia vem o ULTIMATE. DEFENDER corta o dano pela metade e gera energia.",
-	"TUTORIAL 5/5 — Elementos: Fogo > Vento > Terra > Água > Fogo. ITENS curam e revivem, mas gastam o turno. Boa luta!",
+	"TUTORIAL 1/6 — Toque num inimigo para mirar. A linha no topo mostra a ordem dos turnos.",
+	"TUTORIAL 2/6 — ATACAR gera +25 de energia. É a vez do seu herói: ataque!",
+	"TUTORIAL 3/6 — ESPECIAL gasta energia e pode aplicar status: queimadura, veneno, atordoamento ou escudo.",
+	"TUTORIAL 4/6 — Com 100 de energia vem o ULTIMATE temático de cada herói. DEFENDER corta o dano pela metade.",
+	"TUTORIAL 5/6 — COMBO: cada golpe que acerta soma +2% de dano (até +30%). No x10 vem BREAK! e energia pra equipe. Se um inimigo acertar vocês, o combo quebra!",
+	"TUTORIAL 6/6 — Elementos: Fogo > Vento > Terra > Água > Fogo. ITENS curam e revivem, mas gastam o turno. Boa luta!",
 ]
-const TUTORIAL_HIGHLIGHT: Array = ["", "basic", "special", "ultimate", "items"]
+const TUTORIAL_HIGHLIGHT: Array = ["", "basic", "special", "ultimate", "", "items"]
 
 
 func _refresh_tutorial() -> void:
@@ -2243,9 +2365,9 @@ func _refresh_battle() -> void:
 		var border: Color = UiKit.GOLD if is_now else (
 			Color.html("#3fa7ff") if String(c["team"]) == "player" else Color.html("#ff4a4a"))
 		var chip: PanelContainer = UiKit.panel(
-			Color(0.18, 0.14, 0.04, 0.96) if is_now else Color(0.08, 0.08, 0.16, 0.92),
-			border, 3 if is_now else 2, 12, 4, 3)
-		chip.custom_minimum_size = Vector2(92, 54)
+			Color(0.16, 0.11, 0.02, 0.96) if is_now else Color(0.03, 0.06, 0.12, 0.92),
+			border, 3 if is_now else 2, 8, 3, 2)
+		chip.custom_minimum_size = Vector2(66, 54)
 		var chip_box: VBoxContainer = VBoxContainer.new()
 		chip_box.alignment = BoxContainer.ALIGNMENT_CENTER
 		chip_box.add_theme_constant_override("separation", 0)
@@ -2261,8 +2383,30 @@ func _refresh_battle() -> void:
 		chip_name.clip_text = true
 		chip_box.add_child(chip_name)
 		_queue_box.add_child(chip)
+		if i < queue_uids.size() - 1:
+			var arrow: Label = UiKit.label("›", 22,
+				Color(0.35, 0.80, 1.0, 0.9), 3, true)
+			arrow.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+			_queue_box.add_child(arrow)
 		if queue_changed:
 			UiKit.animate_in(chip, float(i) * 0.035)
+	# Chevrons de fase + combo (v1.2).
+	var shown_team: String = String(current.get("team", ""))
+	if battle_busy and _acting_uid != "":
+		shown_team = String(battle.get_combatant(_acting_uid).get("team", shown_team))
+	var any_ult_ready: bool = false
+	for c2 in battle.combatants:
+		if String(c2["team"]) == "player" and bool(c2["alive"]) \
+				and int(c2["energy"]) >= 100:
+			any_ult_ready = true
+	if _phase_chevrons.has("player"):
+		(_phase_chevrons["player"] as Control).set_active(
+			not finished and shown_team == "player")
+		(_phase_chevrons["enemy"] as Control).set_active(
+			not finished and shown_team == "enemy")
+		(_phase_chevrons["ready"] as Control).set_active(
+			not finished and any_ult_ready)
+	_update_combo_hud(false)
 	for c in battle.combatants:
 		var view_node: Control = card_nodes.get(String(c["uid"]))
 		if view_node != null and is_instance_valid(view_node):
@@ -2288,6 +2432,30 @@ func _refresh_battle() -> void:
 	_refresh_action_panel(current, finished)
 	if finished and reward_given and _finish_overlay == null:
 		_show_finish_overlay()
+
+
+## Atualiza contador de combo (pop=true anima o crescimento a cada golpe).
+func _update_combo_hud(pop: bool) -> void:
+	if battle == null or _combo_panel == null \
+			or not is_instance_valid(_combo_panel):
+		return
+	var count: int = int(battle.combo_player)
+	_combo_panel.visible = count > 0
+	if count > 0:
+		_combo_label.text = "COMBO x%d" % count
+		var bonus: int = int(round(battle.combo_bonus("player") * 100.0))
+		_combo_bonus_label.text = "+%d%% de dano%s" % [bonus,
+			"  •  BREAK no x%d!" % (10 if count < 10 else (20 if count < 20 else 30))
+			if count < 30 else "  •  MÁXIMO!"]
+		if pop:
+			_combo_panel.pivot_offset = _combo_panel.size * 0.5
+			_combo_panel.scale = Vector2(1.22, 1.22)
+			var tw: Tween = _combo_panel.create_tween()
+			tw.tween_property(_combo_panel, "scale", Vector2.ONE, 0.22) \
+				.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	var enemy_count: int = int(battle.combo_enemy)
+	_enemy_combo_label.text = "COMBO INIMIGO x%d" % enemy_count \
+		if enemy_count > 0 else ""
 
 
 func _refresh_action_panel(current: Dictionary, finished: bool) -> void:
@@ -2338,11 +2506,13 @@ func _refresh_action_panel(current: Dictionary, finished: bool) -> void:
 		if action_changed:
 			_animate_action_buttons()
 		return
+	# Paleta por cor da referencia: atacar vermelho, defender azul,
+	# especial ciano, ultimate dourado.
 	var defs: Array = [
-		["basic", "⚔ ATAQUE", Color.html("#d96a1e")],
-		["special", "◆ ESPECIAL", Color.html("#2563c9")],
-		["ultimate", "★ ULTIMATE", Color.html("#8a3ffc")],
-		["defend", "⛨ DEFENDER", Color.html("#1e8a7a")],
+		["basic", "⚔ ATACAR", Color.html("#e83a44")],
+		["defend", "⛨ DEFENDER", Color.html("#2e7dff")],
+		["special", "◆ ESPECIAL", Color.html("#18b8d8")],
+		["ultimate", "★ ULTIMATE", Color.html("#f5a921")],
 	]
 	for def in defs:
 		var kind: String = String(def[0])
@@ -2572,6 +2742,14 @@ func _log_events(events: Array) -> void:
 				battle_log.append("%s defendeu (+energia, dano pela metade)." % String(event["actor_name"]))
 			"defeated":
 				battle_log.append("%s caiu!" % String(event["target_name"]))
+			"combo_milestone":
+				battle_log.append("BREAK! Combo x%d do %s: +10 de energia pra equipe!" % [
+					int(event["count"]),
+					"seu time" if String(event["team"]) == "player" else "time inimigo"])
+			"combo_broken":
+				battle_log.append("O combo x%d do %s QUEBROU!" % [
+					int(event["lost"]),
+					"seu time" if String(event["team"]) == "player" else "time inimigo"])
 			"boss_phase":
 				battle_log.append("%s entrou na FASE 2: ATK maior e energia cheia!" % String(event["target_name"]))
 			"heal":
@@ -2630,7 +2808,7 @@ func _on_player_item(item_id: String) -> void:
 		_refresh_battle()
 		return
 	_items_open = false
-	if _tutorial_step == 4:
+	if _tutorial_step == 5:
 		_tutorial_finish()
 	_log_events(result["events"])
 	battle_busy = true
@@ -2852,6 +3030,14 @@ func _play_events_fx(events: Array, kind: String, generation: int) -> void:
 				damage_events.append(event)
 			"defeated":
 				defeated_uids.append(String(event["target_uid"]))
+			"combo_milestone":
+				battle_log.append("BREAK! Combo x%d do %s: +10 de energia pra equipe!" % [
+					int(event["count"]),
+					"seu time" if String(event["team"]) == "player" else "time inimigo"])
+			"combo_broken":
+				battle_log.append("O combo x%d do %s QUEBROU!" % [
+					int(event["lost"]),
+					"seu time" if String(event["team"]) == "player" else "time inimigo"])
 			"boss_phase":
 				phase_events.append(event)
 	if damage_events.is_empty():
@@ -2864,6 +3050,10 @@ func _play_events_fx(events: Array, kind: String, generation: int) -> void:
 		or damage_events.size() > 1
 	# Posicao original registrada (a placa nunca sai da formacao).
 	var home_feet: Vector2 = actor_node.hero_home_feet_global()
+	# Assinatura tematica (v1.2): feixe/esfera/chuva planta e dispara;
+	# soco/espada avanca corpo a corpo como na v1.1 aprovada.
+	var sig_mode: String = VfxScript.signature_mode(hero_id, kind)
+	var ranged: bool = sig_mode == "ranged" and power >= 2
 	# --- Ultimate: cut-in curto (arte aprovada) + camera aproximando.
 	if kind == "ultimate":
 		_play_sound("special", -8.0)
@@ -2891,7 +3081,14 @@ func _play_events_fx(events: Array, kind: String, generation: int) -> void:
 		vfx.shockwave(actor_node.feet_global(), color, 120.0, 6.0, 0.4)
 	else:
 		vfx.aura_burst(actor_node.feet_global(), color, 10)
-	if not await _wait_fx(0.16 if power == 1 else 0.24, generation):
+	var prep_wait: float = 0.16 if power == 1 else 0.24
+	if ranged:
+		# Carga visivel nas maos (esfera azul do Gokun e equivalentes).
+		prep_wait = 0.52 if power == 3 else 0.36
+		vfx.charge_signature(hero_id, kind,
+			actor_node.center_global() + Vector2(direction * 54.0, -16.0),
+			direction, prep_wait / _battle_speed())
+	if not await _wait_fx(prep_wait, generation):
 		_camera_reset(0.1)
 		return
 	if not is_instance_valid(actor_node):
@@ -2900,7 +3097,9 @@ func _play_events_fx(events: Array, kind: String, generation: int) -> void:
 	var primary_node: Control = card_nodes.get(
 		String(damage_events[0]["target_uid"]))
 	var dash_duration: float = 0.24 if power == 1 else 0.28
-	if is_area:
+	if ranged:
+		dash_duration = 0.05 # plantado: so a camera aproxima
+	elif is_area:
 		var center_feet: Vector2 = Vector2.ZERO
 		var counted: int = 0
 		for event in damage_events:
@@ -2917,11 +3116,8 @@ func _play_events_fx(events: Array, kind: String, generation: int) -> void:
 		var gap: float = 118.0 if power == 1 else (150.0 if power == 2 else 132.0)
 		actor_node.approach_to(primary_node.hero_home_feet_global(), gap,
 			dash_duration / _battle_speed())
-	if power >= 3 and primary_node != null and is_instance_valid(primary_node):
-		_camera_zoom(primary_node.center_global(), 1.10, 0.34 / _battle_speed())
-	elif power == 2 and not is_area and primary_node != null \
-			and is_instance_valid(primary_node):
-		_camera_zoom(primary_node.center_global(), 1.05, 0.30 / _battle_speed())
+	# Sem zoom de camera escalando a tela: cortava o HUD nas bordas
+	# (queixa do Felipe na v1.1). Impacto vem de flash/hit-stop/shake.
 	if not await _dash_trail(actor_node, color, element, dash_duration, generation):
 		_camera_reset(0.1)
 		return
@@ -2934,33 +3130,25 @@ func _play_events_fx(events: Array, kind: String, generation: int) -> void:
 	var anim_duration: float = actor_node.play_anim(anim_name, speed_scale * _battle_speed())
 	actor_node.anticipation(false, 0.12 / _battle_speed())
 	var impact_wait: float = clampf(anim_duration * 0.48, 0.16, 0.55)
-	if power >= 2 and is_area:
-		# Area: projéteis/rajadas saem do atacante para cada alvo.
-		if not await _wait_fx(impact_wait * 0.6, generation):
+	var target_centers: Array = []
+	for event in damage_events:
+		var node_c: Control = card_nodes.get(String(event["target_uid"]))
+		if node_c != null and is_instance_valid(node_c):
+			target_centers.append(node_c.center_global())
+	var hands_pos: Vector2 = actor_node.center_global() \
+		+ Vector2(direction * 54.0, -16.0)
+	if power >= 2:
+		# Assinatura tematica do personagem sincronizada com o golpe:
+		# ranged dispara da posicao plantada, melee solta no impacto.
+		if not await _wait_fx(impact_wait * (0.45 if ranged else 0.72), generation):
 			_abort_choreography(actor_node)
 			return
-		var from_pos: Vector2 = actor_node.center_global() + Vector2(direction * 52.0, -18.0)
-		for event in damage_events:
-			var target_node: Control = card_nodes.get(String(event["target_uid"]))
-			if target_node != null and is_instance_valid(target_node):
-				var to_pos: Vector2 = target_node.center_global()
-				if kind == "ultimate":
-					vfx.beam(from_pos, to_pos, color, 52.0, 0.5)
-				vfx.projectile(from_pos, to_pos, color, 0.30, element)
-		if not await _wait_fx(0.30, generation):
-			_abort_choreography(actor_node)
-			return
-	elif power >= 2:
-		# Especial/ultimate em 1 alvo: energia concentrada no golpe de perto.
-		if not await _wait_fx(impact_wait * 0.55, generation):
-			_abort_choreography(actor_node)
-			return
-		if primary_node != null and is_instance_valid(primary_node):
-			var from_pos2: Vector2 = actor_node.center_global() + Vector2(direction * 46.0, -14.0)
-			vfx.projectile(from_pos2, primary_node.center_global(), color, 0.16, element)
-			if kind == "ultimate":
-				vfx.beam(from_pos2, primary_node.center_global(), color, 56.0, 0.45)
-		if not await _wait_fx(impact_wait * 0.45 + 0.10, generation):
+		vfx.unleash_signature(hero_id, kind, hands_pos, target_centers, direction)
+		if kind == "ultimate":
+			vfx.shake(9.0)
+			vfx.flash(color, 0.20, true)
+		if not await _wait_fx(0.34 if ranged else impact_wait * 0.28 + 0.08,
+				generation):
 			_abort_choreography(actor_node)
 			return
 	else:
@@ -2978,21 +3166,35 @@ func _play_events_fx(events: Array, kind: String, generation: int) -> void:
 				_abort_choreography(actor_node)
 				return
 		impact_index += 1
-		# Basico e fisico (slash na cor do heroi); especial/ultimate usam
-		# o elemento do personagem. Nunca o mesmo efeito generico em tudo.
-		var fx_element: String = "fisico" if kind == "basic" else element
-		vfx.impact_elemental(target_node.center_global() + Vector2(0, -8),
-			target_node.feet_global(), color, power,
-			int(event["amount"]), bool(event["crit"]), fx_element, direction)
+		# Impacto na assinatura do personagem + pop-up neo-fantasy
+		# (CRITICO / FRAQUEZA / RESISTENCIA sobre o numero).
+		var mult_fx: float = float(event.get("element_mult", 1.0))
+		var tag: String = ""
+		var tag_color: Color = Color.WHITE
+		if bool(event["crit"]):
+			tag = "CRÍTICO!"
+			tag_color = Color.html("#ffd23f")
+		elif mult_fx > 1.0:
+			tag = "FRAQUEZA x2"
+			tag_color = Color.html("#ffb02e")
+		elif mult_fx < 1.0:
+			tag = "RESISTÊNCIA x0,5"
+			tag_color = Color(0.75, 0.82, 0.95)
+		if kind == "basic":
+			vfx.basic_signature(hero_id,
+				target_node.center_global() + Vector2(0, -8), direction)
+		else:
+			vfx.burst(target_node.center_global(), color,
+				14 + 6 * power, 320.0, 5.5, 0.5)
+			vfx.ring(target_node.center_global(), color,
+				84.0 + 22.0 * float(power), 6.0, 0.4)
+		vfx.damage_number(target_node.center_global() + Vector2(0, -26),
+			int(event["amount"]), bool(event["crit"]), tag, tag_color)
+		vfx.shake(4.0 + 4.0 * float(power - 1) + (4.0 if bool(event["crit"]) else 0.0))
+		vfx.hit_stop(0.045 + 0.03 * float(power - 1)
+			+ (0.03 if bool(event["crit"]) else 0.0))
 		if bool(event["crit"]):
 			_play_sound("crit", -4.0)
-		var mult_fx: float = float(event.get("element_mult", 1.0))
-		if mult_fx > 1.0:
-			vfx.float_text(target_node.center_global() + Vector2(0, -92),
-				"VANTAGEM x2!", UiKit.GOLD, 28)
-		elif mult_fx < 1.0:
-			vfx.float_text(target_node.center_global() + Vector2(0, -92),
-				"desvantagem x0,5", Color(0.75, 0.78, 0.9), 22)
 		if int(event.get("absorbed", 0)) > 0:
 			vfx.float_text(target_node.center_global() + Vector2(0, 18),
 				"ESCUDO -%d" % int(event["absorbed"]),
@@ -3005,6 +3207,33 @@ func _play_events_fx(events: Array, kind: String, generation: int) -> void:
 	if not await _wait_fx(0.30, generation):
 		_abort_choreography(actor_node)
 		return
+	# Feedback de combo (v1.2): contador cresce com pop, BREAK! no marco,
+	# QUEBROU! quando apanhar zera o combo.
+	for event in events:
+		match String(event.get("type", "")):
+			"combo":
+				_update_combo_hud(true)
+			"combo_milestone":
+				var view_c: Vector2 = get_viewport_rect().size
+				var break_pos: Vector2 = Vector2(view_c.x * 0.5, view_c.y - 250.0)
+				vfx.float_text(break_pos, "BREAK! x%d" % int(event["count"]),
+					Color.html("#ff2e3e") if String(event["team"]) == "player"
+					else Color.html("#ff8a8a"), 46)
+				vfx.flash(UiKit.GOLD, 0.16, true)
+				_play_sound("ultimate", -8.0)
+				if not await _wait_fx(0.30, generation):
+					_abort_choreography(actor_node)
+					return
+			"combo_broken":
+				var view_b: Vector2 = get_viewport_rect().size
+				var broken_pos: Vector2 = Vector2(view_b.x * 0.5, view_b.y - 250.0)
+				vfx.float_text(broken_pos,
+					"QUEBROU! x%d" % int(event["lost"]),
+					Color.html("#ff5a5a"), 36)
+				_update_combo_hud(false)
+				if not await _wait_fx(0.26, generation):
+					_abort_choreography(actor_node)
+					return
 	for uid in defeated_uids:
 		var target_node: Control = card_nodes.get(String(uid))
 		if target_node != null and is_instance_valid(target_node):
@@ -3025,7 +3254,7 @@ func _play_events_fx(events: Array, kind: String, generation: int) -> void:
 		_refresh_battle()
 	# --- Retorno suave a posicao original registrada.
 	_camera_reset(0.34 / _battle_speed())
-	if is_instance_valid(actor_node):
+	if is_instance_valid(actor_node) and not ranged:
 		var return_duration: float = 0.30
 		actor_node.return_home(return_duration / _battle_speed())
 		if not await _dash_trail(actor_node, color, element, return_duration, generation):

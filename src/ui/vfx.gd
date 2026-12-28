@@ -32,6 +32,7 @@ var _slashes: Array = [] # v1.1 cortes em arco
 var _shockwaves: Array = [] # v1.1 ondas achatadas no chao
 var _afterimages: Array = [] # v1.1 fantasmas do dash {node,life,max_life}
 var _damage_labels: Array = [] # {label, pos, vel, life, max_life}
+var _shapes: Array = [] # v1.2 formas tematicas por personagem
 var _flash_alpha: float = 0.0
 var _flash_color: Color = Color(1, 1, 1)
 var _last_strong_flash_msec: int = 0
@@ -236,7 +237,8 @@ func afterimage(texture: Texture2D, pos: Vector2, draw_scale: float,
 	node.visible = true
 
 
-func damage_number(pos: Vector2, amount: int, crit: bool) -> void:
+func damage_number(pos: Vector2, amount: int, crit: bool,
+		tag: String = "", tag_color: Color = Color.WHITE) -> void:
 	var slot: Dictionary = {}
 	for entry in _damage_labels:
 		if float(entry["life"]) <= 0.0:
@@ -245,10 +247,14 @@ func damage_number(pos: Vector2, amount: int, crit: bool) -> void:
 	if slot.is_empty():
 		slot = _damage_labels[0]
 	var label: Label = slot["label"]
-	label.text = ("%d!" % amount) if crit else str(amount)
-	label.add_theme_font_size_override("font_size", 46 if crit else 30)
+	# Pop-up neo-fantasy: CRITICO/FRAQUEZA/RESISTENCIA sobre o numero.
+	label.text = (tag + "\n" if tag != "" else "") \
+		+ (("%d!" % amount) if crit else str(amount))
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	label.add_theme_font_size_override("font_size",
+		44 if crit else (36 if tag != "" else 30))
 	label.add_theme_color_override("font_color",
-		Color.html("#ffd23f") if crit else Color(1, 1, 1))
+		Color.html("#ffd23f") if crit else (tag_color if tag != "" else Color(1, 1, 1)))
 	slot["pos"] = pos + Vector2(_rng.randf_range(-14.0, 14.0), -10.0)
 	# Posiciona ja no spawn: sem isso o label aparece 1 frame no canto (0,0).
 	label.size = label.get_minimum_size()
@@ -349,6 +355,138 @@ func impact_elemental(pos: Vector2, feet_pos: Vector2, color: Color,
 	if power >= 3:
 		shockwave(feet_pos, color, 220.0, 11.0, 0.55)
 		ring(pos, color, 150.0, 9.0, 0.5)
+
+
+
+# ------------------------------------------------- v1.2 VFX tematico
+## Assinatura visual por personagem (pedido do Felipe: ultimate tematica,
+## nao generica -- ex. o feixe azul carregado nas maos do Gokun). Os packs
+## MUGEN locais so tinham os frames do corpo recortados (sem o efeito), e
+## o mapeamento de helpers no SFF nao e confiavel sem inspecao pack a pack;
+## entao cada assinatura e desenhada por codigo com silhueta, cor e
+## coreografia proprias. Nomes exibidos seguem ficticios.
+## mode: "ranged" planta e dispara; "melee" avanca corpo a corpo (v1.1).
+const SIGNATURES: Dictionary = {
+	"hero_gokun": {"special": "ki_orbs", "ultimate": "beam", "c1": "#57c8ff", "c2": "#eaf7ff", "mode_special": "ranged", "mode_ultimate": "ranged"},
+	"hero_naruko": {"special": "spiral", "ultimate": "clones_orb", "c1": "#57c8ff", "c2": "#ffb02e", "mode_special": "melee", "mode_ultimate": "ranged"},
+	"hero_ichiro": {"special": "crescent", "ultimate": "crescent_big", "c1": "#16161f", "c2": "#ff2e3e", "mode_special": "ranged", "mode_ultimate": "ranged"},
+	"hero_ninja_aprendiz": {"special": "dash_slash", "ultimate": "shuriken", "c1": "#c8d6e2", "c2": "#57c8ff", "mode_special": "melee", "mode_ultimate": "ranged"},
+	"hero_pirata_novato": {"special": "spin_slash", "ultimate": "captain_slash", "c1": "#e8b06a", "c2": "#fff3d6", "mode_special": "melee", "mode_ultimate": "melee"},
+	"hero_guerreiro_ki": {"special": "ki_orbs", "ultimate": "beam_wide", "c1": "#ffd23f", "c2": "#fff7d6", "mode_special": "ranged", "mode_ultimate": "ranged"},
+	"hero_shinigami_aprendiz": {"special": "dash_slash", "ultimate": "spirit_slash", "c1": "#9ad8ff", "c2": "#ffffff", "mode_special": "melee", "mode_ultimate": "ranged"},
+	"hero_cacador_novato": {"special": "charged_fist", "ultimate": "impact_ring", "c1": "#7dd87d", "c2": "#eaffea", "mode_special": "melee", "mode_ultimate": "melee"},
+	"hero_feiticeiro_aprendiz": {"special": "rupture_small", "ultimate": "rupture", "c1": "#b45cff", "c2": "#57c8ff", "mode_special": "ranged", "mode_ultimate": "ranged"},
+	"hero_gonn": {"special": "stone_fist", "ultimate": "stone_fist_big", "c1": "#3f9e4d", "c2": "#ffd23f", "mode_special": "melee", "mode_ultimate": "melee"},
+	"hero_renjiro": {"special": "flame_wave", "ultimate": "dragon", "c1": "#ff5a2e", "c2": "#ffd23f", "mode_special": "ranged", "mode_ultimate": "ranged"},
+	"hero_zoron": {"special": "tornado", "ultimate": "demon_tornado", "c1": "#3ddc97", "c2": "#8a2eff", "mode_special": "melee", "mode_ultimate": "melee"},
+	"hero_edu": {"special": "spikes", "ultimate": "transmutation", "c1": "#57c8ff", "c2": "#e8b06a", "mode_special": "ranged", "mode_ultimate": "ranged"},
+	"hero_rufio": {"special": "barrage", "ultimate": "giant_fist", "c1": "#ff8a5a", "c2": "#ffd9c2", "mode_special": "ranged", "mode_ultimate": "ranged"},
+	"hero_jin": {"special": "shadow_dagger", "ultimate": "shadows", "c1": "#8a5cff", "c2": "#1a1030", "mode_special": "melee", "mode_ultimate": "ranged"},
+	"hero_toran": {"special": "ki_orbs", "ultimate": "sword_beam", "c1": "#7ab8ff", "c2": "#ffffff", "mode_special": "ranged", "mode_ultimate": "ranged"},
+	"hero_goji": {"special": "fusion_small", "ultimate": "fusion", "c1": "#57c8ff", "c2": "#ff2e4a", "mode_special": "ranged", "mode_ultimate": "ranged"},
+	"hero_vejiro": {"special": "ki_rain", "ultimate": "prince_cannon", "c1": "#ffd23f", "c2": "#8a3ffc", "mode_special": "ranged", "mode_ultimate": "ranged"},
+	"hero_gokun_is": {"special": "silver_dash", "ultimate": "silver", "c1": "#e8e8f2", "c2": "#9ad8ff", "mode_special": "melee", "mode_ultimate": "melee"},
+	"hero_saito": {"special": "air_cannon_small", "ultimate": "air_cannon", "c1": "#ffffff", "c2": "#ffd23f", "mode_special": "melee", "mode_ultimate": "melee"},
+	"enemy_sombra": {"special": "shadow_dagger", "ultimate": "eclipse", "c1": "#5a4a8a", "c2": "#0a0a14", "mode_special": "melee", "mode_ultimate": "ranged"},
+	"enemy_brutamontes": {"special": "quake_small", "ultimate": "quake", "c1": "#c98a4b", "c2": "#5a4632", "mode_special": "melee", "mode_ultimate": "melee"},
+	"enemy_veloz": {"special": "blade_dance_small", "ultimate": "blade_dance", "c1": "#9ad8ff", "c2": "#2e4a5a", "mode_special": "melee", "mode_ultimate": "melee"},
+	"boss_celus": {"special": "bio_wave", "ultimate": "bio_beam", "c1": "#7dff8a", "c2": "#eaffea", "mode_special": "ranged", "mode_ultimate": "ranged"},
+	"boss_gokun_negro": {"special": "black_orb", "ultimate": "black_beam", "c1": "#8a3ffc", "c2": "#ff2e7a", "mode_special": "ranged", "mode_ultimate": "ranged"},
+	"boss_sukun": {"special": "shrine_cuts_small", "ultimate": "shrine", "c1": "#ff2e3e", "c2": "#2a0a10", "mode_special": "ranged", "mode_ultimate": "ranged"},
+}
+
+
+static func signature_for(hero_id: String) -> Dictionary:
+	return SIGNATURES.get(hero_id, {"special": "ki_orbs", "ultimate": "beam",
+		"c1": "#57c8ff", "c2": "#ffffff",
+		"mode_special": "ranged", "mode_ultimate": "ranged"})
+
+
+static func signature_mode(hero_id: String, kind: String) -> String:
+	if kind == "basic":
+		return "melee"
+	return String(signature_for(hero_id).get("mode_" + kind, "melee"))
+
+
+func _add_shape(kind: String, from_pos: Vector2, to_pos: Vector2,
+		dir: float, c1: Color, c2: Color, life: float,
+		scale_factor: float = 1.0) -> void:
+	if _shapes.size() > 40:
+		_shapes.pop_front()
+	_shapes.append({"kind": kind, "from": from_pos, "to": to_pos,
+		"dir": dir, "c1": c1, "c2": c2, "t": 0.0, "life": life,
+		"scale": scale_factor, "seed": _rng.randf_range(0.0, TAU)})
+
+
+## Carga visivel nas maos/corpo antes de disparar (feixe, esfera, fusao).
+func charge_signature(hero_id: String, kind: String, pos: Vector2,
+		dir: float, duration: float) -> void:
+	var sig: Dictionary = signature_for(hero_id)
+	var c1: Color = Color.html(String(sig["c1"]))
+	var c2: Color = Color.html(String(sig["c2"]))
+	_add_shape("charge", pos, pos, dir, c1, c2, duration,
+		1.35 if kind == "ultimate" else 0.9)
+	aura_burst(pos + Vector2(0, 60), c1, 18 if kind == "ultimate" else 10)
+
+
+## Dispara a assinatura do especial/ultimate do personagem.
+## targets: posicoes (centro do corpo) de cada alvo atingido.
+func unleash_signature(hero_id: String, kind: String, from_pos: Vector2,
+		targets: Array, dir: float) -> void:
+	var sig: Dictionary = signature_for(hero_id)
+	var style: String = String(sig.get(kind, "beam"))
+	var c1: Color = Color.html(String(sig["c1"]))
+	var c2: Color = Color.html(String(sig["c2"]))
+	var power_scale: float = 1.3 if kind == "ultimate" else 0.95
+	var center: Vector2 = Vector2.ZERO
+	for t in targets:
+		center += t
+	if targets.size() > 0:
+		center /= float(targets.size())
+	match style:
+		"beam", "beam_wide", "prince_cannon", "bio_beam", "black_beam":
+			var end: Vector2 = center + Vector2(dir * 420.0, 0)
+			_add_shape("beam", from_pos, end, dir, c1, c2,
+				0.62 if kind == "ultimate" else 0.45,
+				power_scale * (1.35 if style == "beam_wide" else 1.0))
+			for t in targets:
+				ring(t, c1, 110.0 * power_scale, 8.0, 0.45)
+		"sword_beam", "spirit_slash", "crescent", "crescent_big", "flame_wave":
+			_add_shape("crescent", from_pos, center, dir, c1, c2,
+				0.55, power_scale * (1.22 if style == "crescent_big" else 1.0))
+		"spiral", "fusion", "fusion_small", "black_orb", "clones_orb":
+			_add_shape(style, from_pos, center, dir, c1, c2,
+				0.7 if kind == "ultimate" else 0.5, power_scale)
+		"barrage", "giant_fist", "stone_fist", "stone_fist_big", \
+				"charged_fist", "captain_slash", "dash_slash", "silver_dash", \
+				"shadow_dagger", "blade_dance", "blade_dance_small":
+			for t in targets:
+				_add_shape(style, from_pos, t, dir, c1, c2,
+					0.62 if kind == "ultimate" else 0.48, power_scale)
+		"tornado", "demon_tornado", "dragon", "shadows", "shrine", \
+				"shrine_cuts_small", "transmutation", "spikes", "rupture", \
+				"rupture_small", "eclipse", "quake", "quake_small", \
+				"air_cannon", "air_cannon_small", "impact_ring", "silver", \
+				"shuriken", "ki_rain", "ki_orbs", "spin_slash", "bio_wave":
+			_add_shape(style, from_pos, center, dir, c1, c2,
+				0.75 if kind == "ultimate" else 0.55, power_scale)
+			for t in targets:
+				if t != center:
+					_add_shape(style, from_pos, t, dir, c1, c2,
+						0.6, power_scale * 0.8)
+		_:
+			_add_shape("beam", from_pos, center + Vector2(dir * 300, 0),
+				dir, c1, c2, 0.5, power_scale)
+	burst(center, c1, 16, 320.0, 5.5, 0.5)
+	sparks(center, c2, 10, 580.0)
+
+
+## Rastro do basico na assinatura do personagem (leve).
+func basic_signature(hero_id: String, pos: Vector2, dir: float) -> void:
+	var sig: Dictionary = signature_for(hero_id)
+	var c1: Color = Color.html(String(sig["c1"]))
+	slash(pos, dir, c1, 1, "fisico")
+	sparks(pos, c1, 7, 520.0)
 
 
 # --------------------------------------------------------------------- portal
@@ -667,6 +805,11 @@ func _process(delta: float) -> void:
 			ghost_node.modulate.a = 0.42 * frac2
 			if float(entry2["life"]) <= 0.0:
 				ghost_node.visible = false
+	for i in range(_shapes.size() - 1, -1, -1):
+		_shapes[i]["t"] = float(_shapes[i]["t"]) + delta
+		if float(_shapes[i]["t"]) >= float(_shapes[i]["life"]):
+			_shapes.remove_at(i)
+		dirty = true
 	for entry in _damage_labels:
 		if float(entry["life"]) > 0.0:
 			entry["life"] = float(entry["life"]) - delta
@@ -817,6 +960,408 @@ func _draw() -> void:
 			var y: float = fmod(float(i) * 97.0 + 30.0, view.y)
 			var x: float = view.x - fmod(float(i) * 173.0 + offset * 3.0, view.x + 240.0)
 			draw_line(Vector2(x, y), Vector2(x + 130.0, y), Color(1, 1, 1, 0.35), 3.0)
+	for shape in _shapes:
+		_draw_shape(shape)
 	if _flash_alpha > 0.003:
 		draw_rect(Rect2(Vector2.ZERO, view),
 			Color(_flash_color.r, _flash_color.g, _flash_color.b, _flash_alpha))
+
+
+# ------------------------------------------------ desenho das assinaturas
+func _shape_alpha(p: float) -> float:
+	return clampf(minf(p / 0.12, (1.0 - p) / 0.25), 0.0, 1.0)
+
+
+func _draw_shape(shape: Dictionary) -> void:
+	var kind: String = String(shape["kind"])
+	var from_pos: Vector2 = shape["from"]
+	var to_pos: Vector2 = shape["to"]
+	var dir: float = float(shape["dir"])
+	var c1: Color = shape["c1"]
+	var c2: Color = shape["c2"]
+	var p: float = clampf(float(shape["t"]) / float(shape["life"]), 0.0, 1.0)
+	var a: float = _shape_alpha(p)
+	var sc: float = float(shape["scale"])
+	var seed_v: float = float(shape["seed"])
+	c1.a = a
+	c2.a = a
+	match kind:
+		"charge":
+			var r: float = lerpf(10.0, 44.0 * sc, p)
+			for i in 3:
+				var rr: float = r * (1.0 - 0.24 * float(i))
+				draw_circle(from_pos, rr,
+					Color(c1.r, c1.g, c1.b, a * (0.30 + 0.22 * float(i))))
+			draw_circle(from_pos, r * 0.34, Color(1, 1, 1, a))
+			for i in 6: # bracos em espiral convergindo
+				var ang: float = seed_v + float(i) * TAU / 6.0 + p * 7.0
+				var outer: Vector2 = from_pos + Vector2(cos(ang), sin(ang)) * r * 2.1
+				draw_line(outer, from_pos, Color(c1.r, c1.g, c1.b, a * 0.8), 3.5)
+			draw_arc(from_pos, r * 1.5, p * 5.0, p * 5.0 + TAU * 0.75, 40,
+				Color(c2.r, c2.g, c2.b, a * 0.9), 4.0)
+		"beam":
+			# Feixe sustentado em camadas: halo, corpo, nucleo branco,
+			# aneis de choque viajando e boca de impacto.
+			var grow: float = clampf(p / 0.10, 0.0, 1.0)
+			var end: Vector2 = from_pos.lerp(to_pos, grow)
+			var wobble: float = sin(p * 46.0 + seed_v) * 5.0
+			var half: float = (34.0 + wobble) * sc
+			var perp: Vector2 = Vector2(0, 1)
+			for layer in [[1.9, 0.20], [1.25, 0.45], [0.72, 0.85]]:
+				var hw: float = half * float(layer[0])
+				var col: Color = Color(c1.r, c1.g, c1.b, a * float(layer[1]))
+				draw_colored_polygon(PackedVector2Array([
+					from_pos - perp * hw * 0.45, end - perp * hw,
+					end + perp * hw, from_pos + perp * hw * 0.45]), col)
+			draw_line(from_pos, end, Color(1, 1, 1, a * 0.95), half * 0.62)
+			draw_circle(from_pos, half * 1.05, Color(c1.r, c1.g, c1.b, a * 0.8))
+			draw_circle(from_pos, half * 0.55, Color(1, 1, 1, a))
+			for i in 4:
+				var t_ring: float = fmod(p * 2.6 + float(i) * 0.25, 1.0)
+				var ring_pos: Vector2 = from_pos.lerp(end, t_ring)
+				var rr2: float = half * lerpf(0.7, 1.7, t_ring)
+				draw_arc(ring_pos, rr2, -PI * 0.5, PI * 0.5, 24,
+					Color(c2.r, c2.g, c2.b, a * 0.75), 4.5)
+			draw_circle(end, half * 1.5, Color(c1.r, c1.g, c1.b, a * 0.55))
+			draw_circle(end, half * 0.8, Color(1, 1, 1, a * 0.9))
+		"crescent":
+			# Onda crescente: lamina em lua viajando ate o alvo.
+			var pos: Vector2 = from_pos.lerp(to_pos, ease(p, -1.6))
+			var r3: float = 92.0 * sc
+			var pts: PackedVector2Array = PackedVector2Array()
+			for i in 25:
+				var ang2: float = lerpf(-1.25, 1.25, float(i) / 24.0)
+				pts.append(pos + Vector2(cos(ang2) * dir, sin(ang2)) * r3)
+			for i in range(24, -1, -1):
+				var ang3: float = lerpf(-1.25, 1.25, float(i) / 24.0)
+				pts.append(pos + Vector2(cos(ang3) * dir, sin(ang3)) * r3 * 0.55
+					- Vector2(dir * r3 * 0.30, 0))
+			draw_colored_polygon(pts, c1)
+			var edge: PackedVector2Array = PackedVector2Array()
+			for i in 25:
+				var ang4: float = lerpf(-1.25, 1.25, float(i) / 24.0)
+				edge.append(pos + Vector2(cos(ang4) * dir, sin(ang4)) * r3)
+			draw_polyline(edge, c2, 7.0 * sc)
+			draw_polyline(edge, Color(1, 1, 1, a * 0.85), 2.5)
+		"spiral", "fusion", "fusion_small", "black_orb", "clones_orb":
+			var pos2: Vector2 = from_pos.lerp(to_pos, ease(p, -1.4)) \
+				if kind != "clones_orb" else to_pos
+			var r4: float = (54.0 if kind in ["fusion", "clones_orb"] else 42.0) * sc
+			if kind == "clones_orb":
+				# Clones translucidos ao redor + esfera gigante no alvo.
+				for i in 5:
+					var ang5: float = float(i) * TAU / 5.0 + seed_v
+					var clone_pos: Vector2 = to_pos + Vector2(cos(ang5) * 150.0,
+						sin(ang5) * 46.0 + 66.0)
+					_draw_silhouette(clone_pos, 1.0, dir,
+						Color(1.0, 0.62, 0.18, a * 0.55))
+			if kind in ["fusion", "fusion_small"]:
+				var merge: float = clampf(p / 0.45, 0.0, 1.0)
+				var off: Vector2 = Vector2(dir * 66.0 * (1.0 - merge), -34.0 * (1.0 - merge))
+				draw_circle(pos2 - off, r4 * 0.62, Color(0.34, 0.78, 1.0, a * 0.9))
+				draw_circle(pos2 + off, r4 * 0.62, Color(1.0, 0.18, 0.29, a * 0.9))
+				if merge >= 1.0:
+					draw_circle(pos2, r4, Color(0.62, 0.24, 1.0, a * 0.92))
+					draw_circle(pos2, r4 * 0.55, Color(0.90, 0.75, 1.0, a))
+					draw_circle(pos2, r4 * 0.28, Color(1, 1, 1, a))
+			else:
+				draw_circle(pos2, r4, Color(c1.r, c1.g, c1.b, a * 0.85))
+				for i in 3: # bracos da espiral girando
+					var base_ang: float = p * 16.0 + float(i) * TAU / 3.0
+					var arm: PackedVector2Array = PackedVector2Array()
+					for k in 13:
+						var tt: float = float(k) / 12.0
+						var ang6: float = base_ang + tt * 2.4
+						arm.append(pos2 + Vector2(cos(ang6), sin(ang6)) * r4 * tt)
+					draw_polyline(arm, Color(1, 1, 1, a * 0.9), 5.0)
+				draw_circle(pos2, r4 * 0.30, Color(1, 1, 1, a))
+			draw_arc(pos2, r4 * 1.35, p * 9.0, p * 9.0 + TAU * 0.8, 44,
+				Color(c2.r, c2.g, c2.b, a * 0.9), 5.0)
+		"barrage":
+			# Metralhadora: punhos esticados em leque batendo no alvo.
+			for i in 9:
+				var phase: float = clampf(p * 1.6 - float(i) * 0.07, 0.0, 1.0)
+				if phase <= 0.0:
+					continue
+				var spread: float = (float(i) - 4.0) * 26.0
+				var fist: Vector2 = from_pos.lerp(
+					to_pos + Vector2(0, spread), ease(phase, -2.0))
+				draw_line(from_pos + Vector2(0, spread * 0.25), fist,
+					Color(c1.r, c1.g, c1.b, a * 0.75), 13.0)
+				_draw_fist(fist, dir, 1.0, c2)
+		"giant_fist", "stone_fist", "stone_fist_big", "charged_fist":
+			var fist2: Vector2 = from_pos.lerp(to_pos, ease(p, -2.2))
+			var fist_scale: float = (2.6 if kind == "giant_fist"
+				else (1.9 if kind == "stone_fist_big" else 1.35)) * sc
+			draw_line(from_pos, fist2, Color(c1.r, c1.g, c1.b, a * 0.8),
+				16.0 * fist_scale * 0.55)
+			_draw_fist(fist2, dir, fist_scale,
+				Color(0.55, 0.48, 0.42, a) if kind.begins_with("stone") else c2)
+			if p > 0.55:
+				draw_arc(to_pos, 90.0 * sc * (p - 0.4), 0, TAU, 44,
+					Color(c1.r, c1.g, c1.b, a * 0.8), 6.0)
+		"tornado", "demon_tornado":
+			var base: Vector2 = to_pos + Vector2(0, 92)
+			for i in 7:
+				var yy: float = base.y - float(i) * 34.0 * sc
+				var width: float = lerpf(46.0, 150.0, float(i) / 6.0) * sc
+				var sway: float = sin(p * 18.0 + float(i) * 1.1) * 26.0
+				draw_arc(Vector2(base.x + sway, yy), width,
+					PI * 0.05, PI * 0.95, 30,
+					Color(c1.r, c1.g, c1.b, a * 0.85), 9.0)
+				draw_arc(Vector2(base.x - sway, yy - 12), width * 0.8,
+					PI * 1.05, PI * 1.95, 30,
+					Color(1, 1, 1, a * 0.7), 5.0)
+			if kind == "demon_tornado":
+				# Aura demonica: chifres e olhos atras do tornado.
+				var head: Vector2 = to_pos + Vector2(0, -150.0 * sc)
+				draw_circle(head, 62.0 * sc, Color(0.10, 0.04, 0.20, a * 0.8))
+				for side in [-1.0, 1.0]:
+					draw_colored_polygon(PackedVector2Array([
+						head + Vector2(side * 34, -34) * sc,
+						head + Vector2(side * 88, -104) * sc,
+						head + Vector2(side * 58, -18) * sc]),
+						Color(c2.r, c2.g, c2.b, a * 0.9))
+					draw_circle(head + Vector2(side * 24, -6) * sc, 7.0,
+						Color(1.0, 0.2, 0.3, a))
+		"dragon":
+			# Dragao de chamas serpenteando ate o alvo.
+			var pts2: PackedVector2Array = PackedVector2Array()
+			var head_t: float = ease(p, -1.5)
+			for i in 33:
+				var tt2: float = float(i) / 32.0 * head_t
+				var pos3: Vector2 = from_pos.lerp(to_pos, tt2)
+				pos3.y += sin(tt2 * 12.0 + seed_v) * 44.0 * (1.0 - tt2 * 0.5)
+				pts2.append(pos3)
+			draw_polyline(pts2, Color(c1.r, c1.g, c1.b, a * 0.75), 34.0 * sc)
+			draw_polyline(pts2, Color(c2.r, c2.g, c2.b, a * 0.95), 17.0 * sc)
+			draw_polyline(pts2, Color(1, 1, 1, a * 0.9), 6.0)
+			if pts2.size() > 0:
+				var head2: Vector2 = pts2[pts2.size() - 1]
+				draw_circle(head2, 30.0 * sc, Color(c2.r, c2.g, c2.b, a))
+				draw_colored_polygon(PackedVector2Array([
+					head2 + Vector2(dir * 18, -16) * sc,
+					head2 + Vector2(dir * 74, 0) * sc,
+					head2 + Vector2(dir * 18, 16) * sc]),
+					Color(c1.r, c1.g, c1.b, a))
+				draw_circle(head2 + Vector2(dir * 8, -8) * sc, 5.0, Color(0.1, 0.05, 0.05, a))
+		"shadows":
+			# Exercito de sombras com adagas convergindo.
+			for i in 6:
+				var ang7: float = float(i) * TAU / 6.0 + seed_v
+				var start: Vector2 = to_pos + Vector2(cos(ang7) * 260.0,
+					sin(ang7) * 60.0 + 80.0)
+				var pos4: Vector2 = start.lerp(to_pos + Vector2(0, 66),
+					ease(clampf(p * 1.25, 0.0, 1.0), -1.8))
+				_draw_silhouette(pos4, 1.15, -signf(cos(ang7)) if cos(ang7) != 0.0 else dir,
+					Color(0.08, 0.05, 0.18, a * 0.92))
+				draw_line(pos4 + Vector2(0, -52), to_pos,
+					Color(c1.r, c1.g, c1.b, a * 0.8), 4.0)
+			draw_arc(to_pos + Vector2(0, 70), 150.0 * sc, 0, TAU, 48,
+				Color(c1.r, c1.g, c1.b, a * 0.7), 5.0)
+		"shrine", "shrine_cuts_small":
+			# Santuario: torii sombrio atras + grade de cortes invisiveis.
+			if kind == "shrine":
+				var base2: Vector2 = to_pos + Vector2(0, 96)
+				var dark: Color = Color(0.08, 0.03, 0.06, a * 0.92)
+				draw_rect(Rect2(base2.x - 190 * sc, base2.y - 300 * sc,
+					380 * sc, 26 * sc), dark)
+				draw_rect(Rect2(base2.x - 150 * sc, base2.y - 252 * sc,
+					300 * sc, 18 * sc), dark)
+				for side2 in [-1.0, 1.0]:
+					draw_rect(Rect2(base2.x + side2 * 140 * sc - 13 * sc,
+						base2.y - 300 * sc, 26 * sc, 300 * sc), dark)
+				draw_line(Vector2(base2.x - 190 * sc, base2.y - 300 * sc),
+					Vector2(base2.x + 190 * sc, base2.y - 300 * sc),
+					Color(c1.r, c1.g, c1.b, a), 4.0)
+			var cut_p: float = clampf((p - 0.18) / 0.6, 0.0, 1.0)
+			for i in 7:
+				var off2: float = (float(i) - 3.0) * 44.0 * sc
+				var len_cut: float = 300.0 * sc * cut_p
+				draw_line(to_pos + Vector2(off2 - len_cut * 0.5, -130 * sc),
+					to_pos + Vector2(off2 + len_cut * 0.5, 90 * sc),
+					Color(1, 1, 1, a * 0.95), 3.5)
+				draw_line(to_pos + Vector2(-170 * sc, off2 * 0.7 - 20),
+					to_pos + Vector2(170 * sc, off2 * 0.7 - 20),
+					Color(c1.r, c1.g, c1.b, a * 0.85), 3.0)
+		"transmutation", "spikes":
+			# Circulo de transmutacao no chao + espinhos de pedra.
+			var ground: Vector2 = to_pos + Vector2(0, 92)
+			draw_set_transform(ground, 0.0, Vector2(1.0, 0.30))
+			draw_arc(Vector2.ZERO, 150.0 * sc, 0, TAU, 56,
+				Color(c1.r, c1.g, c1.b, a), 5.0)
+			draw_arc(Vector2.ZERO, 112.0 * sc, p * 4.0, p * 4.0 + TAU, 48,
+				Color(c2.r, c2.g, c2.b, a * 0.9), 3.5)
+			for i in 6:
+				var ang8: float = float(i) * TAU / 6.0 + p * 2.0
+				draw_line(Vector2(cos(ang8), sin(ang8)) * 112.0 * sc,
+					Vector2(cos(ang8 + 2.1), sin(ang8 + 2.1)) * 112.0 * sc,
+					Color(c1.r, c1.g, c1.b, a * 0.8), 3.0)
+			draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+			var rise: float = ease(clampf(p / 0.4, 0.0, 1.0), -2.0)
+			for i in 7:
+				var x_off: float = (float(i) - 3.0) * 42.0 * sc
+				var spike_h: float = (150.0 - absf(float(i) - 3.0) * 22.0) * sc * rise
+				draw_colored_polygon(PackedVector2Array([
+					ground + Vector2(x_off - 20 * sc, 0),
+					ground + Vector2(x_off, -spike_h),
+					ground + Vector2(x_off + 20 * sc, 0)]),
+					Color(0.62, 0.55, 0.48, a))
+		"rupture", "rupture_small":
+			for i in 9: # rachaduras + fragmentos
+				var ang9: float = seed_v + float(i) * TAU / 9.0
+				var len_r: float = 170.0 * sc * ease(p, -1.8)
+				var mid: Vector2 = to_pos + Vector2(cos(ang9), sin(ang9)) * len_r * 0.55 \
+					+ Vector2(sin(seed_v + float(i) * 3.0) * 22.0, 0)
+				draw_polyline(PackedVector2Array([to_pos, mid,
+					to_pos + Vector2(cos(ang9), sin(ang9)) * len_r]),
+					Color(c1.r, c1.g, c1.b, a), 4.5)
+			draw_circle(to_pos, 44.0 * sc * p, Color(c2.r, c2.g, c2.b, a * 0.8))
+			draw_circle(to_pos, 20.0 * sc * p, Color(1, 1, 1, a))
+		"eclipse":
+			draw_circle(to_pos + Vector2(0, -60), 96.0 * sc,
+				Color(0.03, 0.02, 0.08, a * 0.95))
+			draw_arc(to_pos + Vector2(0, -60), 104.0 * sc, p * 3.0,
+				p * 3.0 + TAU * 0.85, 56, Color(c1.r, c1.g, c1.b, a), 7.0)
+			for i in 8:
+				var ang10: float = float(i) * TAU / 8.0 + p * 2.0
+				draw_line(to_pos + Vector2(cos(ang10), sin(ang10)) * 110.0 * sc
+					+ Vector2(0, -60),
+					to_pos + Vector2(cos(ang10), sin(ang10)) * 170.0 * sc
+					+ Vector2(0, -60), Color(c1.r, c1.g, c1.b, a * 0.8), 5.0)
+		"quake", "quake_small", "impact_ring":
+			var ground2: Vector2 = to_pos + Vector2(0, 92)
+			for i in 3:
+				var rr3: float = (60.0 + float(i) * 70.0) * sc * ease(p, -1.6)
+				draw_set_transform(ground2, 0.0, Vector2(1.0, 0.26))
+				draw_arc(Vector2.ZERO, rr3, 0, TAU, 52,
+					Color(c1.r, c1.g, c1.b, a * (0.95 - 0.25 * float(i))), 8.0)
+				draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+			for i in 8:
+				var x_off2: float = (float(i) - 3.5) * 38.0 * sc
+				var rock_h: float = 60.0 * sc * ease(p, -2.0) \
+					* (1.0 - absf(float(i) - 3.5) * 0.12)
+				draw_colored_polygon(PackedVector2Array([
+					ground2 + Vector2(x_off2 - 16, 0),
+					ground2 + Vector2(x_off2, -rock_h),
+					ground2 + Vector2(x_off2 + 16, 0)]),
+					Color(c2.r, c2.g, c2.b, a * 0.9))
+		"air_cannon", "air_cannon_small":
+			# Um soco so: canhao de ar em aneis + rachadura de tela.
+			for i in 5:
+				var t_ring2: float = clampf(p * 1.5 - float(i) * 0.12, 0.0, 1.0)
+				if t_ring2 <= 0.0:
+					continue
+				var ring_pos2: Vector2 = from_pos.lerp(to_pos, t_ring2)
+				draw_arc(ring_pos2, lerpf(18.0, 120.0, t_ring2) * sc,
+					-PI * 0.55, PI * 0.55, 32,
+					Color(1, 1, 1, a * (1.0 - t_ring2 * 0.6)), 7.0)
+			if p > 0.45:
+				for i in 7:
+					var ang11: float = seed_v + float(i) * TAU / 7.0
+					draw_line(to_pos, to_pos + Vector2(cos(ang11), sin(ang11))
+						* 210.0 * sc * (p - 0.4),
+						Color(1, 1, 1, a * 0.85), 3.0)
+		"silver", "silver_dash":
+			# Aura prateada em chamas + rajada de golpes instintivos.
+			var aura_base: Vector2 = from_pos + Vector2(0, 92)
+			for i in 9:
+				var x_off3: float = (float(i) - 4.0) * 17.0
+				var flame_h: float = (170.0 - absf(float(i) - 4.0) * 20.0) * sc \
+					* (0.85 + 0.3 * sin(p * 22.0 + float(i) * 1.7))
+				draw_colored_polygon(PackedVector2Array([
+					aura_base + Vector2(x_off3 - 15, 0),
+					aura_base + Vector2(x_off3 + sin(p * 18.0 + float(i)) * 12.0,
+						-flame_h),
+					aura_base + Vector2(x_off3 + 15, 0)]),
+					Color(c1.r, c1.g, c1.b, a * 0.55))
+			for i in 7:
+				var phase2: float = clampf(p * 1.7 - float(i) * 0.09, 0.0, 1.0)
+				if phase2 <= 0.0:
+					continue
+				var off3: Vector2 = Vector2(sin(seed_v + float(i) * 2.4) * 70.0,
+					cos(seed_v + float(i) * 1.9) * 60.0)
+				var hit_pos: Vector2 = to_pos + off3 * (1.0 - phase2)
+				draw_line(hit_pos - Vector2(dir * 90.0, 30.0), hit_pos,
+					Color(1, 1, 1, a), 6.0)
+				draw_circle(hit_pos, 13.0, Color(c2.r, c2.g, c2.b, a))
+		"shuriken", "ki_rain":
+			for i in 14:
+				var fall: float = clampf(p * 1.35 - float(i % 5) * 0.09, 0.0, 1.0)
+				if fall <= 0.0:
+					continue
+				var x_off4: float = (float(i) - 6.5) * 34.0 * sc
+				var start2: Vector2 = to_pos + Vector2(x_off4 - dir * 130.0, -330.0)
+				var pos5: Vector2 = start2.lerp(to_pos + Vector2(x_off4 * 0.6, 30),
+					ease(fall, -1.7))
+				if kind == "shuriken":
+					for k in 4:
+						var ang12: float = p * 24.0 + float(k) * PI * 0.5
+						draw_line(pos5, pos5 + Vector2(cos(ang12), sin(ang12)) * 20.0,
+							Color(c1.r, c1.g, c1.b, a), 6.0)
+					draw_circle(pos5, 5.0, Color(1, 1, 1, a))
+				else:
+					draw_line(pos5 - Vector2(dir * 36.0, -64.0), pos5,
+						Color(c1.r, c1.g, c1.b, a * 0.8), 9.0)
+					draw_circle(pos5, 11.0, Color(c2.r, c2.g, c2.b, a))
+					draw_circle(pos5, 5.0, Color(1, 1, 1, a))
+		"ki_orbs", "bio_wave":
+			for i in 6:
+				var phase3: float = clampf(p * 1.45 - float(i) * 0.08, 0.0, 1.0)
+				if phase3 <= 0.0:
+					continue
+				var spread2: Vector2 = Vector2(0, (float(i) - 2.5) * 34.0)
+				var pos6: Vector2 = from_pos.lerp(to_pos + spread2 * 0.7,
+					ease(phase3, -1.6))
+				pos6.y += sin(phase3 * PI) * (float(i) - 2.5) * 16.0
+				draw_circle(pos6, 19.0 * sc, Color(c1.r, c1.g, c1.b, a * 0.85))
+				draw_circle(pos6, 9.0 * sc, Color(1, 1, 1, a))
+				draw_line(pos6 - Vector2(dir * 52.0, 0), pos6,
+					Color(c1.r, c1.g, c1.b, a * 0.55), 8.0)
+		"spin_slash", "blade_dance", "blade_dance_small", "dash_slash", \
+				"shadow_dagger", "captain_slash":
+			var center2: Vector2 = to_pos
+			var count: int = 8 if kind.begins_with("blade") else 4
+			for i in count:
+				var phase4: float = clampf(p * 1.6 - float(i) * 0.08, 0.0, 1.0)
+				if phase4 <= 0.0:
+					continue
+				var ang13: float = seed_v + float(i) * 1.35 + phase4 * 2.6
+				var r5: float = 105.0 * sc
+				var pts3: PackedVector2Array = PackedVector2Array()
+				for k in 13:
+					var aa: float = ang13 + (float(k) / 12.0 - 0.5) * 1.7
+					pts3.append(center2 + Vector2(cos(aa) * dir, sin(aa)) * r5)
+				draw_polyline(pts3, Color(c1.r, c1.g, c1.b, a * 0.9), 10.0)
+				draw_polyline(pts3, Color(1, 1, 1, a * 0.9), 3.5)
+		_:
+			draw_circle(to_pos, 60.0 * sc * p, Color(c1.r, c1.g, c1.b, a * 0.8))
+
+
+func _draw_fist(pos: Vector2, dir: float, fist_scale: float, color: Color) -> void:
+	var r: float = 26.0 * fist_scale
+	draw_circle(pos, r, color)
+	for i in 4: # dedos
+		draw_circle(pos + Vector2(dir * r * 0.82,
+			(float(i) - 1.5) * r * 0.48), r * 0.34, color)
+	draw_arc(pos, r * 0.72, -1.1, 1.1, 20,
+		Color(0.25, 0.12, 0.08, color.a * 0.55), 3.5)
+
+
+func _draw_silhouette(feet: Vector2, sil_scale: float, dir: float,
+		color: Color) -> void:
+	# Figura humanoide simples (clone/sombra): cabeca, tronco, pernas.
+	var h: float = 118.0 * sil_scale
+	draw_circle(feet + Vector2(0, -h), 15.0 * sil_scale, color)
+	draw_colored_polygon(PackedVector2Array([
+		feet + Vector2(-17, -h + 12) * sil_scale,
+		feet + Vector2(17, -h + 12) * sil_scale,
+		feet + Vector2(11, -h * 0.42) * sil_scale,
+		feet + Vector2(-11, -h * 0.42) * sil_scale]), color)
+	for side in [-1.0, 1.0]:
+		draw_line(feet + Vector2(side * 8, -h * 0.42) * sil_scale,
+			feet + Vector2(side * 15, 0) * sil_scale, color, 11.0 * sil_scale)
+		draw_line(feet + Vector2(side * 14, -h + 22) * sil_scale,
+			feet + Vector2(dir * 34, -h * 0.55) * sil_scale, color, 9.0 * sil_scale)
+	draw_circle(feet + Vector2(dir * 6, -h - 2) * sil_scale, 3.2,
+		Color(1.0, 0.25, 0.3, color.a))

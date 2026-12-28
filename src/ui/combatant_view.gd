@@ -14,7 +14,7 @@ const PlaceholderScene: PackedScene = preload("res://scenes/hero_placeholder.tsc
 const VIEW_W: float = 252.0
 const VIEW_H: float = 342.0
 const ARROW_ZONE: float = 34.0
-const PLATE_H: float = 62.0
+const PLATE_H: float = 76.0
 
 var uid: String = ""
 var hero_id: String = ""
@@ -59,15 +59,27 @@ func setup(combatant: Dictionary, display_scale: float) -> void:
 	add_child(_hero_node)
 	_hero_node.set_hero(hero, is_enemy)
 	# Placa: nome + classe, HP e energia com número dentro.
-	_plate = UiKit.panel(Color(0.05, 0.05, 0.14, 0.88), UiKit.rarity_color(String(hero["rarity"])), 2, 12, 9, 5)
-	_plate.position = Vector2((VIEW_W - 238.0) * 0.5, ARROW_ZONE)
-	_plate.size = Vector2(238, PLATE_H)
+	# Painel de status neo-fantasy: retrato a esquerda, nome + icone de
+	# elemento, HP segmentado inclinado e carga de ultimate.
+	_plate = UiKit.panel(Color(0.02, 0.045, 0.09, 0.92), UiKit.rarity_color(String(hero["rarity"])), 2, 8, 7, 5)
+	_plate.position = Vector2((VIEW_W - 246.0) * 0.5, ARROW_ZONE)
+	_plate.size = Vector2(246, PLATE_H)
 	_plate.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_plate)
+	var plate_row: HBoxContainer = HBoxContainer.new()
+	plate_row.add_theme_constant_override("separation", 7)
+	plate_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_plate.add_child(plate_row)
+	var plate_portrait: PanelContainer = UiKit.portrait_frame(
+		String(combatant["hero_id"]), 52, is_enemy)
+	plate_portrait.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	plate_row.add_child(plate_portrait)
 	var box: VBoxContainer = VBoxContainer.new()
 	box.add_theme_constant_override("separation", 2)
+	box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	box.alignment = BoxContainer.ALIGNMENT_CENTER
 	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_plate.add_child(box)
+	plate_row.add_child(box)
 	var name_row: HBoxContainer = HBoxContainer.new()
 	name_row.add_theme_constant_override("separation", 8)
 	name_row.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -79,8 +91,11 @@ func setup(combatant: Dictionary, display_scale: float) -> void:
 	_name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	name_row.add_child(_name_label)
-	name_row.add_child(UiKit.element_pill(String(combatant.get("element",
-		hero.get("element", "terra"))), 11))
+	name_row.add_child(UiKit.icon_chip(
+		GameData.element_icon(String(combatant.get("element",
+			hero.get("element", "terra")))),
+		UiKit.element_color(String(combatant.get("element",
+			hero.get("element", "terra")))), 24, 13))
 	_hp_bar = UiKit.stat_bar(int(combatant["hp"]), int(combatant["max_hp"]),
 		UiKit.hp_color(1.0), 17.0, "", 13)
 	box.add_child(_hp_bar)
@@ -95,9 +110,9 @@ func setup(combatant: Dictionary, display_scale: float) -> void:
 	_status_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_status_row)
 	_tag_label = UiKit.label("", 16, Color.html("#ff5a5a"), 6)
-	_tag_label.position = Vector2(0, ARROW_ZONE + PLATE_H + 27.0)
-	_tag_label.size = Vector2(VIEW_W, 24)
-	_tag_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_tag_label.position = Vector2(6, 4)
+	_tag_label.size = Vector2(VIEW_W - 12, 24)
+	_tag_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	add_child(_tag_label)
 	mouse_filter = Control.MOUSE_FILTER_STOP if is_enemy else Control.MOUSE_FILTER_IGNORE
 	update_state(combatant, false, false, false, "")
@@ -127,7 +142,9 @@ func update_state(c: Dictionary, is_current: bool, is_target: bool,
 	UiKit.set_stat_bar(_hp_bar, hp, max_hp,
 		UiKit.hp_color(float(hp) / float(maxi(1, max_hp))),
 		"HP %d/%d" % [hp, max_hp])
-	var energy_fill: Color = UiKit.GOLD if energy >= 100 else Color.html("#3fa7ff")
+	# Carga de ultimate rosa -> dourado (referencia), azul enquanto carrega.
+	var energy_fill: Color = UiKit.GOLD if energy >= 100 else \
+		Color.html("#ff4a9a").lerp(Color.html("#3fa7ff"), 1.0 - float(energy) / 100.0)
 	UiKit.set_stat_bar(_energy_bar, energy, 100, energy_fill,
 		"ULTIMATE PRONTO!" if energy >= 100 else "%d" % energy)
 	# Placa dourada e maior destaque em quem age agora.
@@ -136,8 +153,8 @@ func update_state(c: Dictionary, is_current: bool, is_target: bool,
 	if _is_target:
 		border = Color.html("#ff4a4a")
 	_plate.add_theme_stylebox_override("panel", UiKit.panel_style(
-		Color(0.16, 0.12, 0.05, 0.94) if _is_current else Color(0.05, 0.05, 0.14, 0.88),
-		border, 3 if (_is_current or _is_target) else 2, 12, 9, 5))
+		Color(0.16, 0.11, 0.02, 0.94) if _is_current else Color(0.02, 0.045, 0.09, 0.92),
+		border, 3 if (_is_current or _is_target) else 2, 8, 7, 5))
 	_name_label.add_theme_color_override("font_color",
 		UiKit.GOLD if _is_current else (Color(0.65, 0.65, 0.72) if not _alive else Color.WHITE))
 	if not _alive:
