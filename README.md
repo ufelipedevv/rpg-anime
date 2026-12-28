@@ -1,8 +1,8 @@
-# RPG ANIME — Lendas em Turnos (v1.4)
+# RPG ANIME — Lendas em Turnos (v1.5)
 
 Jogo de fã **gratuito, sem monetização**, nomes fictícios. Godot **4.3.stable**
 (as skills instaladas miram 4.7/4.8 — aqui não se usa sintaxe/API mais nova).
-Publicado em https://ufelipedevv.github.io/rpg-anime/?v=1.4
+Publicado em https://ufelipedevv.github.io/rpg-anime/?v=1.5
 
 História básica, como o Felipe pediu: heróis de vários mundos reunidos numa
 arena contra chefões cada vez mais fortes. Monte a equipe, fique forte e suba.
@@ -14,6 +14,21 @@ assíncrona com amigos, co-op) sem refazer a base — online **não** entra agor
 > ("Padroniza") e o lote com os outros 23 personagens no mesmo dia
 > ("Integra tudo e tente fazer o melhor jogo de turnos"). VFX foi isentado
 > de aprovação prévia.
+
+## O que mudou na v1.5 (correcoes do veredito do Felipe na v1.4)
+- Sprites dos 8 originais (Tetsu, Hana, Mira, Zara, Niko, Luna, Renzo,
+  Kaito) substituidos por sprites MUGEN profissionais reconheciveis
+  (regra do Felipe: nunca personagem desenhado por codigo), na grade do
+  elenco com escala inteira NEAREST na exibicao. Packs de fa usados:
+  Alphonse Elric (InSeph, edit Dark Night), Mitsuri Kanroji (Soulfire),
+  Juvia JUS (Mikel8888, edit Faceshield Ninja), Konan (Lemonstream),
+  Senku (Soulfire), Sailor Neptune (NapoleonJonamite), Natsu (MisterJao)
+  e Muichiro Tokito (mysh_2002). Nomes exibidos continuam ficticios.
+- Fonte pixel maior e legivel no celular: display nunca abaixo de 16,
+  botao com piso 24, texto nunca abaixo de 20; abreviacoes e placas
+  ajustadas para nada cortar.
+- Dialogo corrigido: toque em qualquer lugar avanca (1o toque completa a
+  fala digitando, 2o avanca), com teste de toque simulado.
 
 ## O que mudou na v1.4 (identidade pixel + cartas + elenco novo)
 

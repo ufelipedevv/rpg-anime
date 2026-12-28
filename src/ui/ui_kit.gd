@@ -32,13 +32,14 @@ static func rarity_color(rarity: String) -> Color:
 	return Color.html(String(GameData.RARITIES.get(rarity, {}).get("color", "#9aa0a6")))
 
 
-## Fonte pixel (v1.4): display=Press Start 2P (so multiplos de 8),
-## texto=VT323. Os tamanhos pedidos pelo layout antigo sao mapeados
-## aqui, num lugar so, para nenhuma tela estourar com a fonte nova.
+## Fonte pixel (v1.5, correcao do Felipe): a v1.4 encolhia o display
+## (fator 0.58) e botao virava rotulo de 8-16px, ilegivel no moto g05.
+## Agora display nunca abaixo de 16 (rotulo) e botao tem piso 24;
+## texto VT323 nunca abaixo de 20.
 static func pixel_size(font_size: int, display: bool) -> int:
 	if display:
-		return clampi(int(round(float(font_size) * 0.58 / 8.0)) * 8, 8, 48)
-	return clampi(int(round(float(font_size) * 1.30)), 16, 40)
+		return clampi(int(round(float(font_size) * 0.90 / 8.0)) * 8, 16, 48)
+	return clampi(int(round(float(font_size) * 1.38)), 20, 34)
 
 
 static func label(text: String, font_size: int = 20, color: Color = INK,
@@ -95,21 +96,21 @@ static func big_button(text: String, base_color: Color, font_size: int = 24,
 	button.custom_minimum_size = Vector2(0, min_height)
 	if PixelFont.display() != null:
 		button.add_theme_font_override("font", PixelFont.display())
-	button.add_theme_font_size_override("font_size", pixel_size(font_size, true))
+	button.add_theme_font_size_override("font_size", maxi(pixel_size(font_size, true), 24))
 	button.add_theme_color_override("font_color", Color.WHITE)
 	button.add_theme_color_override("font_hover_color", Color.WHITE)
 	button.add_theme_color_override("font_pressed_color", Color.WHITE)
 	button.add_theme_color_override("font_disabled_color", Color(1, 1, 1, 0.55))
 	button.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.55))
-	button.add_theme_constant_override("outline_size", 6)
+	button.add_theme_constant_override("outline_size", 3)
 	# Neo-fantasy: fundo escuro translucido tingido da cor da acao, borda
 	# fina brilhante (na referencia o botao e escuro, a cor mora na borda).
 	var dark_bg: Color = Color(0.020, 0.045, 0.090, 0.94).lerp(
 		Color(base_color.r, base_color.g, base_color.b, 0.94), 0.38)
 	var normal: StyleBoxFlat = panel_style(dark_bg,
 		base_color.lightened(0.30), 2, 10)
-	normal.content_margin_left = 18
-	normal.content_margin_right = 18
+	normal.content_margin_left = 10
+	normal.content_margin_right = 10
 	normal.content_margin_top = 8
 	normal.content_margin_bottom = 8
 	var hover: StyleBoxFlat = normal.duplicate()
@@ -265,7 +266,7 @@ class NeoBar:
 		l.text = t
 		if PixelFont.display() != null:
 			l.add_theme_font_override("font", PixelFont.display())
-		l.add_theme_font_size_override("font_size", clampi(int(round(float(fs) * 0.58 / 8.0)) * 8, 8, 48))
+		l.add_theme_font_size_override("font_size", clampi(int(round(float(fs) * 0.90 / 8.0)) * 8, 16, 48))
 		l.add_theme_color_override("font_color", c)
 		l.add_theme_color_override("font_outline_color", Color(0.02, 0.02, 0.08, 0.95))
 		l.add_theme_constant_override("outline_size", 5)
@@ -377,7 +378,7 @@ class NeoChevron:
 		l.text = t
 		if PixelFont.display() != null:
 			l.add_theme_font_override("font", PixelFont.display())
-		l.add_theme_font_size_override("font_size", clampi(int(round(float(fs) * 0.58 / 8.0)) * 8, 8, 48))
+		l.add_theme_font_size_override("font_size", clampi(int(round(float(fs) * 0.90 / 8.0)) * 8, 16, 48))
 		l.add_theme_color_override("font_color", c)
 		l.add_theme_color_override("font_outline_color", Color(0.02, 0.02, 0.08, 0.95))
 		l.add_theme_constant_override("outline_size", 5)
@@ -609,7 +610,7 @@ static func gold_button(text: String, font_size: int = 40,
 	button.custom_minimum_size = Vector2(0, min_height)
 	if PixelFont.display() != null:
 		button.add_theme_font_override("font", PixelFont.display())
-	button.add_theme_font_size_override("font_size", pixel_size(font_size, true))
+	button.add_theme_font_size_override("font_size", maxi(pixel_size(font_size, true), 24))
 	var ink: Color = Color(0.05, 0.07, 0.22)
 	button.add_theme_color_override("font_color", ink)
 	button.add_theme_color_override("font_hover_color", ink)
@@ -773,11 +774,11 @@ class HeroCard:
 		_name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		_name_label.clip_text = true
 		add_child(_name_label)
-		_sub_label = _mk_label(sub_text, 8, Color.html("#f5b921"))
+		_sub_label = _mk_label(sub_text, 20, Color.html("#f5b921"), true)
 		_sub_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		_sub_label.clip_text = true
 		add_child(_sub_label)
-		_tag_label = _mk_label(tag_text, 8, Color.html("#aebadd"))
+		_tag_label = _mk_label(tag_text, 20, Color.html("#aebadd"), true)
 		_tag_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		add_child(_tag_label)
 		resized.connect(_layout)
@@ -787,16 +788,17 @@ class HeroCard:
 	func _ready() -> void:
 		_layout()
 
-	func _mk_label(text: String, font_size: int, color: Color) -> Label:
+	func _mk_label(text: String, font_size: int, color: Color, body: bool = false) -> Label:
 		var l: Label = Label.new()
 		l.text = text
 		var pf: GDScript = load("res://src/ui/pixel_font_data.gd")
-		if pf.display() != null:
-			l.add_theme_font_override("font", pf.display())
+		var fnt: Font = pf.body() if body else pf.display()
+		if fnt != null:
+			l.add_theme_font_override("font", fnt)
 		l.add_theme_font_size_override("font_size", font_size) # ja em px pixel
 		l.add_theme_color_override("font_color", color)
 		l.add_theme_color_override("font_outline_color", Color(0.02, 0.02, 0.08, 0.95))
-		l.add_theme_constant_override("outline_size", 4)
+		l.add_theme_constant_override("outline_size", 2)
 		l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		return l
 
@@ -805,17 +807,17 @@ class HeroCard:
 			return
 		var w: float = size.x
 		var h: float = size.y
-		var plate_h: float = clampf(h * 0.40, 48.0, 88.0)
+		var plate_h: float = clampf(h * 0.50, 64.0, 100.0)
 		_sprite.custom_minimum_size = Vector2.ZERO
 		_sprite.clip_contents = true
 		_sprite.position = Vector2(6, 2)
 		_sprite.size = Vector2(w - 12, h - plate_h - 4)
 		_name_label.position = Vector2(4, h - plate_h + 2)
 		_name_label.size = Vector2(w - 8, 22)
-		_sub_label.position = Vector2(4, h - plate_h + 25)
-		_sub_label.size = Vector2(w - 8, 14)
-		_tag_label.position = Vector2(4, h - 16)
-		_tag_label.size = Vector2(w - 8, 14)
+		_sub_label.position = Vector2(4, h - plate_h + 24)
+		_sub_label.size = Vector2(w - 8, 20)
+		_tag_label.position = Vector2(4, h - 22)
+		_tag_label.size = Vector2(w - 8, 20)
 		queue_redraw()
 
 	func set_face_down(down: bool) -> void:

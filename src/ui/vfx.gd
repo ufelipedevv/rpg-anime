@@ -544,7 +544,7 @@ func _build_cutin() -> void:
 	_cutin_subtitle = Label.new()
 	if PixelFont.display() != null:
 		_cutin_subtitle.add_theme_font_override("font", PixelFont.display())
-	_cutin_subtitle.add_theme_font_size_override("font_size", 16)
+	_cutin_subtitle.add_theme_font_size_override("font_size", 24)
 	_cutin_subtitle.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
 	_cutin_subtitle.add_theme_constant_override("outline_size", 8)
 	_cutin_root.add_child(_cutin_subtitle)
@@ -644,7 +644,7 @@ func _float_text(pos: Vector2, text: String, color: Color, font_size: int) -> vo
 		slot = _damage_labels[0]
 	var label: Label = slot["label"]
 	label.text = text
-	label.add_theme_font_size_override("font_size", clampi(int(round(float(font_size) * 0.72 / 8.0)) * 8, 16, 40))
+	label.add_theme_font_size_override("font_size", clampi(int(round(float(font_size) * 0.90 / 8.0)) * 8, 24, 40))
 	label.add_theme_color_override("font_color", color)
 	slot["pos"] = pos + Vector2(0, -60)
 	label.size = label.get_minimum_size()

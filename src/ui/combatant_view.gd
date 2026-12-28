@@ -15,7 +15,7 @@ const PlaceholderScene: PackedScene = preload("res://scenes/hero_placeholder.tsc
 const VIEW_W: float = 252.0
 const VIEW_H: float = 342.0
 const ARROW_ZONE: float = 34.0
-const PLATE_H: float = 76.0
+const PLATE_H: float = 88.0
 
 var uid: String = ""
 var hero_id: String = ""
@@ -72,7 +72,7 @@ func setup(combatant: Dictionary, display_scale: float) -> void:
 	plate_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_plate.add_child(plate_row)
 	var plate_portrait: PanelContainer = UiKit.portrait_frame(
-		String(combatant["hero_id"]), 52, is_enemy)
+		String(combatant["hero_id"]), 38, is_enemy)
 	plate_portrait.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	plate_row.add_child(plate_portrait)
 	var box: VBoxContainer = VBoxContainer.new()
@@ -87,7 +87,7 @@ func setup(combatant: Dictionary, display_scale: float) -> void:
 	name_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	box.add_child(name_row)
 	_name_label = UiKit.label("%s · Nv %d" % [GameData.short_name(hero_id),
-		int(combatant.get("level", 1))], 14, Color.WHITE, 4, true)
+		int(combatant.get("level", 1))], 17, Color.WHITE, 3, false)
 	_name_label.clip_text = true
 	_name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -98,10 +98,10 @@ func setup(combatant: Dictionary, display_scale: float) -> void:
 		UiKit.element_color(String(combatant.get("element",
 			hero.get("element", "terra")))), 24, 13))
 	_hp_bar = UiKit.stat_bar(int(combatant["hp"]), int(combatant["max_hp"]),
-		UiKit.hp_color(1.0), 17.0, "", 13)
+		UiKit.hp_color(1.0), 20.0, "", 13)
 	box.add_child(_hp_bar)
 	_energy_bar = UiKit.stat_bar(int(combatant["energy"]), 100,
-		Color.html("#3fa7ff"), 11.0, "", 10)
+		Color.html("#3fa7ff"), 16.0, "", 12)
 	box.add_child(_energy_bar)
 	# Fraqueza legivel num relance (v1.4): elemento que bate neste.
 	var my_element: String = String(combatant.get("element",
@@ -115,8 +115,8 @@ func setup(combatant: Dictionary, display_scale: float) -> void:
 			Color(0.10, 0.03, 0.03, 0.92),
 			UiKit.element_color(weak_to), 2, 0, 6, 2)
 		weak_chip.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		weak_chip.position = Vector2(VIEW_W - 118, ARROW_ZONE + PLATE_H + 3.0)
-		weak_chip.size = Vector2(112, 24)
+		weak_chip.position = Vector2(VIEW_W - 156, ARROW_ZONE + PLATE_H + 3.0)
+		weak_chip.size = Vector2(150, 28)
 		add_child(weak_chip)
 		var weak_label: Label = UiKit.label("FRACO: " + GameData.element_name(weak_to).to_upper(),
 			12, Color.WHITE, 3, true)
@@ -166,7 +166,7 @@ func update_state(c: Dictionary, is_current: bool, is_target: bool,
 	var energy_fill: Color = UiKit.GOLD if energy >= 100 else \
 		Color.html("#ff4a9a").lerp(Color.html("#3fa7ff"), 1.0 - float(energy) / 100.0)
 	UiKit.set_stat_bar(_energy_bar, energy, 100, energy_fill,
-		"ULTIMATE PRONTO!" if energy >= 100 else "%d" % energy)
+		"ULT PRONTO!" if energy >= 100 else "%d" % energy)
 	# Placa dourada e maior destaque em quem age agora.
 	var hero: Dictionary = GameData.get_hero(hero_id)
 	var border: Color = UiKit.GOLD if _is_current else UiKit.rarity_color(String(hero["rarity"]))

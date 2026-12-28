@@ -5241,10 +5241,10 @@
     44,
     70
    ],
-   "idle_height_px": 59,
+   "idle_height_px": 58,
    "idle_base_px": 3,
    "scale": 3.0,
-   "target_height_px": 177,
+   "target_height_px": 174,
    "animations": {
     "idle": {
      "loop": true,
@@ -5396,10 +5396,10 @@
     44,
     70
    ],
-   "idle_height_px": 61,
+   "idle_height_px": 56,
    "idle_base_px": 3,
    "scale": 3.0,
-   "target_height_px": 183,
+   "target_height_px": 168,
    "animations": {
     "idle": {
      "loop": true,
@@ -5551,10 +5551,10 @@
     44,
     70
    ],
-   "idle_height_px": 59,
+   "idle_height_px": 56,
    "idle_base_px": 3,
    "scale": 3.0,
-   "target_height_px": 177,
+   "target_height_px": 168,
    "animations": {
     "idle": {
      "loop": true,
@@ -5706,10 +5706,10 @@
     44,
     70
    ],
-   "idle_height_px": 62,
+   "idle_height_px": 58,
    "idle_base_px": 3,
    "scale": 3.0,
-   "target_height_px": 186,
+   "target_height_px": 174,
    "animations": {
     "idle": {
      "loop": true,
@@ -5861,10 +5861,10 @@
     44,
     70
    ],
-   "idle_height_px": 57,
+   "idle_height_px": 56,
    "idle_base_px": 3,
    "scale": 3.0,
-   "target_height_px": 171,
+   "target_height_px": 168,
    "animations": {
     "idle": {
      "loop": true,
@@ -6016,10 +6016,10 @@
     44,
     70
    ],
-   "idle_height_px": 61,
+   "idle_height_px": 58,
    "idle_base_px": 3,
    "scale": 3.0,
-   "target_height_px": 183,
+   "target_height_px": 174,
    "animations": {
     "idle": {
      "loop": true,
@@ -6171,10 +6171,10 @@
     44,
     70
    ],
-   "idle_height_px": 61,
+   "idle_height_px": 58,
    "idle_base_px": 3,
    "scale": 3.0,
-   "target_height_px": 183,
+   "target_height_px": 174,
    "animations": {
     "idle": {
      "loop": true,
@@ -6326,10 +6326,10 @@
     44,
     70
    ],
-   "idle_height_px": 63,
+   "idle_height_px": 56,
    "idle_base_px": 3,
    "scale": 3.0,
-   "target_height_px": 189,
+   "target_height_px": 168,
    "animations": {
     "idle": {
      "loop": true,
