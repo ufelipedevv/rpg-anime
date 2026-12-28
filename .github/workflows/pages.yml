@@ -47,7 +47,10 @@ jobs:
           ./godot --version
 
       - name: Importar o projeto
-        run: ./godot --headless --import || true
+        run: ./godot --headless --import
+
+      - name: Testar regras do jogo
+        run: ./godot --headless --path . --script res://tests/test_core.gd
 
       - name: Exportar para Web (single-thread)
         run: |

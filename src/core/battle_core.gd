@@ -377,6 +377,11 @@ func apply_action(actor_uid: String, kind: String, target_uid: String = "") -> D
 	var hero_id: String = String(actor["hero_id"])
 	var ability: Dictionary = GameData.ability_for_kind(hero_id, kind)
 	var events: Array = []
+	var targets: Array = []
+	if kind != "defend":
+		targets = _resolve_targets(actor, ability, target_uid)
+		if targets.is_empty():
+			return {"ok": false, "error": "sem_alvo", "events": [], "winner": winner}
 	actor["energy"] = clampi(int(actor["energy"]) - int(ability["energy_cost"]) + int(ability["energy_gain"]), 0, MAX_ENERGY)
 	action_count += 1
 
@@ -387,9 +392,6 @@ func apply_action(actor_uid: String, kind: String, target_uid: String = "") -> D
 			"technique": GameData.technique_name(hero_id, kind),
 		})
 	else:
-		var targets: Array = _resolve_targets(actor, ability, target_uid)
-		if targets.is_empty():
-			return {"ok": false, "error": "sem_alvo", "events": [], "winner": winner}
 		var is_area: bool = String(ability["target"]) == "all_enemies"
 		var actor_team: String = String(actor["team"])
 		var foe_team: String = "enemy" if actor_team == "player" else "player"
@@ -520,6 +522,13 @@ func apply_action(actor_uid: String, kind: String, target_uid: String = "") -> D
 				rng.randf_range(VARIANCE_MIN, VARIANCE_MAX), false,
 				bool(duo_target["defending"]), duo_mult,
 				1.0 + combo_bonus(String(actor["team"])))
+			var duo_absorbed: int = mini(shield_hp_of(duo_target), duo_amount)
+			if duo_absorbed > 0:
+				var shield_entry: Dictionary = duo_target["statuses"]["escudo"]
+				shield_entry["shield_hp"] = int(shield_entry["shield_hp"]) - duo_absorbed
+				if int(shield_entry["shield_hp"]) <= 0:
+					(duo_target["statuses"] as Dictionary).erase("escudo")
+			duo_amount -= duo_absorbed
 			duo_target["hp"] = maxi(0, int(duo_target["hp"]) - duo_amount)
 			if int(duo_target["hp"]) <= 0:
 				duo_target["alive"] = false
@@ -529,10 +538,23 @@ func apply_action(actor_uid: String, kind: String, target_uid: String = "") -> D
 				"partner_name": String(partner["name"]),
 				"target_uid": String(duo_target["uid"]),
 				"target_name": String(duo_target["name"]),
-				"amount": duo_amount, "element_mult": duo_mult,
+				"amount": duo_amount, "absorbed": duo_absorbed,
+				"element_mult": duo_mult,
+				"target_hp": int(duo_target["hp"]),
+				"target_max_hp": int(duo_target["max_hp"]),
 				"technique": "Técnica em Dupla"})
 			if not bool(duo_target["alive"]):
 				events.append({"type": "defeated",
+					"target_uid": String(duo_target["uid"]),
+					"target_name": String(duo_target["name"])})
+			elif bool(duo_target.get("boss", false)) \
+					and not bool(duo_target.get("phase2", false)) \
+					and int(duo_target["hp"]) * 2 <= int(duo_target["max_hp"]):
+				duo_target["phase2"] = true
+				duo_target["atk"] = int(round(float(duo_target["atk"]) * 1.25))
+				duo_target["energy"] = clampi(
+					int(duo_target["energy"]) + 40, 0, MAX_ENERGY)
+				events.append({"type": "boss_phase",
 					"target_uid": String(duo_target["uid"]),
 					"target_name": String(duo_target["name"])})
 	_check_winner()
