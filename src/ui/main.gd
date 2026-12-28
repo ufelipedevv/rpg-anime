@@ -105,7 +105,7 @@ var _enemy_combo_label: Label = null
 
 
 func _ready() -> void:
-	summon_core.setup(int(Time.get_unix_time_from_system()) % 100000000)
+	summon_core.setup(int(Time.get_ticks_usec() % 2147483647))
 	save.load_from_file()
 	screen_root = Control.new()
 	screen_root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -442,7 +442,8 @@ func _summonable_total() -> int:
 
 
 func _persist() -> void:
-	save.save_to_file()
+	if not save.save_to_file():
+		push_error("Não foi possível salvar o progresso em %s." % SaveData.SAVE_PATH)
 
 
 func _fragments_of(hero_id: String) -> int:
@@ -2153,7 +2154,7 @@ func show_battle(context: Dictionary = {}) -> void:
 	if enemy_level <= 0: # batalha rapida: inimigos no nivel medio da equipe
 		enemy_level = maxi(1, int(round(float(level_sum) / float(maxi(1, team.size())))))
 	battle.setup(team, (context["enemies"] as Array).duplicate(),
-		int(Time.get_unix_time_from_system()) % 100000000,
+		int(Time.get_ticks_usec() % 2147483647),
 		{"enemy_mult": float(context.get("mult", 1.0)), "player_stars": stars,
 			"player_levels": levels, "enemy_level": enemy_level})
 	battle_log = ["%s — a ordem é por velocidade. Toque num inimigo para mirar." % String(context.get("title", "Batalha"))]

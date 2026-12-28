@@ -4,6 +4,16 @@ Jogo de fã **gratuito, sem monetização**, nomes fictícios. Godot **4.3.stabl
 (as skills instaladas miram 4.7/4.8 — aqui não se usa sintaxe/API mais nova).
 Publicado em https://ufelipedevv.github.io/rpg-anime/?v=1.3
 
+## Desenvolvimento
+
+O workflow do GitHub Pages importa o projeto, executa os testes headless do
+núcleo e só então exporta o jogo. Para rodar os mesmos testes localmente com
+Godot 4.3:
+
+```sh
+godot --headless --path . --script res://tests/test_core.gd
+```
+
 História básica, como o Felipe pediu: heróis de vários mundos reunidos numa
 arena contra chefões cada vez mais fortes. Monte a equipe, fique forte e suba.
 Sem lore complicada. O projeto nasce pronto para escalar depois (raid
