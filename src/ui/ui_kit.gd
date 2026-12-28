@@ -9,7 +9,8 @@ extends RefCounted
 const GameData = preload("res://src/data/game_data.gd")
 const HeroSprites = preload("res://src/ui/hero_sprites.gd")
 const ShadowFighter = preload("res://src/ui/shadow_fighter.gd")
-const GameFont = preload("res://src/ui/game_font.gd")
+const PixelFont = preload("res://src/ui/pixel_font_data.gd") # v1.4 fonte pixel
+const PixelKit = preload("res://src/ui/pixel_kit.gd")
 
 const INK: Color = Color(0.98, 0.98, 1.0)
 const MUTED: Color = Color(0.78, 0.80, 0.90)
@@ -31,15 +32,23 @@ static func rarity_color(rarity: String) -> Color:
 	return Color.html(String(GameData.RARITIES.get(rarity, {}).get("color", "#9aa0a6")))
 
 
-## display=true usa a fonte Black (titulos/botoes); texto corrido usa Bold.
+## Fonte pixel (v1.4): display=Press Start 2P (so multiplos de 8),
+## texto=VT323. Os tamanhos pedidos pelo layout antigo sao mapeados
+## aqui, num lugar so, para nenhuma tela estourar com a fonte nova.
+static func pixel_size(font_size: int, display: bool) -> int:
+	if display:
+		return clampi(int(round(float(font_size) * 0.58 / 8.0)) * 8, 8, 48)
+	return clampi(int(round(float(font_size) * 1.30)), 16, 40)
+
+
 static func label(text: String, font_size: int = 20, color: Color = INK,
 		outline: int = 0, display: bool = false) -> Label:
 	var l: Label = Label.new()
 	l.text = text
-	var font: Font = GameFont.display() if display else GameFont.body()
+	var font: Font = PixelFont.display() if display else PixelFont.body()
 	if font != null:
 		l.add_theme_font_override("font", font)
-	l.add_theme_font_size_override("font_size", font_size)
+	l.add_theme_font_size_override("font_size", pixel_size(font_size, display))
 	l.add_theme_color_override("font_color", color)
 	if outline > 0:
 		l.add_theme_color_override("font_outline_color", Color(0.02, 0.02, 0.08, 0.95))
@@ -55,24 +64,17 @@ static func panel_style(bg: Color = PANEL_BG, border: Color = Color(1, 1, 1, 0.1
 	style.bg_color = bg
 	style.border_color = border
 	style.set_border_width_all(border_width)
-	# Assinatura neo-fantasy: cantos quase retos com chanfro discreto
-	# (referencia: paineis tecnicos de borda fina). radius>=999 = pilula.
-	if radius >= 999:
-		style.set_corner_radius_all(999)
-	else:
-		var r: int = clampi(radius / 3, 2, 7)
-		style.corner_radius_top_left = r + 5
-		style.corner_radius_bottom_right = r + 5
-		style.corner_radius_top_right = r
-		style.corner_radius_bottom_left = r
-	style.anti_aliasing = true
+	# Identidade pixel (v1.4): cantos RETOS sempre (pilula morreu),
+	# sem anti-alias, borda dura. radius vira so compatibilidade.
+	style.set_corner_radius_all(0)
+	style.anti_aliasing = false
 	style.content_margin_left = margin_x
 	style.content_margin_right = margin_x
 	style.content_margin_top = margin_y
 	style.content_margin_bottom = margin_y
-	style.shadow_color = Color(0, 0, 0, 0.45)
-	style.shadow_size = 4
-	style.shadow_offset = Vector2(0, 3)
+	style.shadow_color = Color(0, 0, 0, 0.60)
+	style.shadow_size = 1
+	style.shadow_offset = Vector2(4, 4) # sombra dura deslocada (casa)
 	return style
 
 
@@ -91,9 +93,9 @@ static func big_button(text: String, base_color: Color, font_size: int = 24,
 	var button: Button = Button.new()
 	button.text = text
 	button.custom_minimum_size = Vector2(0, min_height)
-	if GameFont.display() != null:
-		button.add_theme_font_override("font", GameFont.display())
-	button.add_theme_font_size_override("font_size", font_size)
+	if PixelFont.display() != null:
+		button.add_theme_font_override("font", PixelFont.display())
+	button.add_theme_font_size_override("font_size", pixel_size(font_size, true))
 	button.add_theme_color_override("font_color", Color.WHITE)
 	button.add_theme_color_override("font_hover_color", Color.WHITE)
 	button.add_theme_color_override("font_pressed_color", Color.WHITE)
@@ -125,28 +127,24 @@ static func big_button(text: String, base_color: Color, font_size: int = 24,
 	button.add_theme_stylebox_override("pressed", pressed)
 	button.add_theme_stylebox_override("disabled", disabled)
 	button.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
-	# Brilho de vidro na metade de cima + faixa de energia na base e
-	# filete diagonal no canto (identidade v1.1, sem custo de textura).
-	var gloss: ColorRect = ColorRect.new()
-	gloss.color = Color(1, 1, 1, 0.07)
-	gloss.set_anchors_preset(Control.PRESET_TOP_WIDE)
-	gloss.offset_bottom = min_height * 0.40
-	gloss.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	button.add_child(gloss)
-	# Barra de acento a esquerda na cor da acao (paleta da referencia).
-	var stripe: ColorRect = ColorRect.new()
-	stripe.color = base_color.lightened(0.25)
-	stripe.set_anchors_preset(Control.PRESET_LEFT_WIDE)
-	stripe.offset_right = 6.0
-	stripe.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	button.add_child(stripe)
-	var notch: ColorRect = ColorRect.new()
-	notch.color = Color(base_color.r, base_color.g, base_color.b, 0.85)
-	notch.set_anchors_preset(Control.PRESET_TOP_LEFT)
-	notch.offset_right = 26.0
-	notch.offset_bottom = 5.0
-	notch.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	button.add_child(notch)
+	# Identidade pixel (v1.4): sem brilho de vidro. Acento em blocos
+	# segmentados a esquerda + base dura escura (botao "de arcade").
+	for seg_i in 4:
+		var seg: ColorRect = ColorRect.new()
+		seg.color = base_color.lightened(0.25) if seg_i % 2 == 0 \
+			else base_color.darkened(0.15)
+		seg.set_anchors_preset(Control.PRESET_LEFT_WIDE)
+		seg.anchor_top = float(seg_i) / 4.0
+		seg.anchor_bottom = float(seg_i + 1) / 4.0
+		seg.offset_right = 8.0
+		seg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		button.add_child(seg)
+	var base_bar: ColorRect = ColorRect.new()
+	base_bar.color = Color(0, 0, 0, 0.45)
+	base_bar.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+	base_bar.offset_top = -6.0
+	base_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	button.add_child(base_bar)
 	button.clip_contents = true
 	add_press_feedback(button)
 	return button
@@ -265,9 +263,9 @@ class NeoBar:
 	func _make_label(t: String, fs: int, c: Color) -> Label:
 		var l: Label = Label.new()
 		l.text = t
-		if GameFont.display() != null:
-			l.add_theme_font_override("font", GameFont.display())
-		l.add_theme_font_size_override("font_size", fs)
+		if PixelFont.display() != null:
+			l.add_theme_font_override("font", PixelFont.display())
+		l.add_theme_font_size_override("font_size", clampi(int(round(float(fs) * 0.58 / 8.0)) * 8, 8, 48))
 		l.add_theme_color_override("font_color", c)
 		l.add_theme_color_override("font_outline_color", Color(0.02, 0.02, 0.08, 0.95))
 		l.add_theme_constant_override("outline_size", 5)
@@ -329,37 +327,27 @@ class NeoBar:
 		var h: float = size.y
 		if w <= 4.0 or h <= 2.0:
 			return
-		var slant: float = minf(7.0, h * 0.42)
-		var usable: float = w - slant - 2.0
-		# Fundo escuro com borda fina.
-		draw_colored_polygon(_segment(0.0, w - slant, h, slant),
-			Color(0.012, 0.030, 0.065, 0.95))
-		var segments: int = 18
-		var seg_w: float = usable / float(segments)
+		# Barra pixel (v1.4): segmentos retos de bloco, moldura dura,
+		# sem inclinacao nem degradê. Fantasma do dano em creme.
+		draw_rect(Rect2(0, 0, w, h), Color(0.012, 0.030, 0.065, 0.97))
+		var segments: int = 20
+		var seg_w: float = (w - 4.0) / float(segments)
 		var frac: float = clampf(value / max_value, 0.0, 1.0)
 		var ghost_frac: float = clampf(ghost / max_value, 0.0, 1.0)
 		for i in segments:
-			var x0: float = 1.0 + float(i) * seg_w
-			var x1: float = x0 + seg_w - 2.0
+			var x0: float = 2.0 + float(i) * seg_w
 			var seg_center: float = (float(i) + 0.5) / float(segments)
+			var c: Color = Color(0.10, 0.16, 0.28, 0.65)
 			if seg_center <= ghost_frac and ghost_frac > frac:
-				draw_colored_polygon(_segment(x0, x1, h, slant),
-					Color(1.0, 0.92, 0.72, 0.85))
+				c = Color(1.0, 0.92, 0.72, 0.90)
 			if seg_center <= frac:
-				# Degrade ao longo da barra (verde->amarelo->vermelho no HP
-				# vem da cor passada; aqui clareia rumo a ponta).
-				var c: Color = fill.lerp(Color(1, 1, 1), 0.22 * seg_center)
-				draw_colored_polygon(_segment(x0, x1, h, slant), c)
-				draw_line(Vector2(x0 + slant, 2.0), Vector2(x1 + slant, 2.0),
-					Color(1, 1, 1, 0.45), 2.0)
-			else:
-				draw_colored_polygon(_segment(x0, x1, h, slant),
-					Color(0.10, 0.16, 0.28, 0.55))
-		draw_polyline(PackedVector2Array([
-			Vector2(slant, 1.0), Vector2(w - 1.0, 1.0),
-			Vector2(w - slant - 1.0, h - 1.0), Vector2(1.0, h - 1.0),
-			Vector2(slant, 1.0)]), Color(0.55, 0.85, 1.0, 0.65), 1.5)
-
+				c = fill
+			draw_rect(Rect2(x0, 2.0, seg_w - 2.0, h - 4.0), c)
+			if seg_center <= frac:
+				draw_rect(Rect2(x0, 2.0, seg_w - 2.0, 3.0),
+					Color(1, 1, 1, 0.40))
+		draw_rect(Rect2(0, 0, w, 2), Color(0.55, 0.85, 1.0, 0.65))
+		draw_rect(Rect2(0, h - 2, w, 2), Color(0, 0, 0, 0.65))
 
 static func stat_bar(value: int, max_value: int, fill: Color, height: float,
 		text: String, font_size: int = 15) -> Control:
@@ -387,9 +375,9 @@ class NeoChevron:
 	func _make_label(t: String, fs: int, c: Color) -> Label:
 		var l: Label = Label.new()
 		l.text = t
-		if GameFont.display() != null:
-			l.add_theme_font_override("font", GameFont.display())
-		l.add_theme_font_size_override("font_size", fs)
+		if PixelFont.display() != null:
+			l.add_theme_font_override("font", PixelFont.display())
+		l.add_theme_font_size_override("font_size", clampi(int(round(float(fs) * 0.58 / 8.0)) * 8, 8, 48))
 		l.add_theme_color_override("font_color", c)
 		l.add_theme_color_override("font_outline_color", Color(0.02, 0.02, 0.08, 0.95))
 		l.add_theme_constant_override("outline_size", 5)
@@ -423,21 +411,23 @@ class NeoChevron:
 		var h: float = size.y
 		if w <= 8.0 or h <= 4.0:
 			return
+		# Chevron pixel: ponta e recorte em escadinha de blocos.
 		var notch: float = minf(16.0, h * 0.45)
-		var points: PackedVector2Array = PackedVector2Array([
-			Vector2(1, 1), Vector2(w - notch - 1, 1),
-			Vector2(w - 1, h * 0.5), Vector2(w - notch - 1, h - 1),
-			Vector2(1, h - 1), Vector2(notch + 1, h * 0.5)])
-		var bg: Color = Color(0.020, 0.045, 0.090, 0.94).lerp(
-			Color(color.r, color.g, color.b, 0.94), 0.55 if active else 0.16)
-		draw_colored_polygon(points, bg)
+		var bg: Color = Color(0.020, 0.045, 0.090, 0.97).lerp(
+			Color(color.r, color.g, color.b, 0.97), 0.55 if active else 0.16)
 		var border: Color = color.lightened(0.35) if active \
 			else Color(color.r, color.g, color.b, 0.45)
-		draw_polyline(points + PackedVector2Array([points[0]]), border, 2.0)
+		var rows: int = maxi(2, int(h / 4.0))
+		for i in rows:
+			var t: float = absf((float(i) + 0.5) / float(rows) * 2.0 - 1.0)
+			var x0: float = notch * t
+			var x1: float = w - notch * t
+			var y: float = float(i) * 4.0
+			draw_rect(Rect2(x0, y, x1 - x0, 4.0), border)
+			draw_rect(Rect2(x0 + 3.0, y + 2.0, x1 - x0 - 6.0, 4.0), bg)
 		if active:
-			draw_line(Vector2(notch + 4, 3), Vector2(w - notch - 4, 3),
-				Color(1, 1, 1, 0.55), 2.0)
-
+			draw_rect(Rect2(notch + 4, 3, w - notch * 2.0 - 8, 3),
+				Color(1, 1, 1, 0.55))
 
 static func chevron(text: String, color: Color, active: bool = true,
 		font_size: int = 16) -> Control:
@@ -447,20 +437,37 @@ static func chevron(text: String, color: Color, active: bool = true,
 
 
 ## Icone quadrado com brilho (referencia: skill/attribute icons).
+static func icon_for_symbol(symbol: String) -> String:
+	match symbol:
+		"\u2694", "x": return "sword"
+		"\u265c": return "tower"
+		"\u2726", "\u2605": return "star"
+		"\u25c6": return "diamond"
+		"\u2302": return "home"
+		"\u25a4": return "book"
+		"\u25b2": return "flame"
+		"\u00bb": return "leaf"
+		"\u25a0": return "rock"
+		"\u25bc": return "drop"
+		"\u26e8", "\u26e9": return "shield"
+		_: return "diamond"
+
+
+## Chip quadrado pixel com icone desenhado em blocos (v1.4).
 static func icon_chip(symbol: String, color: Color,
 		size_px: float = 34.0, font_size: int = 18) -> PanelContainer:
 	var chip: PanelContainer = panel(
-		Color(0.020, 0.045, 0.090, 0.94).lerp(
-			Color(color.r, color.g, color.b, 0.94), 0.42),
-		color.lightened(0.35), 2, 8, 2, 2)
+		Color(0.020, 0.045, 0.090, 0.97).lerp(
+			Color(color.r, color.g, color.b, 0.97), 0.42),
+		color.lightened(0.35), 2, 0, 2, 2)
 	chip.custom_minimum_size = Vector2(size_px, size_px)
 	chip.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var text: Label = label(symbol, font_size, Color.WHITE, 4, true)
-	text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	text.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	chip.add_child(text)
+	var icon: Control = PixelKit.PixelIcon.new()
+	icon.setup(icon_for_symbol(symbol), Color.WHITE, size_px * 0.72)
+	icon.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	chip.add_child(icon)
 	return chip
-
 
 static func hp_color(fraction: float) -> Color:
 	if fraction > 0.5:
@@ -529,7 +536,8 @@ static func progress_bar(fraction: float, fill: Color, height: float = 12.0) -> 
 	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var bg_style: StyleBoxFlat = StyleBoxFlat.new()
 	bg_style.bg_color = Color(0.03, 0.03, 0.09, 0.9)
-	bg_style.set_corner_radius_all(3)
+	bg_style.set_corner_radius_all(0)
+	bg_style.anti_aliasing = false
 	bg_style.border_color = Color(1, 1, 1, 0.28)
 	bg_style.set_border_width_all(1)
 	bg.add_theme_stylebox_override("panel", bg_style)
@@ -542,7 +550,8 @@ static func progress_bar(fraction: float, fill: Color, height: float = 12.0) -> 
 	fill_panel.offset_bottom = height * 0.5
 	var fill_style: StyleBoxFlat = StyleBoxFlat.new()
 	fill_style.bg_color = fill
-	fill_style.set_corner_radius_all(3)
+	fill_style.set_corner_radius_all(0)
+	fill_style.anti_aliasing = false
 	fill_panel.add_theme_stylebox_override("panel", fill_style)
 	fill_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	holder.add_child(fill_panel)
@@ -598,9 +607,9 @@ static func gold_button(text: String, font_size: int = 40,
 	var button: Button = Button.new()
 	button.text = text
 	button.custom_minimum_size = Vector2(0, min_height)
-	if GameFont.display() != null:
-		button.add_theme_font_override("font", GameFont.display())
-	button.add_theme_font_size_override("font_size", font_size)
+	if PixelFont.display() != null:
+		button.add_theme_font_override("font", PixelFont.display())
+	button.add_theme_font_size_override("font_size", pixel_size(font_size, true))
 	var ink: Color = Color(0.05, 0.07, 0.22)
 	button.add_theme_color_override("font_color", ink)
 	button.add_theme_color_override("font_hover_color", ink)
@@ -610,9 +619,9 @@ static func gold_button(text: String, font_size: int = 40,
 	button.add_theme_constant_override("outline_size", 3)
 	var normal: StyleBoxFlat = panel_style(Color.html("#f2b63c"),
 		Color.html("#ffe9a8"), 3, 14, 18, 8)
-	normal.shadow_color = Color(0.95, 0.62, 0.10, 0.55)
-	normal.shadow_size = 10
-	normal.shadow_offset = Vector2(0, 4)
+	normal.shadow_color = Color(0, 0, 0, 0.60)
+	normal.shadow_size = 1
+	normal.shadow_offset = Vector2(5, 5)
 	var hover: StyleBoxFlat = normal.duplicate()
 	hover.bg_color = Color.html("#ffc94f")
 	var pressed: StyleBoxFlat = normal.duplicate()
@@ -625,16 +634,17 @@ static func gold_button(text: String, font_size: int = 40,
 	button.add_theme_stylebox_override("pressed", pressed)
 	button.add_theme_stylebox_override("disabled", disabled)
 	button.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
-	var gloss: ColorRect = ColorRect.new()
-	gloss.color = Color(1, 1, 1, 0.28)
-	gloss.set_anchors_preset(Control.PRESET_TOP_WIDE)
-	gloss.offset_bottom = min_height * 0.42
-	gloss.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	button.add_child(gloss)
+	# Ouro pixel: filete claro duro no topo, base escura, sem vidro.
+	var top_line: ColorRect = ColorRect.new()
+	top_line.color = Color.html("#fff3c4")
+	top_line.set_anchors_preset(Control.PRESET_TOP_WIDE)
+	top_line.offset_bottom = 5.0
+	top_line.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	button.add_child(top_line)
 	var energy: ColorRect = ColorRect.new()
-	energy.color = NEO_CYAN
+	energy.color = Color.html("#9a6a08")
 	energy.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
-	energy.offset_top = -5.0
+	energy.offset_top = -7.0
 	energy.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	button.add_child(energy)
 	button.clip_contents = true
@@ -646,11 +656,11 @@ static func gold_button(text: String, font_size: int = 40,
 ## inativa = azul-marinho com icone+rotulo claros. Alvo de polegar alto.
 static func tab_button(icon: String, text: String, active: bool) -> Button:
 	var button: Button = Button.new()
-	button.text = icon + "\n" + text
+	button.text = "\n" + text # icone pixel desenhado por cima (v1.4)
 	button.custom_minimum_size = Vector2(0, 62)
-	if GameFont.display() != null:
-		button.add_theme_font_override("font", GameFont.display())
-	button.add_theme_font_size_override("font_size", 17)
+	if PixelFont.display() != null:
+		button.add_theme_font_override("font", PixelFont.display())
+	button.add_theme_font_size_override("font_size", 16)
 	var fg: Color = Color(0.05, 0.07, 0.22) if active else Color(0.82, 0.88, 1.0)
 	button.add_theme_color_override("font_color", fg)
 	button.add_theme_color_override("font_hover_color", fg)
@@ -659,9 +669,9 @@ static func tab_button(icon: String, text: String, active: bool) -> Button:
 		Color(1, 0.92, 0.62, 0.8) if active else Color(0.02, 0.02, 0.08, 0.9))
 	button.add_theme_constant_override("outline_size", 3)
 	var normal: StyleBoxFlat = panel_style(
-		Color.html("#f2b63c") if active else Color(0.016, 0.035, 0.075, 0.96),
-		Color.html("#ffe9a8") if active else Color(0.25, 0.80, 1.0, 0.35),
-		2, 10, 6, 4)
+		Color.html("#f2b63c") if active else Color(0.016, 0.035, 0.075, 0.97),
+		Color.html("#ffe9a8") if active else Color(0.21, 0.84, 1.0, 0.45),
+		3 if active else 2, 0, 6, 4)
 	normal.shadow_size = 0
 	var hover: StyleBoxFlat = normal.duplicate()
 	hover.bg_color = hover.bg_color.lightened(0.14)
@@ -672,6 +682,12 @@ static func tab_button(icon: String, text: String, active: bool) -> Button:
 	button.add_theme_stylebox_override("pressed", pressed)
 	button.add_theme_stylebox_override("disabled", normal.duplicate())
 	button.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	var icon_node: Control = PixelKit.PixelIcon.new()
+	icon_node.setup(icon_for_symbol(icon), fg, 26.0)
+	icon_node.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	icon_node.position = Vector2(-13, 5)
+	icon_node.size = Vector2(26, 26)
+	button.add_child(icon_node)
 	add_press_feedback(button)
 	return button
 
@@ -687,16 +703,9 @@ class Diamond:
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 	func _draw() -> void:
-		var c: Vector2 = size * 0.5
-		var r: Vector2 = size * 0.5
-		draw_colored_polygon(PackedVector2Array([
-			c + Vector2(0, -r.y), c + Vector2(r.x, 0),
-			c + Vector2(0, r.y), c + Vector2(-r.x, 0)]), color)
-		draw_colored_polygon(PackedVector2Array([
-			c + Vector2(0, -r.y * 0.45), c + Vector2(r.x * 0.45, 0),
-			c + Vector2(0, r.y * 0.45), c + Vector2(-r.x * 0.45, 0)]),
+		var kit: GDScript = load("res://src/ui/pixel_kit.gd")
+		kit.px_diamond(self, size * 0.5, size.x * 0.5, color,
 			Color(0.02, 0.045, 0.090))
-
 
 static func diamond(size_px: float = 16.0,
 		color: Color = Color(0.961, 0.725, 0.129)) -> Control:
@@ -707,10 +716,155 @@ static func diamond(size_px: float = 16.0,
 
 
 ## Titulo de tela com barra de destaque diagonal (identidade v1.1).
-static func accent_bar(color: Color = GOLD, width: float = 150.0) -> ColorRect:
-	var bar: ColorRect = ColorRect.new()
+class AccentBar:
+	extends Control
+	var color: Color = Color(0.961, 0.725, 0.129)
+
+	func _draw() -> void:
+		var kit: GDScript = load("res://src/ui/pixel_kit.gd")
+		var x: float = 0.0
+		var i: int = 0
+		while x < size.x:
+			kit.px_rect(self, Rect2(x, 0, 16, size.y),
+				color if i % 2 == 0 else color.darkened(0.35))
+			x += 20.0
+			i += 1
+		kit.px_diamond(self, Vector2(size.x + 10, size.y * 0.5), 7.0, color)
+
+
+static func accent_bar(color: Color = GOLD, width: float = 150.0) -> Control:
+	var bar: AccentBar = AccentBar.new()
 	bar.color = color
 	bar.custom_minimum_size = Vector2(width, 6)
 	bar.size = Vector2(width, 6)
 	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return bar
+
+
+# ------------------------------------------------------------- cartas (v1.4)
+## Carta de personagem: moldura pixel em escadinha na cor da raridade,
+## retrato grande sobre dither, placa de nome, estrelas e elemento.
+## Usada na colecao e na invocacao (sistema de cartas do gerente).
+class HeroCard:
+	extends Control
+	var hero_id: String = ""
+	var rarity: String = "comum"
+	var owned: bool = true
+	var in_team: bool = false
+	var face_down: bool = false
+	var glow: float = 0.0 # 0..1 suspense da invocacao
+	var _sprite: Control = null
+	var _name_label: Label = null
+	var _sub_label: Label = null
+	var _tag_label: Label = null
+
+	func setup(p_hero_id: String, p_owned: bool, p_in_team: bool,
+			sprite: Control, name_text: String, sub_text: String,
+			tag_text: String) -> void:
+		hero_id = p_hero_id
+		owned = p_owned
+		in_team = p_in_team
+		rarity = String(GameData.get_hero(hero_id).get("rarity", "comum"))
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		clip_contents = true
+		_sprite = sprite
+		add_child(_sprite)
+		_name_label = _mk_label(name_text, 16, Color.WHITE)
+		_name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		_name_label.clip_text = true
+		add_child(_name_label)
+		_sub_label = _mk_label(sub_text, 8, Color.html("#f5b921"))
+		_sub_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		_sub_label.clip_text = true
+		add_child(_sub_label)
+		_tag_label = _mk_label(tag_text, 8, Color.html("#aebadd"))
+		_tag_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		add_child(_tag_label)
+		resized.connect(_layout)
+		_layout()
+		call_deferred("_layout")
+
+	func _ready() -> void:
+		_layout()
+
+	func _mk_label(text: String, font_size: int, color: Color) -> Label:
+		var l: Label = Label.new()
+		l.text = text
+		var pf: GDScript = load("res://src/ui/pixel_font_data.gd")
+		if pf.display() != null:
+			l.add_theme_font_override("font", pf.display())
+		l.add_theme_font_size_override("font_size", font_size) # ja em px pixel
+		l.add_theme_color_override("font_color", color)
+		l.add_theme_color_override("font_outline_color", Color(0.02, 0.02, 0.08, 0.95))
+		l.add_theme_constant_override("outline_size", 4)
+		l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		return l
+
+	func _layout() -> void:
+		if _sprite == null:
+			return
+		var w: float = size.x
+		var h: float = size.y
+		var plate_h: float = clampf(h * 0.40, 48.0, 88.0)
+		_sprite.custom_minimum_size = Vector2.ZERO
+		_sprite.clip_contents = true
+		_sprite.position = Vector2(6, 2)
+		_sprite.size = Vector2(w - 12, h - plate_h - 4)
+		_name_label.position = Vector2(4, h - plate_h + 2)
+		_name_label.size = Vector2(w - 8, 22)
+		_sub_label.position = Vector2(4, h - plate_h + 25)
+		_sub_label.size = Vector2(w - 8, 14)
+		_tag_label.position = Vector2(4, h - 16)
+		_tag_label.size = Vector2(w - 8, 14)
+		queue_redraw()
+
+	func set_face_down(down: bool) -> void:
+		face_down = down
+		if _sprite != null:
+			_sprite.visible = not down
+		if _name_label != null:
+			_name_label.visible = not down
+			_sub_label.visible = not down
+			_tag_label.visible = not down
+		queue_redraw()
+
+	func _draw() -> void:
+		var kit: GDScript = load("res://src/ui/pixel_kit.gd")
+		var rc: Color = Color.html(String(GameData.RARITIES.get(rarity, {}).get("color", "#9aa0a6")))
+		var border: Color = Color.html("#f5b921") if in_team else (rc if owned
+			else Color(1, 1, 1, 0.22))
+		if glow > 0.0:
+			# Suspense: brilho da raridade crescendo em aneis pixel.
+			for i in 3:
+				kit.px_ring(self, size * 0.5,
+					size.x * (0.42 + 0.10 * float(i)) * glow,
+					Color(rc.r, rc.g, rc.b, 0.55 * glow - 0.14 * float(i)),
+					6.0, size.y / maxf(1.0, size.x))
+		var bg: Color = Color.html("#101a3a") if owned else Color.html("#0a0f24")
+		if face_down:
+			bg = Color.html("#141c42")
+		kit.px_frame(self, Rect2(Vector2.ZERO, size), bg, border,
+			4.0 if in_team or glow > 0.5 else 3.0, 12.0)
+		if face_down:
+			# Verso da carta: dither + losango-assinatura + moldura interna.
+			kit.px_dither(self, Rect2(Vector2(10, 10), size - Vector2(20, 20)),
+				Color(rc.r, rc.g, rc.b, 0.20), 8.0)
+			kit.px_frame(self, Rect2(Vector2(12, 12), size - Vector2(24, 24)),
+				Color.html("#141c42"), Color(rc.r, rc.g, rc.b, 0.65), 2.0, 8.0,
+				false)
+			kit.px_diamond(self, size * 0.5, size.x * 0.20, rc,
+				Color.html("#0d1430"))
+			kit.px_diamond(self, Vector2(size.x * 0.5, 26), 8.0, Color.html("#f5b921"))
+			kit.px_diamond(self, Vector2(size.x * 0.5, size.y - 26), 8.0, Color.html("#f5b921"))
+			return
+		# Fundo do retrato: dither na cor da raridade + placa inferior.
+		var plate_h: float = clampf(size.y * 0.40, 48.0, 88.0)
+		kit.px_dither(self, Rect2(Vector2(6, 6),
+			Vector2(size.x - 12, size.y - plate_h - 8)),
+			Color(rc.r, rc.g, rc.b, 0.16), 8.0)
+		kit.px_rect(self, Rect2(4, size.y - plate_h - 4, size.x - 8, 4), rc)
+		draw_rect(Rect2(4, size.y - plate_h, size.x - 8, plate_h - 4),
+			Color(0.02, 0.04, 0.10, 0.92))
+		# Cantos de raridade (losangos) -- raridade pela moldura, nao so texto.
+		kit.px_diamond(self, Vector2(14, 14), 7.0, rc)
+		kit.px_diamond(self, Vector2(size.x - 14, 14), 7.0, rc)

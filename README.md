@@ -1,8 +1,8 @@
-# RPG ANIME — Lendas em Turnos (v1.3)
+# RPG ANIME — Lendas em Turnos (v1.4)
 
 Jogo de fã **gratuito, sem monetização**, nomes fictícios. Godot **4.3.stable**
 (as skills instaladas miram 4.7/4.8 — aqui não se usa sintaxe/API mais nova).
-Publicado em https://ufelipedevv.github.io/rpg-anime/?v=1.3
+Publicado em https://ufelipedevv.github.io/rpg-anime/?v=1.4
 
 História básica, como o Felipe pediu: heróis de vários mundos reunidos numa
 arena contra chefões cada vez mais fortes. Monte a equipe, fique forte e suba.
@@ -14,6 +14,39 @@ assíncrona com amigos, co-op) sem refazer a base — online **não** entra agor
 > ("Padroniza") e o lote com os outros 23 personagens no mesmo dia
 > ("Integra tudo e tente fazer o melhor jogo de turnos"). VFX foi isentado
 > de aprovação prévia.
+
+## O que mudou na v1.4 (identidade pixel + cartas + elenco novo)
+
+O Felipe julgou a v1.3 ("pixels com qualidade ruim, UI genérica, quero
+identidade visual, VFX em pixel, fonte em pixel") e ordenou fazer tudo da
+lista com qualidade acima de rapidez; o gerente Stanley somou o sistema de
+cartas e os personagens originais do Silva. Entra:
+
+- **Identidade pixel própria**: molduras em escadinha, losango-assinatura,
+  paleta fechada (marinho/ouro/ciano/raridades), cantos retos, sombra dura,
+  dither — nenhum elemento genérico de asset store.
+- **Fonte pixel em tudo**: Press Start 2P (títulos/botões) + VT323
+  (texto/números/dano), OFL 1.1, acentos PT-BR, embutidas no projeto.
+- **Sprites nítidos**: suavização LINEAR da v1.3 revertida; escala inteira
+  3x NEAREST para todo o elenco (pixel idêntico); os 3 densos (Naruko,
+  Ichirō, Pirata) reprocessados para a mesma grade. Altura varia por
+  estatura/pose (117–204 px) — pixel idêntico + altura idêntica é
+  impossível sem redesenho, compromisso documentado nas notas da v1.4.
+- **VFX todos em pixel**: slash, impacto, explosão, feixe em blocos,
+  partículas quadradas, shockwave e ultimates combinando com os sprites.
+- **Sistema de cartas**: invocação vira carta de verdade — verso com
+  brilho da raridade crescendo (suspense proporcional), virada em
+  escadinha, x10 com resumo (novos/fragmentos/melhor), pity claro,
+  duplicata em fragmentos, botão PULAR. Coleção em cartas pixel com
+  retrato e raridade pela moldura.
+- **8 personagens originais** (desenhados por código para este jogo):
+  Tetsu e Hana (Comum), Mira, Zara e Niko (Incomum, Niko com um elemento
+  só), Luna e Renzo (Raro; Luna funciona sem depender de debuff) e Kaito
+  (Mítico). Nenhum lendário novo. Elenco invocável: 28.
+- **Batalha legível**: fraqueza elemental na placa ("FRACO: FOGO"),
+  timeline de turnos, alvo marcado, dano em fonte pixel grande, cut-in
+  com arte do personagem, transição de tela em pixel wipe.
+- Sistemas/save/combate/combos/Vantagem/Técnica em Dupla preservados.
 
 ## O que mudou na v1.3 (design novo, direção do Stanley + prévia aprovada)
 

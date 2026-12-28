@@ -10,7 +10,8 @@ extends Control
 ## VFX foi isentado de aprovacao previa pelo Felipe (26/12/2026).
 
 const ShadowFighter = preload("res://src/ui/shadow_fighter.gd")
-const GameFont = preload("res://src/ui/game_font.gd")
+const PixelFont = preload("res://src/ui/pixel_font_data.gd")
+const PixelKit = preload("res://src/ui/pixel_kit.gd")
 
 const MAX_PARTICLES: int = 220
 const MAX_PARTICLES_REDUCED: int = 80
@@ -61,8 +62,8 @@ func _ready() -> void:
 		label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
 		label.add_theme_constant_override("outline_size", 8)
-		if GameFont.display() != null:
-			label.add_theme_font_override("font", GameFont.display())
+		if PixelFont.display() != null:
+			label.add_theme_font_override("font", PixelFont.display())
 		add_child(label)
 		_damage_labels.append({"label": label, "pos": Vector2.ZERO,
 			"vel": Vector2.ZERO, "life": 0.0, "max_life": 1.0})
@@ -252,7 +253,7 @@ func damage_number(pos: Vector2, amount: int, crit: bool,
 		+ (("%d!" % amount) if crit else str(amount))
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	label.add_theme_font_size_override("font_size",
-		44 if crit else (36 if tag != "" else 30))
+		40 if crit else (32 if tag != "" else 24))
 	label.add_theme_color_override("font_color",
 		Color.html("#ffd23f") if crit else (tag_color if tag != "" else Color(1, 1, 1)))
 	slot["pos"] = pos + Vector2(_rng.randf_range(-14.0, 14.0), -10.0)
@@ -393,6 +394,15 @@ const SIGNATURES: Dictionary = {
 	"boss_celus": {"special": "bio_wave", "ultimate": "bio_beam", "c1": "#7dff8a", "c2": "#eaffea", "mode_special": "ranged", "mode_ultimate": "ranged"},
 	"boss_gokun_negro": {"special": "black_orb", "ultimate": "black_beam", "c1": "#8a3ffc", "c2": "#ff2e7a", "mode_special": "ranged", "mode_ultimate": "ranged"},
 	"boss_sukun": {"special": "shrine_cuts_small", "ultimate": "shrine", "c1": "#ff2e3e", "c2": "#2a0a10", "mode_special": "ranged", "mode_ultimate": "ranged"},
+	# v1.4 originais: so estilos existentes, cor/modo proprios.
+	"hero_tetsu": {"special": "quake_small", "ultimate": "quake", "c1": "#e08a3c", "c2": "#8a5a30", "mode_special": "melee", "mode_ultimate": "melee"},
+	"hero_hana": {"special": "spin_slash", "ultimate": "tornado", "c1": "#ff7ab8", "c2": "#a8e8b8", "mode_special": "melee", "mode_ultimate": "ranged"},
+	"hero_mira": {"special": "crescent", "ultimate": "crescent_big", "c1": "#4ad8e8", "c2": "#ffffff", "mode_special": "ranged", "mode_ultimate": "ranged"},
+	"hero_zara": {"special": "flame_wave", "ultimate": "dragon", "c1": "#ff4a6a", "c2": "#ffd23f", "mode_special": "ranged", "mode_ultimate": "ranged"},
+	"hero_niko": {"special": "shuriken", "ultimate": "ki_rain", "c1": "#f2c14e", "c2": "#a8e84a", "mode_special": "ranged", "mode_ultimate": "ranged"},
+	"hero_luna": {"special": "spiral", "ultimate": "eclipse", "c1": "#9a8aff", "c2": "#e8e2ff", "mode_special": "ranged", "mode_ultimate": "ranged"},
+	"hero_renzo": {"special": "dash_slash", "ultimate": "crescent_big", "c1": "#ff6a1a", "c2": "#ffd9a8", "mode_special": "melee", "mode_ultimate": "melee"},
+	"hero_kaito": {"special": "spikes", "ultimate": "sword_beam", "c1": "#2ee6a8", "c2": "#eafff4", "mode_special": "ranged", "mode_ultimate": "ranged"},
 }
 
 
@@ -524,24 +534,24 @@ func _build_cutin() -> void:
 	_cutin_sprite.centered = false
 	_cutin_root.add_child(_cutin_sprite)
 	_cutin_title = Label.new()
-	if GameFont.display() != null:
-		_cutin_title.add_theme_font_override("font", GameFont.display())
-	_cutin_title.add_theme_font_size_override("font_size", 54)
+	if PixelFont.display() != null:
+		_cutin_title.add_theme_font_override("font", PixelFont.display())
+	_cutin_title.add_theme_font_size_override("font_size", 32)
 	_cutin_title.add_theme_color_override("font_color", Color(1, 1, 1))
 	_cutin_title.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
 	_cutin_title.add_theme_constant_override("outline_size", 10)
 	_cutin_root.add_child(_cutin_title)
 	_cutin_subtitle = Label.new()
-	if GameFont.display() != null:
-		_cutin_subtitle.add_theme_font_override("font", GameFont.display())
-	_cutin_subtitle.add_theme_font_size_override("font_size", 30)
+	if PixelFont.display() != null:
+		_cutin_subtitle.add_theme_font_override("font", PixelFont.display())
+	_cutin_subtitle.add_theme_font_size_override("font_size", 16)
 	_cutin_subtitle.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
 	_cutin_subtitle.add_theme_constant_override("outline_size", 8)
 	_cutin_root.add_child(_cutin_subtitle)
 	_cutin_hint = Label.new()
-	if GameFont.body() != null:
-		_cutin_hint.add_theme_font_override("font", GameFont.body())
-	_cutin_hint.add_theme_font_size_override("font_size", 19)
+	if PixelFont.body() != null:
+		_cutin_hint.add_theme_font_override("font", PixelFont.body())
+	_cutin_hint.add_theme_font_size_override("font_size", 24)
 	_cutin_hint.add_theme_color_override("font_color", Color(1, 1, 1, 0.9))
 	_cutin_hint.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
 	_cutin_hint.add_theme_constant_override("outline_size", 6)
@@ -562,10 +572,9 @@ func show_cutin(frames: SpriteFrames, axis: Vector2, sprite_scale: float,
 	_cutin_sprite.visible = true
 	_cutin_sprite.sprite_frames = frames
 	_cutin_sprite.offset = -axis
-	_cutin_sprite.scale = Vector2.ONE * sprite_scale * 2.1
+	_cutin_sprite.scale = Vector2.ONE * float(maxi(1, int(round(sprite_scale))) * 2) # inteiro (v1.4)
 	# Padrao pixel denso (v1.3): sprite grosso suaviza, denso fica nitido.
-	_cutin_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR \
-		if sprite_scale >= 2.2 else CanvasItem.TEXTURE_FILTER_NEAREST
+	_cutin_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST # v1.4: sem borrao
 	_cutin_sprite.flip_h = flip
 	_cutin_sprite.modulate = Color(1, 1, 1)
 	if frames != null and frames.has_animation("ultimate"):
@@ -635,7 +644,7 @@ func _float_text(pos: Vector2, text: String, color: Color, font_size: int) -> vo
 		slot = _damage_labels[0]
 	var label: Label = slot["label"]
 	label.text = text
-	label.add_theme_font_size_override("font_size", font_size)
+	label.add_theme_font_size_override("font_size", clampi(int(round(float(font_size) * 0.72 / 8.0)) * 8, 16, 40))
 	label.add_theme_color_override("font_color", color)
 	slot["pos"] = pos + Vector2(0, -60)
 	label.size = label.get_minimum_size()
@@ -877,41 +886,32 @@ func _draw() -> void:
 		var t: float = float(_portal["t"]) / float(_portal["duration"])
 		var grow: float = sin(clampf(t, 0.0, 1.0) * PI)
 		var pillar_w: float = (150.0 if bool(_portal["legendary"]) else 105.0) * grow
-		for i in 4: # pilar com degradê falso (bordas suaves)
-			var w: float = pillar_w * (1.0 - 0.22 * float(i))
-			draw_rect(Rect2(pos.x - w * 0.5, pos.y - 430.0 * grow, w, 430.0 * grow),
+		for i in 4: # pilar pixel: faixas duras escalonadas
+			var w: float = PixelKit.snap(pillar_w * (1.0 - 0.22 * float(i)))
+			draw_rect(Rect2(PixelKit.snap(pos.x - w * 0.5),
+				PixelKit.snap(pos.y - 430.0 * grow), w, PixelKit.snap(430.0 * grow)),
 				Color(color.r, color.g, color.b, 0.10 * grow))
 		draw_rect(Rect2(pos.x - pillar_w * 0.14, pos.y - 430.0 * grow, pillar_w * 0.28, 430.0 * grow),
 			Color(1, 1, 1, 0.30 * grow))
 		for i in 3:
 			var rr: float = (46.0 + 38.0 * float(i)) * grow
-			draw_set_transform(pos, 0.0, Vector2(1.0, 0.32))
-			draw_arc(Vector2.ZERO, rr, 0.0, TAU, 48,
-				Color(color.r, color.g, color.b, 0.85 - 0.22 * float(i)), 5.0)
-			draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+			_px_ring(pos, rr, Color(color.r, color.g, color.b, 0.85 - 0.22 * float(i)), 5.0, 0.32, 0.0, TAU)
 	for b in _beams:
 		var frac: float = clampf(float(b["life"]) / float(b["max_life"]), 0.0, 1.0)
 		var color: Color = b["color"]
-		draw_line(b["from"], b["to"], Color(color.r, color.g, color.b, 0.55 * frac),
-			float(b["width"]) * (0.5 + 0.5 * frac))
-		draw_line(b["from"], b["to"], Color(1, 1, 1, 0.9 * frac),
-			float(b["width"]) * 0.38 * (0.5 + 0.5 * frac))
+		_px_line(b["from"], b["to"], Color(color.r, color.g, color.b, 0.55 * frac), float(b["width"]) * (0.5 + 0.5 * frac))
+		_px_line(b["from"], b["to"], Color(1, 1, 1, 0.9 * frac), float(b["width"]) * 0.38 * (0.5 + 0.5 * frac))
 	for pr in _projectiles:
 		var pos: Vector2 = _projectile_pos(pr)
 		var color: Color = pr["color"]
-		draw_circle(pos, 26.0, Color(color.r, color.g, color.b, 0.35))
-		draw_circle(pos, 15.0, color)
-		draw_circle(pos, 7.0, Color(1, 1, 1))
+		_px_disc(pos, 26.0, Color(color.r, color.g, color.b, 0.35))
+		_px_disc(pos, 15.0, color)
+		_px_disc(pos, 7.0, Color(1, 1, 1))
 	for sw2 in _shockwaves:
 		var frac_sw: float = clampf(float(sw2["life"]) / float(sw2["max_life"]), 0.0, 1.0)
 		var color_sw: Color = sw2["color"]
-		draw_set_transform(sw2["pos"], 0.0, Vector2(1.0, 0.26))
-		draw_arc(Vector2.ZERO, float(sw2["radius"]), 0.0, TAU, 56,
-			Color(color_sw.r, color_sw.g, color_sw.b, 0.9 * frac_sw),
-			float(sw2["width"]) * frac_sw + 1.0)
-		draw_arc(Vector2.ZERO, float(sw2["radius"]) * 0.72, 0.0, TAU, 48,
-			Color(1, 1, 1, 0.55 * frac_sw), 3.0)
-		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		_px_ring(sw2["pos"], float(sw2["radius"]), Color(color_sw.r, color_sw.g, color_sw.b, 0.9 * frac_sw), float(sw2["width"]) * frac_sw + 1.0, 0.26, 0.0, TAU)
+		_px_ring(sw2["pos"], float(sw2["radius"]) * 0.72, Color(1, 1, 1, 0.55 * frac_sw), 4.0, 0.26, 0.0, TAU)
 	for sl in _slashes:
 		var frac_sl: float = clampf(float(sl["life"]) / float(sl["max_life"]), 0.0, 1.0)
 		var color_sl: Color = sl["color"]
@@ -923,15 +923,12 @@ func _draw() -> void:
 		for step in 17:
 			var a: float = base_ang + (float(step) / 16.0 - 0.5) * 1.9
 			points.append(center_sl + Vector2(cos(a) * dir_sl, sin(a)) * radius_sl)
-		draw_polyline(points, Color(color_sl.r, color_sl.g, color_sl.b, 0.75 * frac_sl),
-			float(sl["width"]) * frac_sl + 2.0)
-		draw_polyline(points, Color(1, 1, 1, 0.95 * frac_sl),
-			float(sl["width"]) * 0.38 * frac_sl + 1.0)
+		_px_polyline(points, Color(color_sl.r, color_sl.g, color_sl.b, 0.75 * frac_sl), float(sl["width"]) * frac_sl + 2.0)
+		_px_polyline(points, Color(1, 1, 1, 0.95 * frac_sl), float(sl["width"]) * 0.38 * frac_sl + 1.0)
 	for r in _rings:
 		var frac: float = clampf(float(r["life"]) / float(r["max_life"]), 0.0, 1.0)
 		var color: Color = r["color"]
-		draw_arc(r["pos"], float(r["radius"]), 0.0, TAU, 48,
-			Color(color.r, color.g, color.b, color.a * frac), float(r["width"]) * frac + 1.0)
+		_px_ring(r["pos"], float(r["radius"]), Color(color.r, color.g, color.b, color.a * frac), float(r["width"]) * frac + 1.0, 1.0, 0.0, TAU)
 	for p in _particles:
 		var frac: float = clampf(float(p["life"]) / float(p["max_life"]), 0.0, 1.0)
 		var color: Color = p["color"]
@@ -939,7 +936,7 @@ func _draw() -> void:
 		match int(p["shape"]):
 			1: # faisca: linha na direcao da velocidade
 				var dir: Vector2 = (p["vel"] as Vector2).normalized()
-				draw_line(p["pos"], (p["pos"] as Vector2) - dir * float(p["size"]), color, 3.0)
+				_px_line(p["pos"], (p["pos"] as Vector2) - dir * float(p["size"]), color, 3.0)
 			2: # pedra/terra: quadrado girando com a vida
 				var half: float = float(p["size"]) * (0.4 + 0.6 * frac)
 				var rot: float = float(p["life"]) * 9.0
@@ -947,22 +944,23 @@ func _draw() -> void:
 				for k in 4:
 					var a2: float = rot + float(k) * PI * 0.5
 					corners.append((p["pos"] as Vector2) + Vector2(cos(a2), sin(a2)) * half)
-				draw_colored_polygon(corners, color)
+				_px_polygon(corners, color)
 			3: # gota: circulo alongado na direcao da velocidade
 				var dir3: Vector2 = (p["vel"] as Vector2).normalized()
 				var sz3: float = float(p["size"]) * (0.4 + 0.6 * frac)
-				draw_line((p["pos"] as Vector2) - dir3 * sz3 * 1.6,
-					(p["pos"] as Vector2) + dir3 * sz3 * 0.6, color, sz3)
-				draw_circle(p["pos"], sz3 * 0.55, color)
-			_:
-				draw_circle(p["pos"], float(p["size"]) * (0.4 + 0.6 * frac), color)
+				_px_line((p["pos"] as Vector2) - dir3 * sz3 * 1.6, (p["pos"] as Vector2) + dir3 * sz3 * 0.6, color, sz3)
+				_px_disc(p["pos"], sz3 * 0.55, color)
+			_: # bloco pixel (v1.4): particula quadrada na grade
+				var bs: float = maxf(4.0, PixelKit.snap(float(p["size"]) * (0.8 + 1.2 * frac)))
+				draw_rect(Rect2(PixelKit.snap2(p["pos"]) - Vector2(bs, bs) * 0.5,
+					Vector2(bs, bs)), color)
 	if not _cutin.is_empty():
 		# linhas de velocidade atravessando a tela
 		var offset: float = fmod(float(Time.get_ticks_msec()) * 1.6, 220.0)
 		for i in 14:
 			var y: float = fmod(float(i) * 97.0 + 30.0, view.y)
 			var x: float = view.x - fmod(float(i) * 173.0 + offset * 3.0, view.x + 240.0)
-			draw_line(Vector2(x, y), Vector2(x + 130.0, y), Color(1, 1, 1, 0.35), 3.0)
+			_px_line(Vector2(x, y), Vector2(x + 130.0, y), Color(1, 1, 1, 0.35), 3.0)
 	for shape in _shapes:
 		_draw_shape(shape)
 	if _flash_alpha > 0.003:
@@ -993,15 +991,13 @@ func _draw_shape(shape: Dictionary) -> void:
 			var r: float = lerpf(10.0, 44.0 * sc, p)
 			for i in 3:
 				var rr: float = r * (1.0 - 0.24 * float(i))
-				draw_circle(from_pos, rr,
-					Color(c1.r, c1.g, c1.b, a * (0.30 + 0.22 * float(i))))
-			draw_circle(from_pos, r * 0.34, Color(1, 1, 1, a))
+				_px_disc(from_pos, rr, Color(c1.r, c1.g, c1.b, a * (0.30 + 0.22 * float(i))))
+			_px_disc(from_pos, r * 0.34, Color(1, 1, 1, a))
 			for i in 6: # bracos em espiral convergindo
 				var ang: float = seed_v + float(i) * TAU / 6.0 + p * 7.0
 				var outer: Vector2 = from_pos + Vector2(cos(ang), sin(ang)) * r * 2.1
-				draw_line(outer, from_pos, Color(c1.r, c1.g, c1.b, a * 0.8), 3.5)
-			draw_arc(from_pos, r * 1.5, p * 5.0, p * 5.0 + TAU * 0.75, 40,
-				Color(c2.r, c2.g, c2.b, a * 0.9), 4.0)
+				_px_line(outer, from_pos, Color(c1.r, c1.g, c1.b, a * 0.8), 3.5)
+			_px_ring(from_pos, r * 1.5, Color(c2.r, c2.g, c2.b, a * 0.9), 4.0, 1.0, p * 5.0, p * 5.0 + TAU * 0.75)
 		"beam":
 			# Feixe sustentado em camadas: halo, corpo, nucleo branco,
 			# aneis de choque viajando e boca de impacto.
@@ -1010,23 +1006,34 @@ func _draw_shape(shape: Dictionary) -> void:
 			var wobble: float = sin(p * 46.0 + seed_v) * 5.0
 			var half: float = (34.0 + wobble) * sc
 			var perp: Vector2 = Vector2(0, 1)
-			for layer in [[1.9, 0.20], [1.25, 0.45], [0.72, 0.85]]:
-				var hw: float = half * float(layer[0])
-				var col: Color = Color(c1.r, c1.g, c1.b, a * float(layer[1]))
-				draw_colored_polygon(PackedVector2Array([
-					from_pos - perp * hw * 0.45, end - perp * hw,
-					end + perp * hw, from_pos + perp * hw * 0.45]), col)
-			draw_line(from_pos, end, Color(1, 1, 1, a * 0.95), half * 0.62)
-			draw_circle(from_pos, half * 1.05, Color(c1.r, c1.g, c1.b, a * 0.8))
-			draw_circle(from_pos, half * 0.55, Color(1, 1, 1, a))
+			# Corpo em BLOCOS segmentados (v1.4): nada de poligono liso.
+			var seg_len: float = 28.0
+			var total_len: float = from_pos.distance_to(end)
+			var segs: int = maxi(1, int(total_len / seg_len))
+			for si in segs:
+				var t0: float = float(si) / float(segs)
+				var t1: float = float(si + 1) / float(segs)
+				var mid: Vector2 = from_pos.lerp(end, (t0 + t1) * 0.5)
+				var taper: float = lerpf(0.45, 1.0, t0)
+				var jitter: float = sin(seed_v + float(si) * 2.7 + p * 30.0) * 4.0
+				for layer in [[1.9, 0.20], [1.25, 0.45], [0.72, 0.85]]:
+					var hw: float = half * float(layer[0]) * taper + jitter
+					var col: Color = Color(c1.r, c1.g, c1.b, a * float(layer[1]))
+					PixelKit.px_rect(self, Rect2(mid.x - seg_len * 0.5,
+						mid.y - hw, seg_len + 4.0, hw * 2.0), col)
+				var core_hw: float = half * 0.31 * taper
+				PixelKit.px_rect(self, Rect2(mid.x - seg_len * 0.5,
+					mid.y - core_hw, seg_len + 4.0, core_hw * 2.0),
+					Color(1, 1, 1, a * 0.95))
+			_px_disc(from_pos, half * 1.05, Color(c1.r, c1.g, c1.b, a * 0.8))
+			_px_disc(from_pos, half * 0.55, Color(1, 1, 1, a))
 			for i in 4:
 				var t_ring: float = fmod(p * 2.6 + float(i) * 0.25, 1.0)
 				var ring_pos: Vector2 = from_pos.lerp(end, t_ring)
 				var rr2: float = half * lerpf(0.7, 1.7, t_ring)
-				draw_arc(ring_pos, rr2, -PI * 0.5, PI * 0.5, 24,
-					Color(c2.r, c2.g, c2.b, a * 0.75), 4.5)
-			draw_circle(end, half * 1.5, Color(c1.r, c1.g, c1.b, a * 0.55))
-			draw_circle(end, half * 0.8, Color(1, 1, 1, a * 0.9))
+				_px_ring(ring_pos, rr2, Color(c2.r, c2.g, c2.b, a * 0.75), 4.5, 1.0, -PI * 0.5, PI * 0.5)
+			_px_disc(end, half * 1.5, Color(c1.r, c1.g, c1.b, a * 0.55))
+			_px_disc(end, half * 0.8, Color(1, 1, 1, a * 0.9))
 		"crescent":
 			# Onda crescente: lamina em lua viajando ate o alvo.
 			var pos: Vector2 = from_pos.lerp(to_pos, ease(p, -1.6))
@@ -1039,13 +1046,13 @@ func _draw_shape(shape: Dictionary) -> void:
 				var ang3: float = lerpf(-1.25, 1.25, float(i) / 24.0)
 				pts.append(pos + Vector2(cos(ang3) * dir, sin(ang3)) * r3 * 0.55
 					- Vector2(dir * r3 * 0.30, 0))
-			draw_colored_polygon(pts, c1)
+			_px_polygon(pts, c1)
 			var edge: PackedVector2Array = PackedVector2Array()
 			for i in 25:
 				var ang4: float = lerpf(-1.25, 1.25, float(i) / 24.0)
 				edge.append(pos + Vector2(cos(ang4) * dir, sin(ang4)) * r3)
-			draw_polyline(edge, c2, 7.0 * sc)
-			draw_polyline(edge, Color(1, 1, 1, a * 0.85), 2.5)
+			_px_polyline(edge, c2, 7.0 * sc)
+			_px_polyline(edge, Color(1, 1, 1, a * 0.85), 2.5)
 		"spiral", "fusion", "fusion_small", "black_orb", "clones_orb":
 			var pos2: Vector2 = from_pos.lerp(to_pos, ease(p, -1.4)) \
 				if kind != "clones_orb" else to_pos
@@ -1061,14 +1068,14 @@ func _draw_shape(shape: Dictionary) -> void:
 			if kind in ["fusion", "fusion_small"]:
 				var merge: float = clampf(p / 0.45, 0.0, 1.0)
 				var off: Vector2 = Vector2(dir * 66.0 * (1.0 - merge), -34.0 * (1.0 - merge))
-				draw_circle(pos2 - off, r4 * 0.62, Color(0.34, 0.78, 1.0, a * 0.9))
-				draw_circle(pos2 + off, r4 * 0.62, Color(1.0, 0.18, 0.29, a * 0.9))
+				_px_disc(pos2 - off, r4 * 0.62, Color(0.34, 0.78, 1.0, a * 0.9))
+				_px_disc(pos2 + off, r4 * 0.62, Color(1.0, 0.18, 0.29, a * 0.9))
 				if merge >= 1.0:
-					draw_circle(pos2, r4, Color(0.62, 0.24, 1.0, a * 0.92))
-					draw_circle(pos2, r4 * 0.55, Color(0.90, 0.75, 1.0, a))
-					draw_circle(pos2, r4 * 0.28, Color(1, 1, 1, a))
+					_px_disc(pos2, r4, Color(0.62, 0.24, 1.0, a * 0.92))
+					_px_disc(pos2, r4 * 0.55, Color(0.90, 0.75, 1.0, a))
+					_px_disc(pos2, r4 * 0.28, Color(1, 1, 1, a))
 			else:
-				draw_circle(pos2, r4, Color(c1.r, c1.g, c1.b, a * 0.85))
+				_px_disc(pos2, r4, Color(c1.r, c1.g, c1.b, a * 0.85))
 				for i in 3: # bracos da espiral girando
 					var base_ang: float = p * 16.0 + float(i) * TAU / 3.0
 					var arm: PackedVector2Array = PackedVector2Array()
@@ -1076,10 +1083,9 @@ func _draw_shape(shape: Dictionary) -> void:
 						var tt: float = float(k) / 12.0
 						var ang6: float = base_ang + tt * 2.4
 						arm.append(pos2 + Vector2(cos(ang6), sin(ang6)) * r4 * tt)
-					draw_polyline(arm, Color(1, 1, 1, a * 0.9), 5.0)
-				draw_circle(pos2, r4 * 0.30, Color(1, 1, 1, a))
-			draw_arc(pos2, r4 * 1.35, p * 9.0, p * 9.0 + TAU * 0.8, 44,
-				Color(c2.r, c2.g, c2.b, a * 0.9), 5.0)
+					_px_polyline(arm, Color(1, 1, 1, a * 0.9), 5.0)
+				_px_disc(pos2, r4 * 0.30, Color(1, 1, 1, a))
+			_px_ring(pos2, r4 * 1.35, Color(c2.r, c2.g, c2.b, a * 0.9), 5.0, 1.0, p * 9.0, p * 9.0 + TAU * 0.8)
 		"barrage":
 			# Metralhadora: punhos esticados em leque batendo no alvo.
 			for i in 9:
@@ -1089,44 +1095,35 @@ func _draw_shape(shape: Dictionary) -> void:
 				var spread: float = (float(i) - 4.0) * 26.0
 				var fist: Vector2 = from_pos.lerp(
 					to_pos + Vector2(0, spread), ease(phase, -2.0))
-				draw_line(from_pos + Vector2(0, spread * 0.25), fist,
-					Color(c1.r, c1.g, c1.b, a * 0.75), 13.0)
+				_px_line(from_pos + Vector2(0, spread * 0.25), fist, Color(c1.r, c1.g, c1.b, a * 0.75), 13.0)
 				_draw_fist(fist, dir, 1.0, c2)
 		"giant_fist", "stone_fist", "stone_fist_big", "charged_fist":
 			var fist2: Vector2 = from_pos.lerp(to_pos, ease(p, -2.2))
 			var fist_scale: float = (2.6 if kind == "giant_fist"
 				else (1.9 if kind == "stone_fist_big" else 1.35)) * sc
-			draw_line(from_pos, fist2, Color(c1.r, c1.g, c1.b, a * 0.8),
-				16.0 * fist_scale * 0.55)
+			_px_line(from_pos, fist2, Color(c1.r, c1.g, c1.b, a * 0.8), 16.0 * fist_scale * 0.55)
 			_draw_fist(fist2, dir, fist_scale,
 				Color(0.55, 0.48, 0.42, a) if kind.begins_with("stone") else c2)
 			if p > 0.55:
-				draw_arc(to_pos, 90.0 * sc * (p - 0.4), 0, TAU, 44,
-					Color(c1.r, c1.g, c1.b, a * 0.8), 6.0)
+				_px_ring(to_pos, 90.0 * sc * (p - 0.4), Color(c1.r, c1.g, c1.b, a * 0.8), 6.0, 1.0, 0, TAU)
 		"tornado", "demon_tornado":
 			var base: Vector2 = to_pos + Vector2(0, 92)
 			for i in 7:
 				var yy: float = base.y - float(i) * 34.0 * sc
 				var width: float = lerpf(46.0, 150.0, float(i) / 6.0) * sc
 				var sway: float = sin(p * 18.0 + float(i) * 1.1) * 26.0
-				draw_arc(Vector2(base.x + sway, yy), width,
-					PI * 0.05, PI * 0.95, 30,
-					Color(c1.r, c1.g, c1.b, a * 0.85), 9.0)
-				draw_arc(Vector2(base.x - sway, yy - 12), width * 0.8,
-					PI * 1.05, PI * 1.95, 30,
-					Color(1, 1, 1, a * 0.7), 5.0)
+				_px_ring(Vector2(base.x + sway, yy), width, Color(c1.r, c1.g, c1.b, a * 0.85), 9.0, 1.0, PI * 0.05, PI * 0.95)
+				_px_ring(Vector2(base.x - sway, yy - 12), width * 0.8, Color(1, 1, 1, a * 0.7), 5.0, 1.0, PI * 1.05, PI * 1.95)
 			if kind == "demon_tornado":
 				# Aura demonica: chifres e olhos atras do tornado.
 				var head: Vector2 = to_pos + Vector2(0, -150.0 * sc)
-				draw_circle(head, 62.0 * sc, Color(0.10, 0.04, 0.20, a * 0.8))
+				_px_disc(head, 62.0 * sc, Color(0.10, 0.04, 0.20, a * 0.8))
 				for side in [-1.0, 1.0]:
-					draw_colored_polygon(PackedVector2Array([
+					_px_polygon(PackedVector2Array([
 						head + Vector2(side * 34, -34) * sc,
 						head + Vector2(side * 88, -104) * sc,
-						head + Vector2(side * 58, -18) * sc]),
-						Color(c2.r, c2.g, c2.b, a * 0.9))
-					draw_circle(head + Vector2(side * 24, -6) * sc, 7.0,
-						Color(1.0, 0.2, 0.3, a))
+						head + Vector2(side * 58, -18) * sc]), Color(c2.r, c2.g, c2.b, a * 0.9))
+					_px_disc(head + Vector2(side * 24, -6) * sc, 7.0, Color(1.0, 0.2, 0.3, a))
 		"dragon":
 			# Dragao de chamas serpenteando ate o alvo.
 			var pts2: PackedVector2Array = PackedVector2Array()
@@ -1136,18 +1133,17 @@ func _draw_shape(shape: Dictionary) -> void:
 				var pos3: Vector2 = from_pos.lerp(to_pos, tt2)
 				pos3.y += sin(tt2 * 12.0 + seed_v) * 44.0 * (1.0 - tt2 * 0.5)
 				pts2.append(pos3)
-			draw_polyline(pts2, Color(c1.r, c1.g, c1.b, a * 0.75), 34.0 * sc)
-			draw_polyline(pts2, Color(c2.r, c2.g, c2.b, a * 0.95), 17.0 * sc)
-			draw_polyline(pts2, Color(1, 1, 1, a * 0.9), 6.0)
+			_px_polyline(pts2, Color(c1.r, c1.g, c1.b, a * 0.75), 34.0 * sc)
+			_px_polyline(pts2, Color(c2.r, c2.g, c2.b, a * 0.95), 17.0 * sc)
+			_px_polyline(pts2, Color(1, 1, 1, a * 0.9), 6.0)
 			if pts2.size() > 0:
 				var head2: Vector2 = pts2[pts2.size() - 1]
-				draw_circle(head2, 30.0 * sc, Color(c2.r, c2.g, c2.b, a))
-				draw_colored_polygon(PackedVector2Array([
+				_px_disc(head2, 30.0 * sc, Color(c2.r, c2.g, c2.b, a))
+				_px_polygon(PackedVector2Array([
 					head2 + Vector2(dir * 18, -16) * sc,
 					head2 + Vector2(dir * 74, 0) * sc,
-					head2 + Vector2(dir * 18, 16) * sc]),
-					Color(c1.r, c1.g, c1.b, a))
-				draw_circle(head2 + Vector2(dir * 8, -8) * sc, 5.0, Color(0.1, 0.05, 0.05, a))
+					head2 + Vector2(dir * 18, 16) * sc]), Color(c1.r, c1.g, c1.b, a))
+				_px_disc(head2 + Vector2(dir * 8, -8) * sc, 5.0, Color(0.1, 0.05, 0.05, a))
 		"shadows":
 			# Exercito de sombras com adagas convergindo.
 			for i in 6:
@@ -1158,10 +1154,8 @@ func _draw_shape(shape: Dictionary) -> void:
 					ease(clampf(p * 1.25, 0.0, 1.0), -1.8))
 				_draw_silhouette(pos4, 1.15, -signf(cos(ang7)) if cos(ang7) != 0.0 else dir,
 					Color(0.08, 0.05, 0.18, a * 0.92))
-				draw_line(pos4 + Vector2(0, -52), to_pos,
-					Color(c1.r, c1.g, c1.b, a * 0.8), 4.0)
-			draw_arc(to_pos + Vector2(0, 70), 150.0 * sc, 0, TAU, 48,
-				Color(c1.r, c1.g, c1.b, a * 0.7), 5.0)
+				_px_line(pos4 + Vector2(0, -52), to_pos, Color(c1.r, c1.g, c1.b, a * 0.8), 4.0)
+			_px_ring(to_pos + Vector2(0, 70), 150.0 * sc, Color(c1.r, c1.g, c1.b, a * 0.7), 5.0, 1.0, 0, TAU)
 		"shrine", "shrine_cuts_small":
 			# Santuario: torii sombrio atras + grade de cortes invisiveis.
 			if kind == "shrine":
@@ -1174,81 +1168,60 @@ func _draw_shape(shape: Dictionary) -> void:
 				for side2 in [-1.0, 1.0]:
 					draw_rect(Rect2(base2.x + side2 * 140 * sc - 13 * sc,
 						base2.y - 300 * sc, 26 * sc, 300 * sc), dark)
-				draw_line(Vector2(base2.x - 190 * sc, base2.y - 300 * sc),
-					Vector2(base2.x + 190 * sc, base2.y - 300 * sc),
-					Color(c1.r, c1.g, c1.b, a), 4.0)
+				_px_line(Vector2(base2.x - 190 * sc, base2.y - 300 * sc), Vector2(base2.x + 190 * sc, base2.y - 300 * sc), Color(c1.r, c1.g, c1.b, a), 4.0)
 			var cut_p: float = clampf((p - 0.18) / 0.6, 0.0, 1.0)
 			for i in 7:
 				var off2: float = (float(i) - 3.0) * 44.0 * sc
 				var len_cut: float = 300.0 * sc * cut_p
-				draw_line(to_pos + Vector2(off2 - len_cut * 0.5, -130 * sc),
-					to_pos + Vector2(off2 + len_cut * 0.5, 90 * sc),
-					Color(1, 1, 1, a * 0.95), 3.5)
-				draw_line(to_pos + Vector2(-170 * sc, off2 * 0.7 - 20),
-					to_pos + Vector2(170 * sc, off2 * 0.7 - 20),
-					Color(c1.r, c1.g, c1.b, a * 0.85), 3.0)
+				_px_line(to_pos + Vector2(off2 - len_cut * 0.5, -130 * sc), to_pos + Vector2(off2 + len_cut * 0.5, 90 * sc), Color(1, 1, 1, a * 0.95), 3.5)
+				_px_line(to_pos + Vector2(-170 * sc, off2 * 0.7 - 20), to_pos + Vector2(170 * sc, off2 * 0.7 - 20), Color(c1.r, c1.g, c1.b, a * 0.85), 3.0)
 		"transmutation", "spikes":
 			# Circulo de transmutacao no chao + espinhos de pedra.
 			var ground: Vector2 = to_pos + Vector2(0, 92)
-			draw_set_transform(ground, 0.0, Vector2(1.0, 0.30))
-			draw_arc(Vector2.ZERO, 150.0 * sc, 0, TAU, 56,
-				Color(c1.r, c1.g, c1.b, a), 5.0)
-			draw_arc(Vector2.ZERO, 112.0 * sc, p * 4.0, p * 4.0 + TAU, 48,
-				Color(c2.r, c2.g, c2.b, a * 0.9), 3.5)
+			_px_ring(ground, 150.0 * sc, Color(c1.r, c1.g, c1.b, a), 5.0, 0.30, 0, TAU)
+			_px_ring(ground, 112.0 * sc, Color(c2.r, c2.g, c2.b, a * 0.9), 4.0, 0.30, p * 4.0, p * 4.0 + TAU)
 			for i in 6:
 				var ang8: float = float(i) * TAU / 6.0 + p * 2.0
-				draw_line(Vector2(cos(ang8), sin(ang8)) * 112.0 * sc,
-					Vector2(cos(ang8 + 2.1), sin(ang8 + 2.1)) * 112.0 * sc,
-					Color(c1.r, c1.g, c1.b, a * 0.8), 3.0)
-			draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+				_px_line(ground + Vector2(cos(ang8), sin(ang8) * 0.30) * 112.0 * sc, ground + Vector2(cos(ang8 + 2.1), sin(ang8 + 2.1) * 0.30) * 112.0 * sc, Color(c1.r, c1.g, c1.b, a * 0.8), 4.0)
 			var rise: float = ease(clampf(p / 0.4, 0.0, 1.0), -2.0)
 			for i in 7:
 				var x_off: float = (float(i) - 3.0) * 42.0 * sc
 				var spike_h: float = (150.0 - absf(float(i) - 3.0) * 22.0) * sc * rise
-				draw_colored_polygon(PackedVector2Array([
+				_px_polygon(PackedVector2Array([
 					ground + Vector2(x_off - 20 * sc, 0),
 					ground + Vector2(x_off, -spike_h),
-					ground + Vector2(x_off + 20 * sc, 0)]),
-					Color(0.62, 0.55, 0.48, a))
+					ground + Vector2(x_off + 20 * sc, 0)]), Color(0.62, 0.55, 0.48, a))
 		"rupture", "rupture_small":
 			for i in 9: # rachaduras + fragmentos
 				var ang9: float = seed_v + float(i) * TAU / 9.0
 				var len_r: float = 170.0 * sc * ease(p, -1.8)
 				var mid: Vector2 = to_pos + Vector2(cos(ang9), sin(ang9)) * len_r * 0.55 \
 					+ Vector2(sin(seed_v + float(i) * 3.0) * 22.0, 0)
-				draw_polyline(PackedVector2Array([to_pos, mid,
-					to_pos + Vector2(cos(ang9), sin(ang9)) * len_r]),
-					Color(c1.r, c1.g, c1.b, a), 4.5)
-			draw_circle(to_pos, 44.0 * sc * p, Color(c2.r, c2.g, c2.b, a * 0.8))
-			draw_circle(to_pos, 20.0 * sc * p, Color(1, 1, 1, a))
+				_px_polyline(PackedVector2Array([to_pos, mid,
+					to_pos + Vector2(cos(ang9), sin(ang9)) * len_r]), Color(c1.r, c1.g, c1.b, a), 4.5)
+			_px_disc(to_pos, 44.0 * sc * p, Color(c2.r, c2.g, c2.b, a * 0.8))
+			_px_disc(to_pos, 20.0 * sc * p, Color(1, 1, 1, a))
 		"eclipse":
-			draw_circle(to_pos + Vector2(0, -60), 96.0 * sc,
-				Color(0.03, 0.02, 0.08, a * 0.95))
-			draw_arc(to_pos + Vector2(0, -60), 104.0 * sc, p * 3.0,
-				p * 3.0 + TAU * 0.85, 56, Color(c1.r, c1.g, c1.b, a), 7.0)
+			_px_disc(to_pos + Vector2(0, -60), 96.0 * sc, Color(0.03, 0.02, 0.08, a * 0.95))
+			_px_ring(to_pos + Vector2(0, -60), 104.0 * sc, Color(c1.r, c1.g, c1.b, a), 7.0, 1.0, p * 3.0, p * 3.0 + TAU * 0.85)
 			for i in 8:
 				var ang10: float = float(i) * TAU / 8.0 + p * 2.0
-				draw_line(to_pos + Vector2(cos(ang10), sin(ang10)) * 110.0 * sc
-					+ Vector2(0, -60),
-					to_pos + Vector2(cos(ang10), sin(ang10)) * 170.0 * sc
+				_px_line(to_pos + Vector2(cos(ang10), sin(ang10)) * 110.0 * sc
+					+ Vector2(0, -60), to_pos + Vector2(cos(ang10), sin(ang10)) * 170.0 * sc
 					+ Vector2(0, -60), Color(c1.r, c1.g, c1.b, a * 0.8), 5.0)
 		"quake", "quake_small", "impact_ring":
 			var ground2: Vector2 = to_pos + Vector2(0, 92)
 			for i in 3:
 				var rr3: float = (60.0 + float(i) * 70.0) * sc * ease(p, -1.6)
-				draw_set_transform(ground2, 0.0, Vector2(1.0, 0.26))
-				draw_arc(Vector2.ZERO, rr3, 0, TAU, 52,
-					Color(c1.r, c1.g, c1.b, a * (0.95 - 0.25 * float(i))), 8.0)
-				draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+				_px_ring(ground2, rr3, Color(c1.r, c1.g, c1.b, a * (0.95 - 0.25 * float(i))), 8.0, 0.26, 0, TAU)
 			for i in 8:
 				var x_off2: float = (float(i) - 3.5) * 38.0 * sc
 				var rock_h: float = 60.0 * sc * ease(p, -2.0) \
 					* (1.0 - absf(float(i) - 3.5) * 0.12)
-				draw_colored_polygon(PackedVector2Array([
+				_px_polygon(PackedVector2Array([
 					ground2 + Vector2(x_off2 - 16, 0),
 					ground2 + Vector2(x_off2, -rock_h),
-					ground2 + Vector2(x_off2 + 16, 0)]),
-					Color(c2.r, c2.g, c2.b, a * 0.9))
+					ground2 + Vector2(x_off2 + 16, 0)]), Color(c2.r, c2.g, c2.b, a * 0.9))
 		"air_cannon", "air_cannon_small":
 			# Um soco so: canhao de ar em aneis + rachadura de tela.
 			for i in 5:
@@ -1256,15 +1229,12 @@ func _draw_shape(shape: Dictionary) -> void:
 				if t_ring2 <= 0.0:
 					continue
 				var ring_pos2: Vector2 = from_pos.lerp(to_pos, t_ring2)
-				draw_arc(ring_pos2, lerpf(18.0, 120.0, t_ring2) * sc,
-					-PI * 0.55, PI * 0.55, 32,
-					Color(1, 1, 1, a * (1.0 - t_ring2 * 0.6)), 7.0)
+				_px_ring(ring_pos2, lerpf(18.0, 120.0, t_ring2) * sc, Color(1, 1, 1, a * (1.0 - t_ring2 * 0.6)), 7.0, 1.0, -PI * 0.55, PI * 0.55)
 			if p > 0.45:
 				for i in 7:
 					var ang11: float = seed_v + float(i) * TAU / 7.0
-					draw_line(to_pos, to_pos + Vector2(cos(ang11), sin(ang11))
-						* 210.0 * sc * (p - 0.4),
-						Color(1, 1, 1, a * 0.85), 3.0)
+					_px_line(to_pos, to_pos + Vector2(cos(ang11), sin(ang11))
+						* 210.0 * sc * (p - 0.4), Color(1, 1, 1, a * 0.85), 3.0)
 		"silver", "silver_dash":
 			# Aura prateada em chamas + rajada de golpes instintivos.
 			var aura_base: Vector2 = from_pos + Vector2(0, 92)
@@ -1272,12 +1242,11 @@ func _draw_shape(shape: Dictionary) -> void:
 				var x_off3: float = (float(i) - 4.0) * 17.0
 				var flame_h: float = (170.0 - absf(float(i) - 4.0) * 20.0) * sc \
 					* (0.85 + 0.3 * sin(p * 22.0 + float(i) * 1.7))
-				draw_colored_polygon(PackedVector2Array([
+				_px_polygon(PackedVector2Array([
 					aura_base + Vector2(x_off3 - 15, 0),
 					aura_base + Vector2(x_off3 + sin(p * 18.0 + float(i)) * 12.0,
 						-flame_h),
-					aura_base + Vector2(x_off3 + 15, 0)]),
-					Color(c1.r, c1.g, c1.b, a * 0.55))
+					aura_base + Vector2(x_off3 + 15, 0)]), Color(c1.r, c1.g, c1.b, a * 0.55))
 			for i in 7:
 				var phase2: float = clampf(p * 1.7 - float(i) * 0.09, 0.0, 1.0)
 				if phase2 <= 0.0:
@@ -1285,9 +1254,8 @@ func _draw_shape(shape: Dictionary) -> void:
 				var off3: Vector2 = Vector2(sin(seed_v + float(i) * 2.4) * 70.0,
 					cos(seed_v + float(i) * 1.9) * 60.0)
 				var hit_pos: Vector2 = to_pos + off3 * (1.0 - phase2)
-				draw_line(hit_pos - Vector2(dir * 90.0, 30.0), hit_pos,
-					Color(1, 1, 1, a), 6.0)
-				draw_circle(hit_pos, 13.0, Color(c2.r, c2.g, c2.b, a))
+				_px_line(hit_pos - Vector2(dir * 90.0, 30.0), hit_pos, Color(1, 1, 1, a), 6.0)
+				_px_disc(hit_pos, 13.0, Color(c2.r, c2.g, c2.b, a))
 		"shuriken", "ki_rain":
 			for i in 14:
 				var fall: float = clampf(p * 1.35 - float(i % 5) * 0.09, 0.0, 1.0)
@@ -1300,14 +1268,12 @@ func _draw_shape(shape: Dictionary) -> void:
 				if kind == "shuriken":
 					for k in 4:
 						var ang12: float = p * 24.0 + float(k) * PI * 0.5
-						draw_line(pos5, pos5 + Vector2(cos(ang12), sin(ang12)) * 20.0,
-							Color(c1.r, c1.g, c1.b, a), 6.0)
-					draw_circle(pos5, 5.0, Color(1, 1, 1, a))
+						_px_line(pos5, pos5 + Vector2(cos(ang12), sin(ang12)) * 20.0, Color(c1.r, c1.g, c1.b, a), 6.0)
+					_px_disc(pos5, 5.0, Color(1, 1, 1, a))
 				else:
-					draw_line(pos5 - Vector2(dir * 36.0, -64.0), pos5,
-						Color(c1.r, c1.g, c1.b, a * 0.8), 9.0)
-					draw_circle(pos5, 11.0, Color(c2.r, c2.g, c2.b, a))
-					draw_circle(pos5, 5.0, Color(1, 1, 1, a))
+					_px_line(pos5 - Vector2(dir * 36.0, -64.0), pos5, Color(c1.r, c1.g, c1.b, a * 0.8), 9.0)
+					_px_disc(pos5, 11.0, Color(c2.r, c2.g, c2.b, a))
+					_px_disc(pos5, 5.0, Color(1, 1, 1, a))
 		"ki_orbs", "bio_wave":
 			for i in 6:
 				var phase3: float = clampf(p * 1.45 - float(i) * 0.08, 0.0, 1.0)
@@ -1317,10 +1283,9 @@ func _draw_shape(shape: Dictionary) -> void:
 				var pos6: Vector2 = from_pos.lerp(to_pos + spread2 * 0.7,
 					ease(phase3, -1.6))
 				pos6.y += sin(phase3 * PI) * (float(i) - 2.5) * 16.0
-				draw_circle(pos6, 19.0 * sc, Color(c1.r, c1.g, c1.b, a * 0.85))
-				draw_circle(pos6, 9.0 * sc, Color(1, 1, 1, a))
-				draw_line(pos6 - Vector2(dir * 52.0, 0), pos6,
-					Color(c1.r, c1.g, c1.b, a * 0.55), 8.0)
+				_px_disc(pos6, 19.0 * sc, Color(c1.r, c1.g, c1.b, a * 0.85))
+				_px_disc(pos6, 9.0 * sc, Color(1, 1, 1, a))
+				_px_line(pos6 - Vector2(dir * 52.0, 0), pos6, Color(c1.r, c1.g, c1.b, a * 0.55), 8.0)
 		"spin_slash", "blade_dance", "blade_dance_small", "dash_slash", \
 				"shadow_dagger", "captain_slash":
 			var center2: Vector2 = to_pos
@@ -1335,36 +1300,61 @@ func _draw_shape(shape: Dictionary) -> void:
 				for k in 13:
 					var aa: float = ang13 + (float(k) / 12.0 - 0.5) * 1.7
 					pts3.append(center2 + Vector2(cos(aa) * dir, sin(aa)) * r5)
-				draw_polyline(pts3, Color(c1.r, c1.g, c1.b, a * 0.9), 10.0)
-				draw_polyline(pts3, Color(1, 1, 1, a * 0.9), 3.5)
+				_px_polyline(pts3, Color(c1.r, c1.g, c1.b, a * 0.9), 10.0)
+				_px_polyline(pts3, Color(1, 1, 1, a * 0.9), 3.5)
 		_:
-			draw_circle(to_pos, 60.0 * sc * p, Color(c1.r, c1.g, c1.b, a * 0.8))
+			_px_disc(to_pos, 60.0 * sc * p, Color(c1.r, c1.g, c1.b, a * 0.8))
 
 
 func _draw_fist(pos: Vector2, dir: float, fist_scale: float, color: Color) -> void:
 	var r: float = 26.0 * fist_scale
-	draw_circle(pos, r, color)
+	_px_disc(pos, r, color)
 	for i in 4: # dedos
-		draw_circle(pos + Vector2(dir * r * 0.82,
+		_px_disc(pos + Vector2(dir * r * 0.82,
 			(float(i) - 1.5) * r * 0.48), r * 0.34, color)
-	draw_arc(pos, r * 0.72, -1.1, 1.1, 20,
-		Color(0.25, 0.12, 0.08, color.a * 0.55), 3.5)
+	_px_ring(pos, r * 0.72, Color(0.25, 0.12, 0.08, color.a * 0.55), 3.5, 1.0, -1.1, 1.1)
 
 
 func _draw_silhouette(feet: Vector2, sil_scale: float, dir: float,
 		color: Color) -> void:
 	# Figura humanoide simples (clone/sombra): cabeca, tronco, pernas.
 	var h: float = 118.0 * sil_scale
-	draw_circle(feet + Vector2(0, -h), 15.0 * sil_scale, color)
-	draw_colored_polygon(PackedVector2Array([
+	_px_disc(feet + Vector2(0, -h), 15.0 * sil_scale, color)
+	_px_polygon(PackedVector2Array([
 		feet + Vector2(-17, -h + 12) * sil_scale,
 		feet + Vector2(17, -h + 12) * sil_scale,
 		feet + Vector2(11, -h * 0.42) * sil_scale,
 		feet + Vector2(-11, -h * 0.42) * sil_scale]), color)
 	for side in [-1.0, 1.0]:
-		draw_line(feet + Vector2(side * 8, -h * 0.42) * sil_scale,
-			feet + Vector2(side * 15, 0) * sil_scale, color, 11.0 * sil_scale)
-		draw_line(feet + Vector2(side * 14, -h + 22) * sil_scale,
-			feet + Vector2(dir * 34, -h * 0.55) * sil_scale, color, 9.0 * sil_scale)
-	draw_circle(feet + Vector2(dir * 6, -h - 2) * sil_scale, 3.2,
-		Color(1.0, 0.25, 0.3, color.a))
+		_px_line(feet + Vector2(side * 8, -h * 0.42) * sil_scale, feet + Vector2(side * 15, 0) * sil_scale, color, 11.0 * sil_scale)
+		_px_line(feet + Vector2(side * 14, -h + 22) * sil_scale, feet + Vector2(dir * 34, -h * 0.55) * sil_scale, color, 9.0 * sil_scale)
+	_px_disc(feet + Vector2(dir * 6, -h - 2) * sil_scale, 3.2, Color(1.0, 0.25, 0.3, color.a))
+
+
+# ---------------------------------------------------------- VFX pixel (v1.4)
+## Toda forma do VFX cai na grade de 4px: disco/anel/linha/poligono
+## escalonados, sem circulo liso brigando com o sprite pixelado.
+func _px_disc(center: Vector2, radius: float, color: Color,
+		squash_y: float = 1.0) -> void:
+	PixelKit.px_disc(self, center, radius, color, squash_y)
+
+
+func _px_ring(center: Vector2, radius: float, color: Color,
+		thickness: float = 4.0, squash_y: float = 1.0,
+		arc_from: float = 0.0, arc_to: float = TAU) -> void:
+	PixelKit.px_ring(self, center, radius, color, thickness, squash_y,
+		arc_from, arc_to)
+
+
+func _px_line(from_pos: Vector2, to_pos: Vector2, color: Color,
+		thickness: float = 4.0) -> void:
+	PixelKit.px_line(self, from_pos, to_pos, color, thickness)
+
+
+func _px_polyline(points: PackedVector2Array, color: Color,
+		thickness: float = 4.0) -> void:
+	PixelKit.px_polyline(self, points, color, thickness)
+
+
+func _px_polygon(points: PackedVector2Array, color: Color) -> void:
+	PixelKit.px_polygon(self, points, color)

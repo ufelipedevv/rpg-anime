@@ -1,4 +1,5 @@
 extends Control
+const PixelKit = preload("res://src/ui/pixel_kit.gd")
 ## Cenário da arena anime desenhado por código (v0.2 — nada de fundo preto).
 ##
 ## Céu em degradê com sol/lua, nuvens, montanhas em camadas, arquibancada
@@ -148,7 +149,7 @@ class Motes:
 			var twinkle: float = 0.35 + 0.4 * (0.5 + 0.5 * sin(_t * 2.0 + float(p["phase"]) * 3.0))
 			var c: Color = color
 			c.a = twinkle * clampf(1.0 - absf(y - 0.55) * 1.4, 0.15, 1.0)
-			draw_circle(Vector2(x * size.x, y * size.y), float(p["r"]), c)
+			draw_rect(Rect2(PixelKit.snap(x * size.x), PixelKit.snap(y * size.y), 4, 4), c)
 
 
 func _ready() -> void:
@@ -250,15 +251,16 @@ func _draw() -> void:
 	_draw_mountains(pal, w, h, horizon)
 	_draw_stands(pal, center, plat_rx, plat_ry, h)
 	_draw_platform(pal, center, plat_rx, plat_ry, w, h)
-	# Brilho central sobre a plataforma + vinheta nas bordas.
-	var glow_rect: Rect2 = Rect2(center - Vector2(w * 0.42, h * 0.34),
-		Vector2(w * 0.84, h * 0.68))
-	var accent: Color = Color.html(String(pal["accent"]))
-	draw_texture_rect(_glow_texture, glow_rect, false,
-		Color(accent.r, accent.g, accent.b, 0.16))
+	# v1.4 pixel: sem glow/vinheta lisos; escurecimento em faixas duras
+	# nas bordas (dither) mantem foco sem degradê.
 	_draw_foreground(pal, w, h)
-	draw_texture_rect(_vignette_texture, Rect2(Vector2.ZERO, size), false,
-		Color(0.02, 0.01, 0.08, 0.85))
+	for edge_i in 3:
+		var inset_e: float = float(edge_i) * 10.0
+		var a_e: float = 0.20 - float(edge_i) * 0.06
+		draw_rect(Rect2(0, inset_e, w, 10), Color(0.01, 0.01, 0.05, a_e))
+		draw_rect(Rect2(0, h - inset_e - 10, w, 10), Color(0.01, 0.01, 0.05, a_e))
+		draw_rect(Rect2(inset_e, 0, 10, h), Color(0.01, 0.01, 0.05, a_e))
+		draw_rect(Rect2(w - inset_e - 10, 0, 10, h), Color(0.01, 0.01, 0.05, a_e))
 	_draw_neo_frame(w, h)
 
 
@@ -266,37 +268,32 @@ func _draw() -> void:
 ## grade tecnica fina e ornamentos de canto ciano sobre a arena -- a
 ## identidade fica em todas as telas sem apagar o cenario.
 func _draw_neo_frame(w: float, h: float) -> void:
-	draw_rect(Rect2(0, 0, w, h), Color(0.008, 0.030, 0.070, 0.44)) # v1.3: fundo mais escuro (previa)
-	var grid: Color = Color(0.35, 0.75, 1.0, 0.055)
-	var step: float = 46.0
-	var x: float = step
-	while x < w:
-		draw_line(Vector2(x, 0), Vector2(x, h), grid, 1.0)
-		x += step
-	var y: float = step
-	while y < h:
-		draw_line(Vector2(0, y), Vector2(w, y), grid, 1.0)
-		y += step
-	# Ornamentos de canto: L duplo ciano (decorative elements da referencia).
-	var cyan: Color = Color(0.35, 0.85, 1.0, 0.75)
-	var gold: Color = Color(1.0, 0.72, 0.16, 0.8)
-	var m: float = 10.0
-	var len1: float = 54.0
-	var len2: float = 30.0
-	for corner in [Vector2(m, m), Vector2(w - m, m),
-			Vector2(m, h - m), Vector2(w - m, h - m)]:
+	# Veu + moldura pixel da casa (v1.4): cantos em escadinha ouro/ciano
+	# e losangos nos meios -- assinatura em todas as telas.
+	draw_rect(Rect2(0, 0, w, h), Color(0.008, 0.030, 0.070, 0.36))
+	var cyan: Color = Color(0.21, 0.84, 1.0, 0.80)
+	var gold: Color = Color(0.96, 0.73, 0.13, 0.90)
+	for corner in [Vector2(12, 12), Vector2(w - 12, 12),
+			Vector2(12, h - 12), Vector2(w - 12, h - 12)]:
 		var sx: float = 1.0 if corner.x < w * 0.5 else -1.0
 		var sy: float = 1.0 if corner.y < h * 0.5 else -1.0
-		draw_line(corner, corner + Vector2(sx * len1, 0), cyan, 2.5)
-		draw_line(corner, corner + Vector2(0, sy * len1), cyan, 2.5)
-		var inner: Vector2 = corner + Vector2(sx * 8.0, sy * 8.0)
-		draw_line(inner, inner + Vector2(sx * len2, 0), gold, 2.0)
-		draw_line(inner, inner + Vector2(0, sy * len2), gold, 2.0)
-
+		for step_i in 3:
+			var off: float = float(step_i) * 12.0
+			var len_s: float = 60.0 - off
+			PixelKit.px_rect(self, Rect2(
+				corner + Vector2(minf(0.0, sx * len_s) + sx * off * 0.0,
+					sy * off - (4.0 if sy < 0 else 0.0)),
+				Vector2(len_s, 4)), cyan if step_i == 0 else gold)
+			PixelKit.px_rect(self, Rect2(
+				corner + Vector2(sx * off - (4.0 if sx < 0 else 0.0),
+					minf(0.0, sy * len_s)),
+				Vector2(4, len_s)), cyan if step_i == 0 else gold)
+	PixelKit.px_diamond(self, Vector2(w * 0.5, 14), 8.0, gold)
+	PixelKit.px_diamond(self, Vector2(w * 0.5, h - 14), 8.0, gold)
 
 func _draw_sky(pal: Dictionary, w: float, h: float, horizon: float) -> void:
 	var stops: Array = pal["sky"]
-	var bands: int = 56
+	var bands: int = 14 # faixas duras pixel (v1.4)
 	for i in bands:
 		var t: float = float(i) / float(bands - 1)
 		var scaled: float = t * float(stops.size() - 1)
@@ -305,25 +302,36 @@ func _draw_sky(pal: Dictionary, w: float, h: float, horizon: float) -> void:
 			Color.html(String(stops[idx + 1])), scaled - float(idx))
 		var y0: float = t * horizon
 		draw_rect(Rect2(0, y0, w, horizon / float(bands) + 1.5), color)
+		# Dither xadrez na fronteira entre faixas (transicao pixel).
+		if i > 0:
+			var dcol: Color = color
+			dcol.a = 0.55
+			var dx: float = 0.0
+			var di: int = 0
+			while dx < w:
+				if di % 2 == 0:
+					draw_rect(Rect2(dx, y0 - 4, 8, 4), dcol)
+				dx += 8.0
+				di += 1
 	# Abaixo do horizonte: base escura (atrás da arquibancada/plataforma).
 	draw_rect(Rect2(0, horizon, w, h - horizon), Color.html(String(pal["wall"])))
 	for star in _stars:
 		var pos: Vector2 = star["pos"]
-		draw_circle(Vector2(pos.x * w, pos.y * h), float(star["r"]),
-			Color(1, 1, 1, float(star["a"]) * 0.8))
+		var star_s: float = 4.0 if float(star["r"]) > 1.4 else 2.0
+		draw_rect(Rect2(PixelKit.snap(pos.x * w), PixelKit.snap(pos.y * h),
+			star_s, star_s), Color(1, 1, 1, float(star["a"]) * 0.8))
 
 
 func _draw_sun(pal: Dictionary, w: float, h: float) -> void:
 	var pos: Vector2 = Vector2(w * 0.5, h * float(pal["sun_y"]))
 	var r: float = h * float(pal["sun_r"])
 	var sun: Color = Color.html(String(pal["sun"]))
-	# Halo em camadas.
-	for i in 4:
-		var gr: float = r * (2.6 - 0.45 * float(i))
-		draw_texture_rect(_glow_texture, Rect2(pos - Vector2(gr, gr), Vector2(gr, gr) * 2.0),
-			false, Color(sun.r, sun.g, sun.b, 0.16 + 0.05 * float(i)))
-	draw_circle(pos, r, sun)
-	draw_circle(pos, r * 0.86, Color.html(String(pal["sun_core"])))
+	# Halo pixel: aneis escalonados translucidos (sem degradê).
+	for i in 3:
+		PixelKit.px_ring(self, pos, r * (1.35 + 0.35 * float(i)),
+			Color(sun.r, sun.g, sun.b, 0.20 - 0.05 * float(i)), 8.0)
+	PixelKit.px_disc(self, pos, r, sun)
+	PixelKit.px_disc(self, pos, r * 0.86, Color.html(String(pal["sun_core"])))
 	# Faixas horizontais no terço de baixo (sol de anime / lua velada).
 	var sky_low: Color = Color.html(String((pal["sky"] as Array)[2]))
 	for i in 4:
@@ -350,9 +358,7 @@ func _cloud_blob(base: Vector2, s: float, color: Color) -> void:
 		[26, -12, 32], [92, 10, 22], [-90, 11, 20]]
 	for puff in puffs:
 		var c: Vector2 = base + Vector2(float(puff[0]) * s, float(puff[1]) * s)
-		draw_set_transform(c, 0.0, Vector2(1.0, 0.42))
-		draw_circle(Vector2.ZERO, float(puff[2]) * s, color)
-		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		PixelKit.px_disc(self, c, float(puff[2]) * s, color, 0.42)
 
 
 func _draw_mountains(pal: Dictionary, w: float, h: float, horizon: float) -> void:
@@ -365,11 +371,11 @@ func _draw_mountains(pal: Dictionary, w: float, h: float, horizon: float) -> voi
 		far_pts.append(Vector2(float(peak[0]) * w, float(peak[1]) * h))
 	far_pts.append(Vector2(w, horizon + 4))
 	far_pts.append(Vector2(0, horizon + 4))
-	draw_colored_polygon(far_pts, Color.html(String(pal["mount_far"])))
+	PixelKit.px_polygon(self, far_pts, Color.html(String(pal["mount_far"])))
 	for i in far_peaks.size() - 1:
 		var a: Vector2 = Vector2(float(far_peaks[i][0]) * w, float(far_peaks[i][1]) * h)
 		var b: Vector2 = Vector2(float(far_peaks[i + 1][0]) * w, float(far_peaks[i + 1][1]) * h)
-		draw_line(a, b, Color(1, 0.85, 0.75, 0.35), 2.0)
+		PixelKit.px_line(self, a, b, Color(1, 0.85, 0.75, 0.35), 2.0)
 	# Montanhas próximas emoldurando os lados.
 	var near: Color = Color.html(String(pal["mount_near"]))
 	var left: PackedVector2Array = PackedVector2Array([
@@ -378,8 +384,8 @@ func _draw_mountains(pal: Dictionary, w: float, h: float, horizon: float) -> voi
 	var right: PackedVector2Array = PackedVector2Array([
 		Vector2(w, h * 0.28), Vector2(w * 0.90, h * 0.41), Vector2(w * 0.83, h * 0.50),
 		Vector2(w * 0.80, horizon + 6), Vector2(w, horizon + 6)])
-	draw_colored_polygon(left, near)
-	draw_colored_polygon(right, near)
+	PixelKit.px_polygon(self, left, near)
+	PixelKit.px_polygon(self, right, near)
 	# Pagodes silhueta nos morros laterais.
 	_draw_pagoda(Vector2(w * 0.055, h * 0.395), h * 0.11, near.darkened(0.25))
 	_draw_pagoda(Vector2(w * 0.945, h * 0.375), h * 0.125, near.darkened(0.25))
@@ -401,7 +407,7 @@ func _draw_pagoda(base: Vector2, height: float, color: Color) -> void:
 			Vector2(base.x + width * 0.58, y - tier_h * 0.66),
 			Vector2(base.x + width * 0.40, y - tier_h * 0.58),
 			Vector2(base.x - width * 0.40, y - tier_h * 0.58)])
-		draw_colored_polygon(roof, color)
+		PixelKit.px_polygon(self, roof, color)
 	draw_rect(Rect2(base.x - 1.5, base.y - height - height * 0.10, 3, height * 0.12), color)
 
 
@@ -414,10 +420,8 @@ func _draw_stands(pal: Dictionary, center: Vector2, plat_rx: float,
 	for tier in range(tiers - 1, -1, -1):
 		var rx: float = plat_rx + 26.0 + float(tier) * 34.0
 		var ry: float = plat_ry + 18.0 + float(tier) * tier_h
-		draw_set_transform(center, 0.0, Vector2(1.0, ry / rx))
-		draw_arc(Vector2.ZERO, rx, PI * 0.98, TAU * 1.02, 72,
-			Color.html(String(stand_colors[tier])), tier_h * (rx / ry) * 0.96)
-		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		PixelKit.px_ring(self, center, rx, Color.html(String(stand_colors[tier])),
+			tier_h * 1.15, ry / rx, PI * 0.98, TAU * 1.02)
 	# Torcida: pontinhos coloridos nas fileiras.
 	for person in _crowd:
 		var tier: int = int(person["tier"])
@@ -428,17 +432,15 @@ func _draw_stands(pal: Dictionary, center: Vector2, plat_rx: float,
 			sin(angle) * ry + float(person["jitter"]) * tier_h)
 		var c: Color = person["color"]
 		c.a = 0.75
-		draw_circle(pos, float(person["r"]), c)
+		draw_rect(Rect2(PixelKit.snap(pos.x), PixelKit.snap(pos.y), 5, 5), c)
 	# Muro da arena entre arquibancada e plataforma, com faixa de luz.
 	var wall_rx: float = plat_rx + 14.0
 	var wall_ry: float = plat_ry + 10.0
-	draw_set_transform(center, 0.0, Vector2(1.0, wall_ry / wall_rx))
-	draw_arc(Vector2.ZERO, wall_rx, PI, TAU, 72, Color.html(String(pal["wall"])),
-		20.0 * (wall_rx / wall_ry))
+	PixelKit.px_ring(self, center, wall_rx, Color.html(String(pal["wall"])),
+		20.0, wall_ry / wall_rx, PI, TAU)
 	var accent: Color = Color.html(String(pal["accent"]))
-	draw_arc(Vector2.ZERO, wall_rx + 8.0, PI, TAU, 72,
-		Color(accent.r, accent.g, accent.b, 0.75), 3.0 * (wall_rx / wall_ry))
-	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	PixelKit.px_ring(self, center, wall_rx + 8.0,
+		Color(accent.r, accent.g, accent.b, 0.75), 4.0, wall_ry / wall_rx, PI, TAU)
 	# Bandeiras verticais penduradas no arco.
 	var banner_colors: Array = pal["banner"]
 	for i in 7:
@@ -455,11 +457,10 @@ func _draw_stands(pal: Dictionary, center: Vector2, plat_rx: float,
 			top + Vector2(-bw * 0.5, 0), top + Vector2(bw * 0.5, 0),
 			top + Vector2(bw * 0.5, bh), top + Vector2(0, bh * 0.82),
 			top + Vector2(-bw * 0.5, bh)])
-		draw_line(top + Vector2(-bw * 0.62, -6), top + Vector2(bw * 0.62, -6),
-			Color(0.10, 0.08, 0.20, 0.9), 5.0)
-		draw_colored_polygon(pts, Color(color.r, color.g, color.b, 0.92))
-		draw_circle(top + Vector2(0, bh * 0.34), 8.0, Color(1, 1, 1, 0.9))
-		draw_circle(top + Vector2(0, bh * 0.34), 4.5, color.darkened(0.25))
+		PixelKit.px_line(self, top + Vector2(-bw * 0.62, -6), top + Vector2(bw * 0.62, -6), Color(0.10, 0.08, 0.20, 0.9), 5.0)
+		PixelKit.px_polygon(self, pts, Color(color.r, color.g, color.b, 0.92))
+		PixelKit.px_disc(self, top + Vector2(0, bh * 0.34), 8.0, Color(1, 1, 1, 0.9))
+		PixelKit.px_disc(self, top + Vector2(0, bh * 0.34), 4.5, color.darkened(0.25))
 	# Pilares com braseiros nas pontas do arco.
 	_draw_pillar(pal, Vector2(center.x - plat_rx * 0.985, center.y - plat_ry * 0.55), h)
 	_draw_pillar(pal, Vector2(center.x + plat_rx * 0.985, center.y - plat_ry * 0.55), h)
@@ -480,16 +481,16 @@ func _draw_pillar(pal: Dictionary, base: Vector2, h: float) -> void:
 	# Braseiro com chama e halo.
 	var bowl: Vector2 = base + Vector2(0, -ph - 22.0)
 	var accent: Color = Color.html(String(pal["accent"]))
-	draw_texture_rect(_glow_texture, Rect2(bowl - Vector2(85, 85), Vector2(170, 170)),
-		false, Color(1.0, 0.55, 0.2, 0.5))
+	PixelKit.px_ring(self, bowl + Vector2(0, -18), 44.0, Color(1.0, 0.55, 0.2, 0.35), 8.0)
+	PixelKit.px_ring(self, bowl + Vector2(0, -18), 62.0, Color(1.0, 0.55, 0.2, 0.18), 8.0)
 	var flame: PackedVector2Array = PackedVector2Array([
 		bowl + Vector2(-15, 0), bowl + Vector2(-6, -30), bowl + Vector2(0, -48),
 		bowl + Vector2(7, -28), bowl + Vector2(15, 0)])
-	draw_colored_polygon(flame, Color(1.0, 0.5, 0.15, 0.95))
+	PixelKit.px_polygon(self, flame, Color(1.0, 0.5, 0.15, 0.95))
 	var flame_core: PackedVector2Array = PackedVector2Array([
 		bowl + Vector2(-8, 0), bowl + Vector2(0, -30), bowl + Vector2(8, 0)])
-	draw_colored_polygon(flame_core, Color(1.0, 0.85, 0.4, 0.98))
-	draw_colored_polygon(PackedVector2Array([
+	PixelKit.px_polygon(self, flame_core, Color(1.0, 0.85, 0.4, 0.98))
+	PixelKit.px_polygon(self, PackedVector2Array([
 		bowl + Vector2(-20, 0), bowl + Vector2(20, 0),
 		bowl + Vector2(12, 12), bowl + Vector2(-12, 12)]), stone_dark)
 	# Faixa de luz da cor de destaque na coluna.
@@ -504,10 +505,8 @@ func _draw_platform(pal: Dictionary, center: Vector2, rx: float, ry: float,
 	var stone_dark: Color = Color.html(String(pal["stone_dark"]))
 	var accent: Color = Color.html(String(pal["accent"]))
 	# Base/degrau externo e sombra da plataforma.
-	draw_colored_polygon(_ellipse_points(center + Vector2(0, 16), rx + 26, ry + 15),
-		stone_dark.darkened(0.35))
-	draw_colored_polygon(_ellipse_points(center + Vector2(0, 8), rx + 14, ry + 8),
-		stone_dark)
+	PixelKit.px_polygon(self, _ellipse_points(center + Vector2(0, 16), rx + 26, ry + 15), stone_dark.darkened(0.35))
+	PixelKit.px_polygon(self, _ellipse_points(center + Vector2(0, 8), rx + 14, ry + 8), stone_dark)
 	# Chão de pedra: anéis concêntricos clareando para o centro (luz).
 	var rings: int = 9
 	for i in range(rings, 0, -1):
@@ -515,40 +514,34 @@ func _draw_platform(pal: Dictionary, center: Vector2, rx: float, ry: float,
 		var color: Color = stone_dark.lerp(stone, 1.0 - t * 0.85)
 		if i <= 3:
 			color = color.lerp(stone_light, 0.35)
-		draw_colored_polygon(_ellipse_points(center, rx * t, ry * t), color)
+		PixelKit.px_polygon(self, _ellipse_points(center, rx * t, ry * t), color)
 	# Juntas radiais das lajes (perspectiva).
 	for i in 24:
 		var a: float = float(i) / 24.0 * TAU
 		var inner: Vector2 = center + Vector2(cos(a) * rx * 0.30, sin(a) * ry * 0.30)
 		var outer: Vector2 = center + Vector2(cos(a) * rx * 0.985, sin(a) * ry * 0.985)
-		draw_line(inner, outer, Color(stone_dark.r, stone_dark.g, stone_dark.b, 0.55), 2.5)
+		PixelKit.px_line(self, inner, outer, Color(stone_dark.r, stone_dark.g, stone_dark.b, 0.55), 2.5)
 	# Linhas dos anéis.
 	for t in [0.45, 0.62, 0.79, 0.92]:
-		draw_polyline(_ellipse_points(center, rx * t, ry * t) + PackedVector2Array([
-			center + Vector2(rx * t, 0)]),
-			Color(stone_dark.r, stone_dark.g, stone_dark.b, 0.5), 2.5)
+		PixelKit.px_polyline(self, _ellipse_points(center, rx * t, ry * t) + PackedVector2Array([
+			center + Vector2(rx * t, 0)]), Color(stone_dark.r, stone_dark.g, stone_dark.b, 0.5), 2.5)
 	# Círculo central com emblema.
-	draw_set_transform(center, 0.0, Vector2(1.0, ry / rx))
-	draw_arc(Vector2.ZERO, rx * 0.30, 0, TAU, 64,
-		Color(accent.r, accent.g, accent.b, 0.9), 5.0 * (rx / ry) * 0.32)
-	draw_arc(Vector2.ZERO, rx * 0.255, 0, TAU, 64,
-		Color(1, 1, 1, 0.55), 3.0 * (rx / ry) * 0.32)
-	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	PixelKit.px_ring(self, center, rx * 0.30,
+		Color(accent.r, accent.g, accent.b, 0.9), 6.0, ry / rx)
+	PixelKit.px_ring(self, center, rx * 0.255, Color(1, 1, 1, 0.55), 4.0, ry / rx)
 	var emblem: PackedVector2Array = PackedVector2Array()
 	for i in 8:
 		var a: float = float(i) / 8.0 * TAU - PI * 0.5
 		var rr: float = 1.0 if i % 2 == 0 else 0.42
 		emblem.append(center + Vector2(cos(a) * rx * 0.105 * rr, sin(a) * ry * 0.36 * rr))
-	draw_colored_polygon(emblem, Color(accent.r, accent.g, accent.b, 0.55))
-	draw_circle(center, 9.0, Color(1, 1, 1, 0.9))
+	PixelKit.px_polygon(self, emblem, Color(accent.r, accent.g, accent.b, 0.55))
+	PixelKit.px_disc(self, center, 9.0, Color(1, 1, 1, 0.9))
 	# Borda iluminada da plataforma (frente) e rachaduras leves.
-	draw_set_transform(center, 0.0, Vector2(1.0, ry / rx))
-	draw_arc(Vector2.ZERO, rx, PI * 0.06, PI * 0.94, 64,
-		Color(stone_light.r, stone_light.g, stone_light.b, 0.95),
-		6.0 * (rx / ry) * 0.30)
-	draw_arc(Vector2.ZERO, rx, PI * 1.04, PI * 1.96, 64,
-		Color(1, 0.9, 0.8, 0.35), 4.0 * (rx / ry) * 0.30)
-	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	PixelKit.px_ring(self, center, rx,
+		Color(stone_light.r, stone_light.g, stone_light.b, 0.95), 6.0, ry / rx,
+		PI * 0.06, PI * 0.94)
+	PixelKit.px_ring(self, center, rx, Color(1, 0.9, 0.8, 0.35), 4.0, ry / rx,
+		PI * 1.04, PI * 1.96)
 	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
 	rng.seed = 4242
 	for i in 9:
@@ -557,12 +550,14 @@ func _draw_platform(pal: Dictionary, center: Vector2, rx: float, ry: float,
 		var p: Vector2 = start
 		for seg in 3:
 			var next: Vector2 = p + Vector2(rng.randf_range(-34, 34), rng.randf_range(4, 16))
-			draw_line(p, next, Color(stone_dark.r, stone_dark.g, stone_dark.b, 0.5), 2.0)
+			PixelKit.px_line(self, p, next, Color(stone_dark.r, stone_dark.g, stone_dark.b, 0.5), 2.0)
 			p = next
-	# Reflexo de luz quente no chão em frente ao sol.
-	draw_texture_rect(_glow_texture,
-		Rect2(center - Vector2(w * 0.30, h * 0.16), Vector2(w * 0.60, h * 0.32)),
-		false, Color(1.0, 0.75, 0.45, 0.20))
+	# Reflexo pixel no chao: losangos translucidos em fileiras.
+	for refl_i in 5:
+		var refl_y: float = center.y + float(refl_i - 2) * 22.0
+		var refl_w: float = w * (0.20 - 0.025 * absf(float(refl_i - 2)))
+		PixelKit.px_diamond(self, Vector2(center.x, refl_y), refl_w * 0.5,
+			Color(1.0, 0.75, 0.45, 0.10))
 
 
 ## Raios de luz saindo do sol/lua (profundidade de anime).
@@ -577,7 +572,7 @@ func _draw_sun_rays(pal: Dictionary, w: float, h: float) -> void:
 			pos,
 			pos + Vector2(cos(a - spread), sin(a - spread)) * len,
 			pos + Vector2(cos(a + spread), sin(a + spread)) * len])
-		draw_colored_polygon(pts, Color(sun.r, sun.g, sun.b, 0.05))
+		PixelKit.px_polygon(self, pts, Color(sun.r, sun.g, sun.b, 0.05))
 
 
 func _draw_birds(w: float, h: float) -> void:
@@ -587,7 +582,7 @@ func _draw_birds(w: float, h: float) -> void:
 	for spot in spots:
 		var c: Vector2 = Vector2(float(spot[0]) * w, float(spot[1]) * h)
 		var s: float = float(spot[2])
-		draw_polyline(PackedVector2Array([c + Vector2(-s, 0), c + Vector2(-s * 0.3, -s * 0.45),
+		PixelKit.px_polyline(self, PackedVector2Array([c + Vector2(-s, 0), c + Vector2(-s * 0.3, -s * 0.45),
 			c, c + Vector2(s * 0.3, -s * 0.45), c + Vector2(s, 0)]), bird, 2.4)
 
 
@@ -602,14 +597,14 @@ func _draw_foreground(pal: Dictionary, w: float, h: float) -> void:
 			Vector2(base_x - side * w * 0.075, h * 0.93),
 			Vector2(base_x - side * w * 0.035, h * 0.905),
 			Vector2(base_x, h * 0.94)])
-		draw_colored_polygon(rock, dark)
+		PixelKit.px_polygon(self, rock, dark)
 		var rng: RandomNumberGenerator = RandomNumberGenerator.new()
 		rng.seed = 99 if side < 0.0 else 123
 		for i in 26:
 			var gx: float = base_x - side * rng.randf_range(0.0, w * 0.085)
 			var gh: float = rng.randf_range(h * 0.03, h * 0.085)
 			var lean: float = rng.randf_range(-9.0, 9.0)
-			draw_line(Vector2(gx, h + 2), Vector2(gx + lean, h - gh), dark, 3.2)
+			PixelKit.px_line(self, Vector2(gx, h + 2), Vector2(gx + lean, h - gh), dark, 3.2)
 	# Cordao de lanternas no topo (festival da arena).
 	var accent: Color = Color.html(String(pal["accent"]))
 	for row in 2:
@@ -619,14 +614,12 @@ func _draw_foreground(pal: Dictionary, w: float, h: float) -> void:
 		for i in range(1, 25):
 			var frac: float = float(i) / 24.0
 			var pos: Vector2 = Vector2(frac * w, y0 + sin(frac * PI) * sag)
-			draw_line(prev, pos, Color(0.05, 0.04, 0.12, 0.8), 2.0)
+			PixelKit.px_line(self, prev, pos, Color(0.05, 0.04, 0.12, 0.8), 2.0)
 			prev = pos
 			if i % 2 == 0 and i < 24:
 				var warm: Color = Color(1.0, 0.72, 0.35) if (i / 2 + row) % 3 != 0 else accent
-				draw_texture_rect(_glow_texture,
-					Rect2(pos - Vector2(26, 26), Vector2(52, 52)), false,
-					Color(warm.r, warm.g, warm.b, 0.38))
-				draw_set_transform(pos + Vector2(0, 9), 0.0, Vector2(0.78, 1.0))
-				draw_circle(Vector2.ZERO, 7.0, Color(warm.r, warm.g, warm.b, 0.9))
-				draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+				PixelKit.px_ring(self, pos + Vector2(0, 9), 15.0,
+					Color(warm.r, warm.g, warm.b, 0.30), 6.0)
+				PixelKit.px_disc(self, pos + Vector2(0, 9), 7.0,
+					Color(warm.r, warm.g, warm.b, 0.9), 1.25)
 				draw_rect(Rect2(pos + Vector2(-4, -2), Vector2(8, 4)), dark)

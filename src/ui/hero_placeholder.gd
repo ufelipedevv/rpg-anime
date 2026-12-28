@@ -8,6 +8,7 @@ extends Control
 const HeroSprites = preload("res://src/ui/hero_sprites.gd")
 const GameData = preload("res://src/data/game_data.gd")
 const ShadowFighter = preload("res://src/ui/shadow_fighter.gd")
+const PixelKit = preload("res://src/ui/pixel_kit.gd")
 
 const GROUND_MARGIN: float = 14.0
 
@@ -109,7 +110,7 @@ func _layout() -> void:
 		return
 	if _info.is_empty():
 		return
-	var scale_factor: float = float(_info.get("scale", 1.0)) * display_scale
+	var scale_factor: float = HeroSprites.integer_scale(_info, display_scale) # v1.4 escala inteira
 	animation_slot.scale = Vector2.ONE * scale_factor
 	# Posicao = ponto do eixo MUGEN; pes do idle ficam idle_base*escala
 	# abaixo do eixo, entao o eixo sobe isso para os pes tocarem o chao.
@@ -124,23 +125,19 @@ func _draw() -> void:
 		return # a sombra desenha o proprio chao/anel
 	var center: Vector2 = Vector2(size.x * _anchor_x(),
 		size.y - GROUND_MARGIN * display_scale + 3.0)
-	draw_set_transform(center, 0.0, Vector2(1.0, 0.26))
-	draw_circle(Vector2.ZERO, 70.0 * display_scale, Color(0, 0, 0, 0.42))
+	PixelKit.px_disc(self, center, 70.0 * display_scale, Color(0, 0, 0, 0.42), 0.26)
 	var rarity: String = String(_hero.get("rarity", "comum"))
 	var ring_color: Color = Color.html(String(
 		GameData.RARITIES.get(rarity, {}).get("color", "#9aa0a6")))
 	ring_color.a = 0.55
-	draw_arc(Vector2.ZERO, 72.0 * display_scale, 0.0, TAU, 48, ring_color, 5.0)
-	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	PixelKit.px_ring(self, center, 72.0 * display_scale, ring_color, 5.0, 0.26)
 
 
 func _setup_aura() -> void:
 	if _aura_texture == null:
-		var img: Image = Image.create(24, 24, false, Image.FORMAT_RGBA8)
-		for y in 24:
-			for x in 24:
-				var d: float = Vector2(x - 11.5, y - 11.5).length() / 11.5
-				img.set_pixel(x, y, Color(1, 1, 1, clampf(1.0 - d, 0.0, 1.0) ** 1.6))
+		# Particula da aura = bloco pixel duro (v1.4), sem degradê radial.
+		var img: Image = Image.create(8, 8, false, Image.FORMAT_RGBA8)
+		img.fill(Color(1, 1, 1, 1))
 		_aura_texture = ImageTexture.create_from_image(img)
 	aura.texture = _aura_texture
 	aura.amount = 26 # teto por heroi; so emite com ultimate pronto

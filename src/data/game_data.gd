@@ -216,6 +216,69 @@ const HEROES: Dictionary = {
 		"description": "Um soco. Só um. Energia carrega devagar no futuro balanceamento.", "abilities": {"basic": "ability_basic", "special": "ability_special_single", "ultimate": "ability_ultimate_single"},
 		"technique_names": {"basic": "Soco Normal", "special": "Soco Sério", "ultimate": "SOCÃO"},
 	},
+	# --- v1.4: 8 personagens ORIGINAIS (proposta do Silva/gerente, com as
+	# correcoes do Felipe: raridade sem inflacao -- 2 comuns, 3 incomuns,
+	# 2 raros, 1 mitico, nenhum lendario novo; Niko com UM elemento so
+	# (vento); Luna funciona sozinha, o veneno e bonus, nao dependencia.
+	# Stats dentro da faixa da raridade do elenco atual. Sprites pixel
+	# originais desenhados por codigo (v1.4/gerar-originais.py), dispensa
+	# de aprovacao previa nesta etapa dada pelo Felipe. ---
+	"hero_tetsu": {
+		"id": "hero_tetsu", "name": "Tetsu, o Ferreiro", "rarity": "comum", "summonable": true,
+		"hp": 310, "atk": 45, "def": 28, "speed": 84, "color": "#e08a3c",
+		"description": "Muralha de martelo: aguenta tudo, bate em área, é lento.",
+		"abilities": {"basic": "ability_basic", "special": "ability_special_area", "ultimate": "ability_ultimate_area"},
+		"technique_names": {"basic": "Martelada", "special": "Giro da Forja", "ultimate": "Martelo da Montanha"},
+	},
+	"hero_hana": {
+		"id": "hero_hana", "name": "Hana das Pétalas", "rarity": "comum", "summonable": true,
+		"hp": 275, "atk": 50, "def": 22, "speed": 98, "color": "#ff7ab8",
+		"description": "Pétalas que cortam e envenenam. Frágil, mas o jardim inteiro ataca.",
+		"abilities": {"basic": "ability_basic", "special": "ability_special_single", "ultimate": "ability_ultimate_area"},
+		"technique_names": {"basic": "Toque de Pétala", "special": "Espinhos do Jardim", "ultimate": "Jardim em Fúria"},
+	},
+	"hero_mira": {
+		"id": "hero_mira", "name": "Mira do Espelho", "rarity": "incomum", "summonable": true,
+		"hp": 310, "atk": 56, "def": 26, "speed": 108, "color": "#4ad8e8",
+		"description": "Lança e escudo-espelho: reflete a luz e atordoa num alvo só.",
+		"abilities": {"basic": "ability_basic", "special": "ability_special_single", "ultimate": "ability_ultimate_single"},
+		"technique_names": {"basic": "Lançada do Reflexo", "special": "Lança Espelhada", "ultimate": "Mil Reflexos"},
+	},
+	"hero_zara": {
+		"id": "hero_zara", "name": "Zara, a Dançarina das Chamas", "rarity": "incomum", "summonable": true,
+		"hp": 295, "atk": 58, "def": 23, "speed": 106, "color": "#ff4a6a",
+		"description": "Dança com chakram de fogo: dano em área e queimadura.",
+		"abilities": {"basic": "ability_basic", "special": "ability_special_area", "ultimate": "ability_ultimate_area"},
+		"technique_names": {"basic": "Corte do Chakram", "special": "Dança das Brasas", "ultimate": "Redemoinho de Fogo"},
+	},
+	"hero_niko": {
+		"id": "hero_niko", "name": "Niko do Vento", "rarity": "incomum", "summonable": true,
+		"hp": 300, "atk": 53, "def": 24, "speed": 114, "color": "#f2c14e",
+		"description": "Um elemento só: vento. Bumerangue rápido que atordoa.",
+		"abilities": {"basic": "ability_basic", "special": "ability_special_single", "ultimate": "ability_ultimate_area"},
+		"technique_names": {"basic": "Bumerangue Veloz", "special": "Volta Dupla", "ultimate": "Chuva de Bumerangues"},
+	},
+	"hero_luna": {
+		"id": "hero_luna", "name": "Luna da Maré", "rarity": "raro", "summonable": true,
+		"hp": 345, "atk": 61, "def": 27, "speed": 102, "color": "#9a8aff",
+		"description": "Maré e lua cheia: dano em área forte sozinha; o veneno é só bônus.",
+		"abilities": {"basic": "ability_basic", "special": "ability_special_area", "ultimate": "ability_ultimate_area"},
+		"technique_names": {"basic": "Toque da Maré", "special": "Onda da Lua Cheia", "ultimate": "Eclipse da Maré Alta"},
+	},
+	"hero_renzo": {
+		"id": "hero_renzo", "name": "Renzo das Brasas", "rarity": "raro", "summonable": true,
+		"hp": 330, "atk": 65, "def": 22, "speed": 114, "color": "#ff6a1a",
+		"description": "Espadachim de brasa: dano alto num alvo, defesa baixa.",
+		"abilities": {"basic": "ability_basic", "special": "ability_special_single", "ultimate": "ability_ultimate_single"},
+		"technique_names": {"basic": "Corte de Brasa", "special": "Lâmina Incandescente", "ultimate": "Crescente de Cinzas"},
+	},
+	"hero_kaito": {
+		"id": "hero_kaito", "name": "Kaito do Jade", "rarity": "mitico", "summonable": true,
+		"hp": 385, "atk": 71, "def": 35, "speed": 108, "color": "#2ee6a8",
+		"description": "Espadão de cristal de jade e escudo de pedra: muralha que corta.",
+		"abilities": {"basic": "ability_basic", "special": "ability_special_area", "ultimate": "ability_ultimate_single"},
+		"technique_names": {"basic": "Corte de Jade", "special": "Muralha de Cristal", "ultimate": "Espada da Montanha Partida"},
+	},
 	# --- inimigos da arena v0.1 (nao invocaveis) ---
 	"enemy_sombra": {
 		"id": "enemy_sombra", "name": "Sombra da Arena", "rarity": "comum", "summonable": false,
@@ -280,6 +343,10 @@ const HERO_ELEMENTS: Dictionary = {
 	"enemy_sombra": "agua", "enemy_brutamontes": "terra",
 	"enemy_veloz": "vento",
 	"boss_celus": "terra", "boss_gokun_negro": "fogo", "boss_sukun": "terra",
+	# v1.4 originais: 2 por elemento (Niko = vento, um elemento so)
+	"hero_tetsu": "terra", "hero_hana": "vento", "hero_mira": "agua",
+	"hero_zara": "fogo", "hero_niko": "vento", "hero_luna": "agua",
+	"hero_renzo": "fogo", "hero_kaito": "terra",
 }
 
 # -------------------------------------------------------------------- status
@@ -319,6 +386,10 @@ const HERO_STATUS: Dictionary = {
 	"enemy_veloz": "veneno",
 	"boss_celus": "veneno", "boss_gokun_negro": "queimadura",
 	"boss_sukun": "veneno",
+	# v1.4 originais: 2 por status (Luna: veneno e bonus, kit funciona sem)
+	"hero_tetsu": "escudo", "hero_hana": "veneno", "hero_mira": "atordoamento",
+	"hero_zara": "queimadura", "hero_niko": "atordoamento",
+	"hero_luna": "veneno", "hero_renzo": "queimadura", "hero_kaito": "escudo",
 }
 # Chance de aplicar o status de assinatura por tipo de acao.
 const STATUS_CHANCE: Dictionary = {

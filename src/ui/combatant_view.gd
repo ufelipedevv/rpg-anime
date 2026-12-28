@@ -9,6 +9,7 @@ signal tapped(uid: String)
 
 const GameData = preload("res://src/data/game_data.gd")
 const UiKit = preload("res://src/ui/ui_kit.gd")
+const PixelKit = preload("res://src/ui/pixel_kit.gd")
 const PlaceholderScene: PackedScene = preload("res://scenes/hero_placeholder.tscn")
 
 const VIEW_W: float = 252.0
@@ -102,6 +103,25 @@ func setup(combatant: Dictionary, display_scale: float) -> void:
 	_energy_bar = UiKit.stat_bar(int(combatant["energy"]), 100,
 		Color.html("#3fa7ff"), 11.0, "", 10)
 	box.add_child(_energy_bar)
+	# Fraqueza legivel num relance (v1.4): elemento que bate neste.
+	var my_element: String = String(combatant.get("element",
+		hero.get("element", "terra")))
+	var weak_to: String = ""
+	for element_id in GameData.ELEMENTS:
+		if String(GameData.ELEMENTS[element_id].get("beats", "")) == my_element:
+			weak_to = String(element_id)
+	if weak_to != "":
+		var weak_chip: PanelContainer = UiKit.panel(
+			Color(0.10, 0.03, 0.03, 0.92),
+			UiKit.element_color(weak_to), 2, 0, 6, 2)
+		weak_chip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		weak_chip.position = Vector2(VIEW_W - 118, ARROW_ZONE + PLATE_H + 3.0)
+		weak_chip.size = Vector2(112, 24)
+		add_child(weak_chip)
+		var weak_label: Label = UiKit.label("FRACO: " + GameData.element_name(weak_to).to_upper(),
+			12, Color.WHITE, 3, true)
+		weak_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		weak_chip.add_child(weak_label)
 	_status_row = HBoxContainer.new()
 	_status_row.alignment = BoxContainer.ALIGNMENT_CENTER
 	_status_row.add_theme_constant_override("separation", 5)
@@ -167,7 +187,7 @@ func update_state(c: Dictionary, is_current: bool, is_target: bool,
 		_tag_label.text = "◎ ALVO"
 		_tag_label.add_theme_color_override("font_color", Color.html("#ff5a5a"))
 	elif bool(c["defending"]):
-		_tag_label.text = "🛡 DEFESA"
+		_tag_label.text = "⛨ DEFESA"
 		_tag_label.add_theme_color_override("font_color", Color.html("#7fd4ff"))
 	else:
 		_tag_label.text = ""
@@ -228,11 +248,10 @@ func _draw() -> void:
 	if _is_current:
 		# Anel dourado pulsante no chão.
 		var pulse: float = 1.0 + 0.07 * sin(_t * 5.0)
-		draw_set_transform(feet + Vector2(0, 3), 0.0, Vector2(1.0, 0.26))
-		draw_arc(Vector2.ZERO, 84.0 * pulse, 0, TAU, 56, UiKit.GOLD, 6.0)
-		draw_arc(Vector2.ZERO, 96.0 * pulse, 0, TAU, 56,
-			Color(UiKit.GOLD.r, UiKit.GOLD.g, UiKit.GOLD.b, 0.45), 4.0)
-		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		PixelKit.px_ring(self, feet + Vector2(0, 3), 84.0 * pulse,
+			UiKit.GOLD, 6.0, 0.26)
+		PixelKit.px_ring(self, feet + Vector2(0, 3), 96.0 * pulse,
+			Color(UiKit.GOLD.r, UiKit.GOLD.g, UiKit.GOLD.b, 0.45), 4.0, 0.26)
 		# Seta grande quicando sobre a placa: "é a vez dele".
 		var bounce: float = sin(_t * 5.0) * 5.0
 		var cx: float = VIEW_W * 0.5
@@ -242,9 +261,9 @@ func _draw() -> void:
 			Vector2(cx + 17, top + 13), Vector2(cx + 26, top + 13),
 			Vector2(cx, top + 32), Vector2(cx - 26, top + 13),
 			Vector2(cx - 17, top + 13)])
-		draw_colored_polygon(arrow, UiKit.GOLD)
-		draw_polyline(arrow + PackedVector2Array([arrow[0]]),
-			Color(0.25, 0.16, 0.0), 2.5)
+		PixelKit.px_polygon(self, arrow, UiKit.GOLD)
+		PixelKit.px_polyline(self, arrow + PackedVector2Array([arrow[0]]),
+			Color(0.25, 0.16, 0.0), 4.0)
 		# Chevrons laterais apontando para o corpo (turno ativo).
 		for side in [-1.0, 1.0]:
 			var chev_x: float = feet.x + side * (92.0 + 6.0 * sin(_t * 5.0))
@@ -253,22 +272,21 @@ func _draw() -> void:
 				Vector2(chev_x, chev_y - 18.0),
 				Vector2(chev_x - side * 16.0, chev_y),
 				Vector2(chev_x, chev_y + 18.0)])
-			draw_polyline(chev, UiKit.GOLD, 6.0)
+			PixelKit.px_polyline(self, chev, UiKit.GOLD, 8.0)
 	if _shield_active and _alive:
 		# Bolha do escudo ao redor do corpo (v0.4).
 		var bubble_center: Vector2 = Vector2(feet.x, feet.y - 92.0)
 		var pulse3: float = 1.0 + 0.03 * sin(_t * 4.0)
-		draw_circle(bubble_center, 88.0 * pulse3, Color(0.34, 0.78, 1.0, 0.16))
-		draw_arc(bubble_center, 88.0 * pulse3, 0, TAU, 56,
-			Color(0.45, 0.85, 1.0, 0.9), 4.5)
-		draw_arc(bubble_center, 78.0 * pulse3, -2.4, -0.7, 24,
-			Color(1, 1, 1, 0.55), 3.0)
+		PixelKit.px_disc(self, bubble_center, 88.0 * pulse3, Color(0.34, 0.78, 1.0, 0.16))
+		PixelKit.px_ring(self, bubble_center, 88.0 * pulse3,
+			Color(0.45, 0.85, 1.0, 0.9), 5.0)
+		PixelKit.px_ring(self, bubble_center, 78.0 * pulse3,
+			Color(1, 1, 1, 0.55), 4.0, 1.0, -2.4, -0.7)
 	if _is_target:
 		# Mira vermelha: anel no chão + cantos ao redor do corpo.
 		var pulse2: float = 1.0 + 0.05 * sin(_t * 6.0)
-		draw_set_transform(feet + Vector2(0, 3), 0.0, Vector2(1.0, 0.26))
-		draw_arc(Vector2.ZERO, 78.0 * pulse2, 0, TAU, 56, Color.html("#ff4a4a"), 5.0)
-		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		PixelKit.px_ring(self, feet + Vector2(0, 3), 78.0 * pulse2,
+			Color.html("#ff4a4a"), 6.0, 0.26)
 		var rect: Rect2 = Rect2(30, ARROW_ZONE + PLATE_H + 16,
 			VIEW_W - 60, VIEW_H - ARROW_ZONE - PLATE_H - 26)
 		var grow: float = 3.0 * sin(_t * 6.0)
@@ -283,16 +301,16 @@ func _draw() -> void:
 		]
 		for entry in corners:
 			var origin: Vector2 = entry[0]
-			draw_line(origin, origin + (entry[1] as Vector2) * corner, red, 6.0)
-			draw_line(origin, origin + (entry[2] as Vector2) * corner, red, 6.0)
+			PixelKit.px_line(self, origin, origin + (entry[1] as Vector2) * corner, red, 8.0)
+			PixelKit.px_line(self, origin, origin + (entry[2] as Vector2) * corner, red, 8.0)
 		# Ponto central da mira sobre o peito + ticks girando ao redor.
 		var chest: Vector2 = Vector2(feet.x, feet.y - 105.0)
-		draw_arc(chest, 15.0 * pulse2, 0, TAU, 32, red, 4.0)
-		draw_circle(chest, 3.5, red)
+		PixelKit.px_ring(self, chest, 16.0 * pulse2, red, 5.0)
+		PixelKit.px_disc(self, chest, 4.0, red)
 		for k in 4:
 			var ang: float = _t * 2.6 + float(k) * PI * 0.5
 			var tick_dir: Vector2 = Vector2(cos(ang), sin(ang))
-			draw_line(chest + tick_dir * 21.0, chest + tick_dir * 30.0, red, 4.0)
+			PixelKit.px_line(self, chest + tick_dir * 21.0, chest + tick_dir * 30.0, red, 5.0)
 
 
 # --------------------------------------- aproximacao corpo a corpo (v1.1)

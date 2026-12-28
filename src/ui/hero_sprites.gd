@@ -47,8 +47,19 @@ const SPRITE_MAP: Dictionary = {
 	"boss_celus": ["celus", Color(1, 1, 1)],
 	"boss_gokun_negro": ["gokun-negro", Color(1, 1, 1)],
 	"boss_sukun": ["sukun", Color(1, 1, 1)],
+	# v1.4: 8 originais, sprite pixel proprio desenhado por codigo
+	# (dispensa de aprovacao previa nesta etapa dada pelo Felipe).
+	"hero_tetsu": ["tetsu", Color(1, 1, 1)],
+	"hero_hana": ["hana", Color(1, 1, 1)],
+	"hero_mira": ["mira", Color(1, 1, 1)],
+	"hero_zara": ["zara", Color(1, 1, 1)],
+	"hero_niko": ["niko", Color(1, 1, 1)],
+	"hero_luna": ["luna", Color(1, 1, 1)],
+	"hero_renzo": ["renzo", Color(1, 1, 1)],
+	"hero_kaito": ["kaito", Color(1, 1, 1)],
 }
-const APPROVED_IDS: Array = ["hero_gokun", "hero_naruko", "hero_ichiro", "hero_ninja_aprendiz", "hero_pirata_novato", "hero_guerreiro_ki", "hero_shinigami_aprendiz", "hero_cacador_novato", "hero_feiticeiro_aprendiz", "hero_gonn", "hero_renjiro", "hero_zoron", "hero_edu", "hero_rufio", "hero_jin", "hero_toran", "hero_goji", "hero_vejiro", "hero_gokun_is", "hero_saito", "enemy_sombra", "enemy_brutamontes", "enemy_veloz", "boss_celus", "boss_gokun_negro", "boss_sukun"]
+# 26 do elenco original + 8 originais v1.4 (dispensa do Felipe nesta etapa).
+const APPROVED_IDS: Array = ["hero_gokun", "hero_naruko", "hero_ichiro", "hero_ninja_aprendiz", "hero_pirata_novato", "hero_guerreiro_ki", "hero_shinigami_aprendiz", "hero_cacador_novato", "hero_feiticeiro_aprendiz", "hero_gonn", "hero_renjiro", "hero_zoron", "hero_edu", "hero_rufio", "hero_jin", "hero_toran", "hero_goji", "hero_vejiro", "hero_gokun_is", "hero_saito", "enemy_sombra", "enemy_brutamontes", "enemy_veloz", "boss_celus", "boss_gokun_negro", "boss_sukun", "hero_tetsu", "hero_hana", "hero_mira", "hero_zara", "hero_niko", "hero_luna", "hero_renzo", "hero_kaito"]
 
 
 static func has_approved_sprite(hero_id: String) -> bool:
@@ -131,13 +142,17 @@ static func energy_color(hero_id: String) -> Color:
 	return c
 
 
-## Padronizacao de estilo (v1.3, direcao do Stanley): tres familias de
-## pixel no elenco -- densa (Naruko/Ichiro/Pirata, escala ~1.2-1.7) e
-## grossa (restante, escala ~3-4). Padrao = pixel denso: quem e grosso
-## renderiza com filtro LINEAR (suaviza o bloco, aproxima do denso sem
-## trocar sprite nem animacao); quem ja e denso fica NEAREST (nitido).
+## Padronizacao pixel (v1.4, correcao do Felipe): NUNCA suavizar.
+## A v1.3 usou filtro LINEAR nos sprites grossos e borrou tudo; agora
+## todo o elenco renderiza NEAREST (pixel nitido) e em escala INTEIRA
+## (ver integer_scale), para o pixel nao deformar.
 static func texture_filter_for(hero_id: String) -> CanvasItem.TextureFilter:
-	var info: Dictionary = hero_info(base_for(hero_id))
-	if float(info.get("scale", 1.0)) >= 2.2:
-		return CanvasItem.TEXTURE_FILTER_LINEAR
 	return CanvasItem.TEXTURE_FILTER_NEAREST
+
+
+## Escala inteira mais proxima da escala ideal do manifest x exibicao.
+## Pixel uniforme dentro de cada personagem; profundidade (frente/fundo)
+## muda o inteiro, nunca fracao.
+static func integer_scale(info: Dictionary, display_scale: float) -> float:
+	var ideal: float = float(info.get("scale", 1.0)) * display_scale
+	return float(maxi(1, int(round(ideal))))
