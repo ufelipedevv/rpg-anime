@@ -1314,9 +1314,10 @@ func show_help() -> void:
 	var topics_left: Array = [
 		["A BATALHA", "Equipe de 3 contra 3. A fila no topo mostra a ordem dos turnos (quem é mais rápido age antes). Toque num inimigo para mirar nele."],
 		["ENERGIA", "Ataque básico +25 • Defender +20 e metade do dano • Especial custa 30/35 • Ultimate custa 100 (toque para pular a animação)."],
-		["ELEMENTOS", "▲ Fogo > » Vento > ■ Terra > ▼ Água > ▲ Fogo. Vantagem bate x2, desvantagem x0,5 — o botão avisa VANTAGEM x2!"],
+		["ELEMENTOS", "▲ Fogo > » Vento > ■ Terra > ▼ Água > ▲ Fogo. Vantagem bate x2, desvantagem x0,5 — o botão avisa VANTAGEM x2! Acertar a fraqueza ainda rende VANTAGEM: +6 de energia pro atacante."],
 	]
 	var topics_right: Array = [
+		["TÉCNICA EM DUPLA", "Usou Especial com um aliado vivo cheio de energia (80+)? Ele entra junto num golpe combinado e gasta 25 de energia. Equipe unida bate mais forte!"],
 		["COMBOS", "Cada golpe que acerta soma COMBO do seu time: +2% de dano por stack (até +30%). Nos marcos x10/x20/x30 vem BREAK! e +10 de energia pra equipe. Se um inimigo acertar vocês, o combo QUEBRA e zera — defender e item não somam nem quebram."],
 		["STATUS", "Queimadura e Veneno tiram HP por turno, Atordoamento faz perder o turno e Escudo absorve dano. Especial/ultimate aplicam o status do herói."],
 		["ITENS E NÍVEL", "Cura, Energia e Revive têm estoque por batalha e gastam o turno. Vencer dá XP (nível até 20) e cristais."],
@@ -2865,6 +2866,13 @@ func _log_events(events: Array) -> void:
 				battle_log.append("O combo x%d do %s QUEBROU!" % [
 					int(event["lost"]),
 					"seu time" if String(event["team"]) == "player" else "time inimigo"])
+			"advantage":
+				battle_log.append("VANTAGEM! %s acertou a fraqueza: +%d de energia!" % [
+					String(event["actor_name"]), int(event["energy_gain"])])
+			"duo":
+				battle_log.append("TÉCNICA EM DUPLA! %s + %s em %s: %d de dano!" % [
+					String(event["actor_name"]), String(event["partner_name"]),
+					String(event["target_name"]), int(event["amount"])])
 			"boss_phase":
 				battle_log.append("%s entrou na FASE 2: ATK maior e energia cheia!" % String(event["target_name"]))
 			"heal":
@@ -3336,6 +3344,23 @@ func _play_events_fx(events: Array, kind: String, generation: int) -> void:
 					else Color.html("#ff8a8a"), 46)
 				vfx.flash(UiKit.GOLD, 0.16, true)
 				_play_sound("ultimate", -8.0)
+				if not await _wait_fx(0.30, generation):
+					_abort_choreography(actor_node)
+					return
+			"advantage":
+				var view_a: Vector2 = get_viewport_rect().size
+				vfx.float_text(Vector2(view_a.x * 0.5, view_a.y - 300.0),
+					"VANTAGEM! +%d energia" % int(event["energy_gain"]),
+					UiKit.GOLD, 34)
+				_play_sound("crit", -10.0)
+			"duo":
+				var view_d: Vector2 = get_viewport_rect().size
+				vfx.float_text(Vector2(view_d.x * 0.5, view_d.y - 300.0),
+					"TÉCNICA EM DUPLA! %s + %s" % [String(event["actor_name"]),
+						String(event["partner_name"])],
+					Color.html("#5ee7ff"), 36)
+				vfx.flash(Color.html("#5ee7ff"), 0.14, true)
+				_play_sound("ultimate", -10.0)
 				if not await _wait_fx(0.30, generation):
 					_abort_choreography(actor_node)
 					return

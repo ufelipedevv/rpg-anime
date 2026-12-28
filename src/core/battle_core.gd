@@ -18,6 +18,10 @@ const MAX_ENERGY: int = 100
 # dano por stack com teto, marcos devolvem energia e apanhar quebra o
 # combo do time atingido. Deterministico e serializavel (online futuro).
 const COMBO_MAX_PER_ACTION: int = 6
+const ADVANTAGE_ENERGY: int = 6 # v1.3 (licao Persona): fraqueza gera vantagem
+const DUO_ALLY_ENERGY: int = 80 # v1.3 (licao Chrono Trigger): tecnica em dupla
+const DUO_COST: int = 25
+const DUO_POWER: float = 0.35
 const COMBO_BONUS_PER_STACK: float = 0.02
 const COMBO_BONUS_CAP: float = 0.30
 const COMBO_ENEMY_BONUS_PER_STACK: float = 0.01
@@ -392,6 +396,7 @@ func apply_action(actor_uid: String, kind: String, target_uid: String = "") -> D
 		var hits_per_target: int = 1 if kind == "basic" else (2 if kind == "special" else 3)
 		var combo_added: int = 0
 		var combo_broken_done: bool = false
+		var advantage_done: bool = false
 		for target in targets:
 			var variance: float = rng.randf_range(VARIANCE_MIN, VARIANCE_MAX)
 			var is_crit: bool = rng.randf() < CRIT_CHANCE
@@ -458,6 +463,15 @@ func apply_action(actor_uid: String, kind: String, target_uid: String = "") -> D
 								"energy_gain": COMBO_MILESTONE_ENERGY,
 								"actor_uid": actor_uid,
 								"target_uid": String(target["uid"])})
+			# Vantagem (v1.3): acertar a fraqueza elemental rende energia
+			# extra ao atacante, 1x por acao -- mirar o elemento certo paga.
+			if element_mult > 1.0 and raw_amount > 0 and not advantage_done:
+				advantage_done = true
+				actor["energy"] = clampi(int(actor["energy"]) + ADVANTAGE_ENERGY, 0, MAX_ENERGY)
+				events.append({"type": "advantage", "team": actor_team,
+					"actor_uid": actor_uid, "actor_name": String(actor["name"]),
+					"target_uid": String(target["uid"]),
+					"energy_gain": ADVANTAGE_ENERGY})
 			if not bool(target["alive"]):
 				events.append({
 					"type": "defeated", "target_uid": String(target["uid"]),
@@ -484,6 +498,43 @@ func apply_action(actor_uid: String, kind: String, target_uid: String = "") -> D
 				and bool(actor["alive"]):
 			events.append(_apply_status(actor, actor, kind, is_area))
 
+	# Tecnica em dupla (v1.3): especial com aliado vivo com energia de
+	# sobra vira golpe combinado -- o aliado entra junto e gasta energia.
+	if kind == "special" and bool(actor["alive"]) and String(actor["team"]) == "player":
+		var partner: Dictionary = {}
+		for ally in combatants:
+			if String(ally["team"]) == String(actor["team"]) \
+					and String(ally["uid"]) != actor_uid and bool(ally["alive"]) \
+					and int(ally["energy"]) >= DUO_ALLY_ENERGY:
+				if partner.is_empty() or int(ally["energy"]) > int(partner["energy"]):
+					partner = ally
+		var duo_targets: Array = _resolve_targets(actor, ability, target_uid)
+		if not partner.is_empty() and not duo_targets.is_empty():
+			var duo_target: Dictionary = duo_targets[0]
+			partner["energy"] = clampi(int(partner["energy"]) - DUO_COST, 0, MAX_ENERGY)
+			var duo_mult: float = GameData.element_multiplier(
+				String(partner.get("element", "terra")),
+				String(duo_target.get("element", "terra")))
+			var duo_amount: int = calculate_damage(int(partner["atk"]),
+				float(ability["power"]) * DUO_POWER, int(duo_target["def"]),
+				rng.randf_range(VARIANCE_MIN, VARIANCE_MAX), false,
+				bool(duo_target["defending"]), duo_mult,
+				1.0 + combo_bonus(String(actor["team"])))
+			duo_target["hp"] = maxi(0, int(duo_target["hp"]) - duo_amount)
+			if int(duo_target["hp"]) <= 0:
+				duo_target["alive"] = false
+			events.append({"type": "duo", "team": String(actor["team"]),
+				"actor_uid": actor_uid, "actor_name": String(actor["name"]),
+				"partner_uid": String(partner["uid"]),
+				"partner_name": String(partner["name"]),
+				"target_uid": String(duo_target["uid"]),
+				"target_name": String(duo_target["name"]),
+				"amount": duo_amount, "element_mult": duo_mult,
+				"technique": "Técnica em Dupla"})
+			if not bool(duo_target["alive"]):
+				events.append({"type": "defeated",
+					"target_uid": String(duo_target["uid"]),
+					"target_name": String(duo_target["name"])})
 	_check_winner()
 	if not is_finished():
 		events.append_array(_advance_to_next())

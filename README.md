@@ -33,6 +33,15 @@ em sistemas, sprites, combate, combos, ultimates ou save:
 - **Sistema visual único**: ouro sólido para a ação principal (BATALHAR,
   LUTAR, INVOCAR x10, aba ativa), fundo mais escuro para leitura,
   recursos sem cara de compra (sem "+"), sem "TOQUE PARA JOGAR".
+- **Estudo dos clássicos (pedido do Felipe: Persona + Chrono Trigger;
+  gerente Stanley: olhar o jogo de Naruto) aplicado sem copiar nada**:
+  fraqueza elemental agora gera **VANTAGEM** (+6 de energia ao atacante,
+  lição do "One More" de Persona — mirar o elemento certo paga) e
+  **Técnica em Dupla** (lição das Dual Techs de Chrono Trigger: Especial
+  com aliado vivo com 80+ de energia vira golpe combinado, aliado gasta
+  25). Menus com personalidade e apresentação de batalha seguem a mesma
+  escola: ação principal gigante e dourada, pop-ups de VANTAGEM/DUPLA/
+  BREAK, elenco num estilo visual único.
 - Ajustes pegos na autoavaliação com capturas: botão LUTAR de Capítulos
   e Torre estava estourando o painel e sumindo — painéis comprimidos e
   botão visível acima das abas; lajes da Torre sem invadir o cabeçalho.
