@@ -13,9 +13,9 @@ const PixelKit = preload("res://src/ui/pixel_kit.gd")
 const PlaceholderScene: PackedScene = preload("res://scenes/hero_placeholder.tscn")
 
 const VIEW_W: float = 214.0
-const VIEW_H: float = 342.0
+const VIEW_H: float = 366.0 # v1.7: respiro placa->cabeca (HUD nao cobre o corpo)
 const ARROW_ZONE: float = 34.0
-const PLATE_H: float = 96.0 # nome+HP+energia inteiros (energia nao fica sob o FRACO)
+const PLATE_H: float = 84.0 # nome+HP+energia inteiros; v1.7: chip FRACO de tras nao encosta na placa da frente em 16:9
 const NAME_AVAIL_W: float = 134.0 # largura util do nome na placa de 208
 
 var uid: String = ""
@@ -38,6 +38,7 @@ var _is_elite: bool = false # Torre Infinita: mini-elite/chefao de marco
 var _elite_label: Label = null
 var _weak_chip: PanelContainer = null
 var _plate_visible: bool = true
+var _plate_z: int = 10
 var _plate_h: float = PLATE_H
 var _hero_home_pos: Vector2 = Vector2.ZERO # posicao original do corpo (v1.1)
 var _approach_tween: Tween = null
@@ -53,15 +54,23 @@ func _init() -> void:
 func setup(combatant: Dictionary, display_scale: float) -> void:
 	uid = String(combatant["uid"])
 	hero_id = String(combatant["hero_id"])
+	# Ordem das placas: frente acima de tras (nome da frente nunca
+	# atras do chip FRACO de tras), todas acima dos corpos.
+	_plate_z = 12 if int(combatant.get("slot", 0)) == 0 else 10
 	is_enemy = String(combatant["team"]) == "enemy"
 	_is_elite = bool(combatant.get("elite", false))
 	var hero: Dictionary = GameData.get_hero(hero_id)
 	# Sprite grande ancorado nos pés (placeholder aprovado).
+	# Elite: faixa ELITE sobre a borda da placa, sem crescer a placa
+	# (v1.7: placa mais alta cobria o FRACO dos vizinhos de tras).
+	_plate_h = PLATE_H
+	size = Vector2(VIEW_W, VIEW_H)
+	custom_minimum_size = size
 	_hero_node = PlaceholderScene.instantiate()
 	_hero_node.display_scale = display_scale
 	_hero_node.set_anchors_preset(Control.PRESET_TOP_LEFT)
-	_hero_node.position = Vector2(0, ARROW_ZONE + PLATE_H)
-	_hero_node.size = Vector2(VIEW_W, VIEW_H - ARROW_ZONE - PLATE_H)
+	_hero_node.position = Vector2(0, ARROW_ZONE + _plate_h)
+	_hero_node.size = Vector2(VIEW_W, size.y - ARROW_ZONE - _plate_h)
 	_hero_node.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_hero_home_pos = _hero_node.position
 	add_child(_hero_node)
@@ -69,14 +78,24 @@ func setup(combatant: Dictionary, display_scale: float) -> void:
 	# Placa: nome + classe, HP e energia com número dentro.
 	# Painel de status neo-fantasy: retrato a esquerda, nome + icone de
 	# elemento, HP segmentado inclinado e carga de ultimate.
-	# Elite: placa mais alta com faixa ELITE dentro dela (reauditoria
-	# v1.6) -- selo flutuante cobria o FRACO do vizinho de tras.
-	_plate_h = PLATE_H + 42.0 if _is_elite else PLATE_H # faixa ELITE + nome + HP + energia
+	# (faixa ELITE dentro da placa: selo flutuante cobria o vizinho)
 	_plate = UiKit.panel(Color(0.02, 0.045, 0.09, 0.92), UiKit.rarity_color(String(hero["rarity"])), 2, 8, 6, 5)
 	_plate.position = Vector2((VIEW_W - 208.0) * 0.5, ARROW_ZONE)
 	_plate.size = Vector2(208, _plate_h)
 	_plate.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	# Placas/chips sempre acima dos corpos (v1.7): o chip FRACO de
+	# tras nao fica atras da placa da frente nas bordas que se tocam.
+	_plate.z_as_relative = false
+	_plate.z_index = _plate_z
 	add_child(_plate)
+	if _is_elite:
+		_elite_label = UiKit.label("★ ELITE", 14, Color.html("#ffb02e"), 5, true)
+		_elite_label.position = Vector2(VIEW_W * 0.5 - 45.0, ARROW_ZONE - 24.0)
+		_elite_label.size = Vector2(90, 24)
+		_elite_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		_elite_label.z_as_relative = false
+		_elite_label.z_index = _plate_z + 2
+		add_child(_elite_label)
 	var plate_row: HBoxContainer = HBoxContainer.new()
 	plate_row.add_theme_constant_override("separation", 7)
 	plate_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -86,15 +105,11 @@ func setup(combatant: Dictionary, display_scale: float) -> void:
 	plate_portrait.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	plate_row.add_child(plate_portrait)
 	var box: VBoxContainer = VBoxContainer.new()
-	box.add_theme_constant_override("separation", 2)
+	box.add_theme_constant_override("separation", 1)
 	box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	box.alignment = BoxContainer.ALIGNMENT_CENTER
 	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	plate_row.add_child(box)
-	if _is_elite:
-		_elite_label = UiKit.label("★ ELITE", 15, Color.html("#ffb02e"), 4, true)
-		_elite_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		box.add_child(_elite_label)
 	var name_row: HBoxContainer = HBoxContainer.new()
 	name_row.add_theme_constant_override("separation", 8)
 	name_row.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -133,6 +148,8 @@ func setup(combatant: Dictionary, display_scale: float) -> void:
 			Color(0.10, 0.03, 0.03, 0.92),
 			UiKit.element_color(weak_to), 2, 0, 2, 2)
 		_weak_chip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_weak_chip.z_as_relative = false
+		_weak_chip.z_index = _plate_z + 1
 		_weak_chip.position = Vector2((VIEW_W - 174.0) * 0.5,
 			ARROW_ZONE + _plate_h + 2.0)
 		_weak_chip.size = Vector2(174, 24)
@@ -152,11 +169,17 @@ func setup(combatant: Dictionary, display_scale: float) -> void:
 	_status_row.position = Vector2(0, ARROW_ZONE + _plate_h + 29.0)
 	_status_row.size = Vector2(VIEW_W, 22)
 	_status_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_status_row.z_as_relative = false
+	_status_row.z_index = _plate_z + 1
 	add_child(_status_row)
 	_tag_label = UiKit.label("", 16, Color.html("#ff5a5a"), 6)
-	_tag_label.position = Vector2(6, 4)
+	# Tag junto aos pes (v1.7): no topo ela caia sobre o chip FRACO
+	# da fileira de tras (ALVO sobre FRACO: VENTO na captura 16:9).
+	_tag_label.position = Vector2(6, size.y - 46.0)
 	_tag_label.size = Vector2(VIEW_W - 12, 24)
-	_tag_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	_tag_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_tag_label.z_as_relative = false
+	_tag_label.z_index = _plate_z + 2
 	add_child(_tag_label)
 	# (Faixa ELITE dentro da placa, ver setup acima; anel laranja no
 	# chao e borda laranja completam o destaque do mini-elite.)
@@ -191,7 +214,18 @@ func set_plate_visible(shown: bool) -> void:
 		_status_row.visible = shown
 	if _tag_label != null:
 		_tag_label.visible = shown
+	if _elite_label != null:
+		_elite_label.visible = shown
 	queue_redraw()
+
+
+## Cut-in da ultimate (v1.7, divida do Silva): o corpo na arena some
+## durante o splash -- senao o mesmo personagem aparece duplicado
+## (close-up grande + corpo pequeno atras). Placa/anel ja somem no
+## cinematografico; aqui some so o corpo, e volta no fim do cut-in.
+func set_body_visible(shown: bool) -> void:
+	if _hero_node != null:
+		_hero_node.visible = shown
 
 
 func set_tappable(tappable: bool) -> void:
@@ -299,7 +333,7 @@ func _process(delta: float) -> void:
 
 
 func _feet() -> Vector2:
-	return Vector2(VIEW_W * (0.40 if is_enemy else 0.5), VIEW_H - 14.0)
+	return Vector2(VIEW_W * (0.40 if is_enemy else 0.5), size.y - 14.0)
 
 
 func _draw_turn_markers(feet: Vector2) -> void:
@@ -363,7 +397,7 @@ func _draw() -> void:
 		if not _plate_visible:
 			return # cinematografica: so o anel do chao fica
 		var rect: Rect2 = Rect2(30, ARROW_ZONE + _plate_h + 16,
-			VIEW_W - 60, VIEW_H - ARROW_ZONE - _plate_h - 26)
+			VIEW_W - 60, size.y - ARROW_ZONE - _plate_h - 26)
 		var grow: float = 3.0 * sin(_t * 6.0)
 		rect = rect.grow(grow)
 		var corner: float = 30.0

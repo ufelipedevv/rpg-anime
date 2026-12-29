@@ -1,4 +1,4 @@
-# RPG ANIME — Lendas em Turnos (v1.6)
+# RPG ANIME — Lendas em Turnos (v1.7 local, nao publicada)
 
 Jogo de fã **gratuito, sem monetização**, nomes fictícios. Godot **4.3.stable**
 (as skills instaladas miram 4.7/4.8 — aqui não se usa sintaxe/API mais nova).
@@ -14,6 +14,37 @@ assíncrona com amigos, co-op) sem refazer a base — online **não** entra agor
 > ("Padroniza") e o lote com os outros 23 personagens no mesmo dia
 > ("Integra tudo e tente fazer o melhor jogo de turnos"). VFX foi isentado
 > de aprovação prévia.
+
+## Padronização do elenco (v1.7 — NÃO publicado, aguardando auditoria)
+
+Ordem do Felipe: "Eu quero tudo padronizado" (auditoria em
+`../padronizacao/AUDITORIA-PADRONIZACAO.md`).
+
+- **Escala normalizada**: altura de exibição por personagem
+  (`target_height_px`/`idle_height_px` no manifest, 158–196 px por
+  estatura/pose), âncora nos pés, NEAREST. Acabou a escala 3x fixa que
+  fazia o idle variar de 117 a 204 px. Os 11 ajustes da auditoria
+  (Gonn, Rúfio, Gokun IS, Celus, Veloz, Edu, Saito, Caçador, Feiticeiro,
+  Tetsu, Zara) entram nessa normalização junto com o resto do elenco.
+- **Shinora**: Ninja Aprendiz renomeada (mesmo sprite Soulfire aprovado,
+  ID estável preservado).
+- **Hana fora**: genérica (ordem do gerente Stanley). Saiu do elenco,
+  da invocação e dos créditos; save de quem tinha ela ganha 30 cristais
+  de compensação na migração.
+- **11 trocas de sprite aprovadas pelo Felipe em 28/12/2026 ("Ok aprovado")
+  e integradas** (prévias GIF em `../v1.7/previas-sprites/`): Naruko (Naruto JUS, InSeph),
+  Ichirō (Ichigo JUS, AkashiMugen e equipe), Shinigami → Byakuro das
+  Pétalas (Byakuya JUS, InSeph), Sombra → Friezon (Frieza JUS,
+  Mikel8888/Inseph, ed. Shiruzato/MYTHOS), Brutamontes → Brolin (Broly,
+  InSeph), Pirata Novato → Sanjuro (Sanji TS JUS, Shadow Mercer),
+  Guerreiro de Ki → Yamaro (Yamcha JUS, Planeptune, ed.
+  Shiruzato/Mythos), Kaito → Gaaro da Areia (Gaara JUS, CobraG6),
+  Mira (Mirajane V.2, El Kang/Mikel8888, ed. renz26818126) e Luna
+  (Juvia JUS, Mikel8888, ed. Faceshield Ninja) e Renzo das Brasas
+  (Hiei JUS, AceDBZMUGEN — substitui Natsu/MisterJao, desproporcional).
+  Fontes/autores/licença
+  de fã em `../v1.7/packs-src/INDICE.md`. Juvina/Gajeiro/Usana fora
+  (gerente); sem MUGEN reconhecível, não entra.
 
 ## O que mudou na v1.6
 - Selecao nova: roster vertical rolavel + preview grande, sprite fit sem corte.

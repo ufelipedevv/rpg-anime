@@ -29,22 +29,30 @@ const HeroSprites = preload("res://src/ui/hero_sprites.gd")
 const VfxScript = preload("res://src/ui/vfx.gd")
 const SoundSynth = preload("res://src/ui/sound_synth.gd")
 const ArenaBackground = preload("res://src/ui/arena_background.gd")
+const BattleScenarios = preload("res://src/ui/battle_scenarios.gd")
 const UiKit = preload("res://src/ui/ui_kit.gd")
 const CombatantView = preload("res://src/ui/combatant_view.gd")
 const PixelKit = preload("res://src/ui/pixel_kit.gd")
 const AudioDirector = preload("res://src/ui/audio_director.gd")
 
-const VERSION_TEXT: String = "v1.6 — seleção nova, Torre infinita, ultimate cinema, som chiptune"
+const VERSION_TEXT: String = "v1.7 — elenco padronizado, cenários, equipe e arrastar lista"
 const TAB_BAR_H: float = 72.0 # barra de abas fixa (v1.3)
-# Formacao na arena (fracao da tela): [x dos pes, y dos pes, escala].
-# Fileira de tras mais alta e frente mais baixa (reauditoria v1.6):
-# a tag ALVO/SUA VEZ da frente nao encosta no chip FRACO de tras.
+# Formacao na arena: [x dos pes (fracao), fileira (0=frente, 1=tras),
+# escala]. v1.7 (queixa do Felipe: Gokun escondido atras do painel):
+# o Y dos pes NAO e fracao da tela -- e ancorado ACIMA do painel de
+# acoes em qualquer proporcao (16:9, 20:9, 4:3), entao nenhum
+# personagem fica cortado/escondido pela UI de baixo. X escalonado
+# p/ a placa da frente nao cobrir o corpo de tras (HUD fora do corpo).
 const PLAYER_FORMATION: Array = [
-	[0.215, 0.835, 1.12], [0.095, 0.630, 0.94], [0.340, 0.620, 0.94],
+	[0.225, 0, 1.06], [0.088, 1, 0.94], [0.352, 1, 0.94],
 ]
 const ENEMY_FORMATION: Array = [
-	[0.785, 0.835, 1.12], [0.905, 0.630, 0.94], [0.660, 0.620, 0.94],
+	[0.775, 0, 1.06], [0.912, 1, 0.94], [0.648, 1, 0.94],
 ]
+# Painel de acoes v1.7: registro (26) + botoes do kit em tamanho
+# normal com tecnica/descricao (100) + margens. Registro DENTRO do
+# painel -- a faixa flutuante antiga passava sobre os pes da frente.
+const BATTLE_ACTION_H: float = 172.0
 
 var save: RefCounted = SaveData.new()
 var summon_core: RefCounted = SummonCore.new()
@@ -92,11 +100,11 @@ var _actions_box: HBoxContainer = null
 var _finish_overlay: Control = null
 var _boss_bar: Control = null
 var _boss_label: Label = null
-var _speed_button: Button = null
+var _speed_button: TextureButton = null
 var _tutorial_step: int = -1
 var _tutorial_panel: PanelContainer = null
 var _tutorial_label: Label = null
-var _fs_button: Button = null
+var _fs_button: TextureButton = null
 var _fs_poll_acc: float = 0.0
 var _action_signature: String = ""
 var _queue_signature: String = ""
@@ -162,6 +170,7 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	_process_preload_queue()
+	_process_roster_inertia(delta)
 	var view_size: Vector2 = get_viewport_rect().size
 	orientation_overlay.visible = view_size.y > view_size.x
 	# CORTE DE TELA (v1.2): entrar/sair do fullscreen muda o viewport, mas
@@ -179,7 +188,7 @@ func _process(delta: float) -> void:
 		_resize_pending = false
 	if _fs_button != null:
 		var inset: Vector4 = _safe_insets()
-		_fs_button.offset_left = -62.0 - inset.z
+		_fs_button.offset_left = -76.0 - inset.z
 		_fs_button.offset_right = -10.0 - inset.z
 		_fs_button.offset_top = 10.0 + inset.y
 		_fs_button.offset_bottom = 62.0 + inset.y
@@ -231,6 +240,23 @@ func _input(event: InputEvent) -> void:
 		_ult_skip = true
 		if vfx != null and vfx.cutin_active():
 			vfx.skip_cutin()
+	# Direct Drag Scrolling do roster (dedo ou mouse na area da lista).
+	if event is InputEventScreenTouch:
+		if event.pressed:
+			_roster_drag_begin(event.position)
+		else:
+			_roster_drag_end()
+	elif event is InputEventScreenDrag:
+		_roster_drag_move(event.position)
+	elif event is InputEventMouseButton \
+			and event.button_index == MOUSE_BUTTON_LEFT:
+		if event.pressed:
+			_roster_drag_begin(event.position)
+		else:
+			_roster_drag_end()
+	elif event is InputEventMouseMotion \
+			and (event.button_mask & MOUSE_BUTTON_MASK_LEFT) != 0:
+		_roster_drag_move(event.position)
 	# Auto-fullscreen no primeiro toque: quem faz e o shell HTML, com
 	# gesto direto no navegador (o Safari recusa pedido via Godot).
 
@@ -284,24 +310,15 @@ func _make_orientation_overlay() -> Control:
 ## Web: Fullscreen API via JavaScriptBridge (entrada/saida normais do
 ## navegador); sem suporte, cai para o modo janela do Godot e, no pior
 ## caso, o jogo ja ocupa 100% do viewport pelo shell HTML/CSS.
-func _make_fullscreen_button() -> Button:
-	var button: Button = UiKit.big_button("⛶", Color(0.05, 0.07, 0.18, 0.92), 24, 52)
-	# Margens internas pequenas: senao o tamanho minimo estoura a ancora
-	# do canto e o botao sai cortado da tela (visto na captura retrato).
-	for state in ["normal", "hover", "pressed", "disabled"]:
-		var style: StyleBoxFlat = button.get_theme_stylebox(state).duplicate()
-		style.content_margin_left = 2
-		style.content_margin_right = 2
-		style.content_margin_top = 2
-		style.content_margin_bottom = 2
-		button.add_theme_stylebox_override(state, style)
-	button.custom_minimum_size = Vector2(52, 52)
+func _make_fullscreen_button() -> TextureButton:
+	# Icone do kit placa-lamina (v1.7), tamanho normal no canto.
+	var button: TextureButton = UiKit.kit_button("icone-tela-cheia", 52,
+		"Tela cheia")
 	button.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	button.offset_left = -62.0
+	button.offset_left = -76.0
 	button.offset_right = -10.0
 	button.offset_top = 10.0
 	button.offset_bottom = 62.0
-	button.tooltip_text = "Tela cheia"
 	button.z_index = 200
 	button.z_as_relative = false
 	button.pressed.connect(func() -> void:
@@ -352,11 +369,12 @@ func _refresh_fullscreen_label() -> void:
 	if _fs_button == null:
 		return
 	if not _fullscreen_supported():
-		_fs_button.text = "⛶"
+		UiKit.kit_set(_fs_button, "icone-tela-cheia", 52)
 		_fs_button.tooltip_text = "Navegador sem tela cheia: o jogo já ocupa a tela toda"
 		return
 	var active: bool = _is_fullscreen()
-	_fs_button.text = "✕" if active else "⛶"
+	UiKit.kit_set(_fs_button,
+		"icone-fechar" if active else "icone-tela-cheia", 52)
 	_fs_button.tooltip_text = "Sair da tela cheia" if active else "Tela cheia"
 
 
@@ -414,7 +432,9 @@ func _clear_screen() -> void:
 	card_nodes.clear()
 
 
-func _new_screen(variant: String, music_track: String = "menu") -> Control:
+func _new_screen(variant: String, music_track: String = "menu",
+		scenario: String = "", scenario_floor: int = 0,
+		scenario_boss: String = "") -> Control:
 	_clear_screen()
 	_play_music(music_track)
 	var root: Control = Control.new()
@@ -423,6 +443,9 @@ func _new_screen(variant: String, music_track: String = "menu") -> Control:
 	screen_root.add_child(root)
 	var bg: Control = ArenaBackground.new()
 	bg.set_variant(variant)
+	# Cenario pixel da batalha (v1.7); telas de menu nao passam cenario.
+	if scenario != "":
+		bg.set_scenario(scenario, scenario_floor, scenario_boss)
 	root.add_child(bg)
 	# Transicao pixel wipe (v1.4): blocos varrem, conteudo entra em
 	# degraus curtos. Nao bloqueia toque nem atrasa regra.
@@ -563,12 +586,14 @@ func _short_name(hero_id: String) -> String:
 	return GameData.short_name(hero_id)
 
 
-func _back_button(root: Control, x: float, y: float, w: float = 220.0) -> Button:
-	var back: Button = UiKit.big_button("◀ VOLTAR", Color.html("#3c445e"), 22, 56)
+func _back_button(root: Control, x: float, y: float, w: float = 220.0) -> TextureButton:
+	# Placa VOLTAR do kit (v1.7), centrada no slot, sem esticar.
+	var back: TextureButton = UiKit.kit_button("botao-voltar", 56, "Voltar")
 	back.pressed.connect(func() -> void:
 		_play_sound("nav", -8.0)
 		show_hub())
-	root.add_child(_place(back, x, y, w, 56))
+	var kit_w: float = UiKit.kit_width("botao-voltar", 56)
+	root.add_child(_place(back, x + maxf(0.0, (w - kit_w) * 0.5), y, kit_w, 56))
 	return back
 
 
@@ -761,8 +786,9 @@ func _next_dialogue_line() -> void:
 	var hint: Label = UiKit.label("toque para continuar ▶", 18, UiKit.MUTED, 3)
 	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	text_box.add_child(hint)
-	var skip: Button = UiKit.big_button("PULAR", Color.html("#3c445e"), 18, 56)
-	overlay.add_child(_place(skip, view.x - 196, 24, 172, 56))
+	var skip: TextureButton = UiKit.kit_button("botao-pular", 56, "Pular diálogo")
+	overlay.add_child(_place(skip, view.x - 24 - UiKit.kit_width("botao-pular", 56),
+		24, UiKit.kit_width("botao-pular", 56), 56))
 	skip.pressed.connect(func() -> void:
 		_dialogue_queue.clear()
 		_next_dialogue_line())
@@ -894,8 +920,9 @@ func show_choice() -> void:
 		tech.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		tech.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		box.add_child(tech)
-		var choose: Button = UiKit.big_button("ESCOLHER " + String(hero["name"]).to_upper(),
-			hero_color.darkened(0.12), 24, 56)
+		var choose: TextureButton = UiKit.kit_button("botao-escolher", 56,
+			"Escolher " + String(hero["name"]))
+		choose.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 		var picked: String = hero_id
 		choose.pressed.connect(func() -> void: _on_choose_starter(picked))
 		box.add_child(choose)
@@ -1009,8 +1036,11 @@ func show_hub() -> void:
 	var col_x: float = logo_x
 	var col_w: float = view.x * 0.50
 	var next_node: String = _next_uncleared_node()
-	var battle_btn: Button = UiKit.gold_button("BATALHAR >>", 46, 104)
-	root.add_child(_place(battle_btn, col_x, 158, col_w, 104))
+	var battle_btn: TextureButton = UiKit.kit_button(
+		"botao-principal-batalhar", 92, "Batalhar")
+	root.add_child(_place(battle_btn,
+		col_x + maxf(0.0, (col_w - UiKit.kit_width("botao-principal-batalhar", 92)) * 0.5),
+		158, UiKit.kit_width("botao-principal-batalhar", 92), 92))
 	UiKit.animate_in(battle_btn, 0.02)
 	battle_btn.pressed.connect(func() -> void:
 		_play_sound("nav", -8.0)
@@ -1028,15 +1058,15 @@ func show_hub() -> void:
 	cards.add_theme_constant_override("separation", 14)
 	root.add_child(_place(cards, col_x, 300, col_w, 112))
 	var cleared_count: int = _cleared().size()
-	var chapters_card: Button = _mode_card("▤", "Capítulos",
+	var chapters_card: Control = _mode_card("card-modo-capitulos",
 		"%d/12 fases vencidas" % cleared_count,
-		Color.html("#d96a1e"), func() -> void: show_chapters())
+		func() -> void: show_chapters())
 	chapters_card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	cards.add_child(chapters_card)
-	var tower_card: Button = _mode_card("♜", "Torre",
+	var tower_card: Control = _mode_card("card-modo-torre",
 		"Andar %d • rec. %d" % [int(save.data["tower_floor"]),
 			int(save.data["tower_best"])],
-		Color.html("#2563c9"), func() -> void: show_tower())
+		func() -> void: show_tower())
 	tower_card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	cards.add_child(tower_card)
 	UiKit.animate_in(cards, 0.10)
@@ -1052,13 +1082,24 @@ func show_hub() -> void:
 	var links: HBoxContainer = HBoxContainer.new()
 	links.add_theme_constant_override("separation", 10)
 	root.add_child(_place(links, col_x, 452, col_w, 54))
-	for link in [["Como jogar", func() -> void: show_help()],
-			["Créditos", func() -> void: show_credits()],
-			["Ajustes", func() -> void: show_settings()]]:
-		var link_btn: Button = _menu_button(String(link[0]), "",
-			Color.html("#3c445e"), 54, link[1])
-		link_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		links.add_child(link_btn)
+	var how_btn: TextureButton = UiKit.kit_button("botao-como-jogar", 54,
+		"Como jogar")
+	how_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	how_btn.pressed.connect(func() -> void:
+		_play_sound("nav", -8.0)
+		show_help())
+	links.add_child(how_btn)
+	var credits_btn: Button = _menu_button("Créditos", "",
+		Color.html("#3c445e"), 54, func() -> void: show_credits())
+	credits_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	links.add_child(credits_btn)
+	var settings_btn: TextureButton = UiKit.kit_button(
+		"icone-configuracoes", 54, "Ajustes")
+	settings_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	settings_btn.pressed.connect(func() -> void:
+		_play_sound("nav", -8.0)
+		show_settings())
+	links.add_child(settings_btn)
 	UiKit.animate_in(links, 0.16)
 	# Faixa da equipe: 3 cards com retrato/nome/nivel (toque abre Equipe).
 	var strip: HBoxContainer = HBoxContainer.new()
@@ -1147,56 +1188,43 @@ func _bottom_tabs(root: Control, active: String) -> void:
 	var row: HBoxContainer = HBoxContainer.new()
 	row.add_theme_constant_override("separation", 8)
 	bar.add_child(row)
+	# Abas do kit placa-lamina (v1.7): ativa dourada, inativa marinho.
 	var tabs: Array = [
-		["hub", "⌂", "Início", func() -> void: show_hub()],
-		["battle", "⚔", "Batalha", func() -> void: show_battle()],
-		["summon", "✦", "Invocação", func() -> void: show_summon()],
-		["collection", "◆", "Equipe", func() -> void: show_collection()],
-		["tower", "♜", "Torre", func() -> void: show_tower()],
+		["hub", "aba-inicio", func() -> void: show_hub()],
+		["battle", "aba-batalha", func() -> void: show_battle()],
+		["summon", "aba-invocacao", func() -> void: show_summon()],
+		["collection", "aba-equipe", func() -> void: show_collection()],
+		["tower", "aba-torre", func() -> void: show_tower()],
 	]
 	for tab in tabs:
-		var btn: Button = UiKit.tab_button(String(tab[1]), String(tab[2]),
-			String(tab[0]) == active)
+		var btn: TextureButton = UiKit.kit_button(String(tab[1]) +
+			("-ativa" if String(tab[0]) == active else "-inativa"), 56)
 		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		var action: Callable = tab[3]
+		var action: Callable = tab[2]
 		btn.pressed.connect(func() -> void:
 			_play_sound("nav", -8.0)
 			action.call())
 		row.add_child(btn)
 
 
-## Card de modo da previa (v1.3): icone em losango, titulo grande,
-## subtitulo e chevron dourado a direita, borda ouro/ciano.
-func _mode_card(icon: String, title_text: String, subtitle_text: String,
-		accent: Color, action: Callable) -> Button:
-	var button: Button = UiKit.big_button("", accent, 26, 104)
-	var row: HBoxContainer = HBoxContainer.new()
-	row.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	row.offset_left = 18
-	row.offset_right = -14
-	row.alignment = BoxContainer.ALIGNMENT_CENTER
-	row.add_theme_constant_override("separation", 14)
-	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	button.add_child(row)
-	var chip: PanelContainer = UiKit.icon_chip(icon, accent, 54, 28)
-	chip.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	row.add_child(chip)
-	var texts: VBoxContainer = VBoxContainer.new()
-	texts.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	texts.alignment = BoxContainer.ALIGNMENT_CENTER
-	texts.add_theme_constant_override("separation", 0)
-	row.add_child(texts)
-	texts.add_child(UiKit.label(title_text, 27, Color.WHITE, 6, true))
-	var sub: Label = UiKit.label(subtitle_text, 15, Color(1, 1, 1, 0.92), 4)
-	sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	texts.add_child(sub)
-	var chev: Label = UiKit.label("›", 40, UiKit.GOLD, 5, true)
-	chev.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	row.add_child(chev)
+## Card de modo do kit (v1.7): placa CAPITULOS/TORRE aprovada com o
+## progresso dinamico embaixo, sem esticar a arte.
+func _mode_card(kit_name: String, subtitle_text: String,
+		action: Callable) -> Control:
+	var column: VBoxContainer = VBoxContainer.new()
+	column.add_theme_constant_override("separation", 2)
+	var button: TextureButton = UiKit.kit_button(kit_name, 80)
+	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	button.pressed.connect(func() -> void:
 		_play_sound("nav", -8.0)
 		action.call())
-	return button
+	column.add_child(button)
+	var sub: Label = UiKit.label(subtitle_text, 15,
+		Color(1, 1, 1, 0.95), 4)
+	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	sub.clip_text = true
+	column.add_child(sub)
+	return column
 
 
 func _on_best_team() -> void:
@@ -1224,7 +1252,14 @@ func show_settings() -> void:
 	var view: Vector2 = get_viewport_rect().size
 	var panel: PanelContainer = UiKit.panel(Color(0.05, 0.06, 0.15, 0.96),
 		UiKit.GOLD, 2, 20)
-	root.add_child(_place(panel, view.x * 0.5 - 440, 10, 880, 622))
+	# Painel inteiro na tela com o VOLTAR DENTRO dele (v1.7, divida do
+	# Silva: o VOLTAR flutuante sobrepunha a borda do painel de audio
+	# porque o conteudo estourava a altura colocada).
+	var panel_w: float = minf(880.0, view.x - 32.0)
+	var panel_h: float = minf(648.0, view.y - 16.0)
+	root.add_child(_place(panel, view.x * 0.5 - panel_w * 0.5,
+		maxf(8.0, (view.y - panel_h) * 0.5), panel_w, panel_h))
+	panel.set_meta("settings_panel", true)
 	var box: VBoxContainer = VBoxContainer.new()
 	box.add_theme_constant_override("separation", 5)
 	panel.add_child(box)
@@ -1232,10 +1267,10 @@ func show_settings() -> void:
 	box.add_child(UiKit.label("◆ SOM CHIPTUNE", 20, UiKit.GOLD, 4, true))
 	box.add_child(_volume_row("Música", "music_volume"))
 	box.add_child(_volume_row("Efeitos sonoros", "sfx_volume"))
-	var mute_btn: Button = UiKit.big_button(
-		"SOM: MUDO ✕" if audio != null and audio.is_muted() else "SOM: LIGADO ✓",
-		Color.html("#c93a3a") if audio != null and audio.is_muted()
-		else Color.html("#1e8a7a"), 22, 52)
+	var mute_btn: TextureButton = UiKit.kit_button(
+		"botao-som-mudo" if audio != null and audio.is_muted()
+		else "botao-som-ligado", 52)
+	mute_btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	mute_btn.set_meta("mute_button", true)
 	mute_btn.pressed.connect(func() -> void:
 		if audio != null:
@@ -1252,12 +1287,8 @@ func show_settings() -> void:
 	box.add_child(fx_row)
 	for entry in [["Shake", "reduce_shake"], ["Flash", "reduce_flash"],
 			["Partic", "reduce_particles"]]:
-		var toggle: Button = _settings_toggle(String(entry[0]), String(entry[1]))
+		var toggle: Control = _settings_toggle(String(entry[0]), String(entry[1]))
 		toggle.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		toggle.custom_minimum_size = Vector2(0, 52)
-		# Piso de botao 24 (v1.5): rotulo curto p/ "Partic: OFF" caber
-		# inteiro, sem clip truncando o OFF (reauditoria v1.6).
-		toggle.add_theme_font_size_override("font_size", 24)
 		fx_row.add_child(toggle)
 	var speed_row: HBoxContainer = HBoxContainer.new()
 	speed_row.add_theme_constant_override("separation", 10)
@@ -1267,10 +1298,10 @@ func show_settings() -> void:
 	speed_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	speed_row.add_child(speed_label)
 	for speed_value in [1, 2]:
-		var speed_btn: Button = UiKit.big_button("%dx" % speed_value,
-			Color.html("#d96a1e") if int(save.data.get("battle_speed", 1)) == speed_value
-			else Color.html("#3c445e"), 22, 56)
-		speed_btn.custom_minimum_size = Vector2(110, 52)
+		var speed_btn: TextureButton = UiKit.kit_button(
+			"botao-velocidade-%dx" % speed_value, 52)
+		if int(save.data.get("battle_speed", 1)) != speed_value:
+			speed_btn.modulate = Color(0.55, 0.58, 0.70) # nao selecionado
 		var picked_speed: int = speed_value
 		speed_btn.pressed.connect(func() -> void:
 			save.data["battle_speed"] = picked_speed
@@ -1281,25 +1312,20 @@ func show_settings() -> void:
 	var help_row: HBoxContainer = HBoxContainer.new()
 	help_row.add_theme_constant_override("separation", 10)
 	box.add_child(help_row)
-	var help_btn: Button = UiKit.big_button(
-		"Como jogar", Color.html("#1e8a7a"), 21, 52)
+	var help_btn: TextureButton = UiKit.kit_button("botao-como-jogar", 52)
 	help_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	help_btn.custom_minimum_size = Vector2(0, 52)
-	help_btn.add_theme_font_size_override("font_size", 24)
 	help_btn.pressed.connect(func() -> void:
 		_play_sound("nav", -8.0)
 		show_help())
 	help_row.add_child(help_btn)
-	var tutorial_btn: Button = UiKit.big_button(
-		"Tutorial", Color.html("#2563c9"), 21, 52)
+	var tutorial_btn: TextureButton = UiKit.kit_button("botao-tutorial", 52)
 	tutorial_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	tutorial_btn.custom_minimum_size = Vector2(0, 52)
-	tutorial_btn.add_theme_font_size_override("font_size", 24)
 	tutorial_btn.pressed.connect(func() -> void:
 		save.data["tutorial_done"] = false
 		_persist()
 		_play_sound("nav", -8.0)
-		tutorial_btn.text = "Tutorial reativado!")
+		tutorial_btn.modulate = Color(1.3, 1.3, 1.1)
+		tutorial_btn.tooltip_text = "Tutorial reativado!")
 	help_row.add_child(tutorial_btn)
 	var hint: Label = UiKit.label(
 		"Elementos: ▲ Fogo > » Vento > ■ Terra > ▼ Água > ▲ Fogo\nVantagem x2 • desvantagem x0,5.",
@@ -1308,7 +1334,14 @@ func show_settings() -> void:
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	hint.custom_minimum_size = Vector2(0, 0)
 	box.add_child(hint)
-	_back_button(root, view.x * 0.5 - 170, view.y - 76, 340)
+	# VOLTAR dentro do painel, ultimo item do fluxo (nunca sobrepoe).
+	var back_btn: TextureButton = UiKit.kit_button("botao-voltar", 52, "Voltar")
+	back_btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	back_btn.set_meta("settings_back", true)
+	back_btn.pressed.connect(func() -> void:
+		_play_sound("nav", -8.0)
+		show_hub())
+	box.add_child(back_btn)
 
 
 ## Linha de volume com slider pixel (v1.6): arrastar ajusta na hora,
@@ -1393,11 +1426,18 @@ func _change_volume(save_key: String, delta: int) -> void:
 	show_settings()
 
 
-func _settings_toggle(label_text: String, save_key: String) -> Button:
+func _settings_toggle(label_text: String, save_key: String) -> Control:
+	# Rotulo + placa ON/OFF do kit (v1.7), alvo de toque grosso.
 	var on: bool = bool(save.data.get(save_key, false))
-	var toggle: Button = UiKit.big_button(
-		"%s: %s" % [label_text, "ON" if on else "OFF"],
-		Color.html("#1e8a7a") if on else Color.html("#3c445e"), 19, 58)
+	var row: HBoxContainer = HBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	var label_node: Label = UiKit.label(label_text, 18, Color.WHITE, 4, true)
+	label_node.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	row.add_child(label_node)
+	var toggle: TextureButton = UiKit.kit_button(
+		"botao-toggle-on" if on else "botao-toggle-off", 48,
+		"%s: %s" % [label_text, "ON" if on else "OFF"])
 	toggle.pressed.connect(func() -> void:
 		save.data[save_key] = not bool(save.data.get(save_key, false))
 		save.data["reduce_fx"] = bool(save.data["reduce_shake"]) \
@@ -1406,7 +1446,8 @@ func _settings_toggle(label_text: String, save_key: String) -> Button:
 		_apply_fx_settings()
 		_play_sound("nav", -8.0)
 		show_settings())
-	return toggle
+	row.add_child(toggle)
+	return row
 
 
 # --------------------------------------------------------------- como jogar
@@ -1478,18 +1519,21 @@ func show_credits() -> void:
 	box.add_child(columns)
 	var left_lines: Array = [
 		"•  Gokun — Griever80",
-		"•  Naruko — YOUKAI",
-		"•  Ichirō — ikaruga",
-		"•  Ninja Aprendiz — Soulfire",
-		"•  Pirata Novato — CobraG6",
-		"•  Guerreiro de Ki — Mikel8888, ed. Shiruzato/MYTHOS",
-		"•  Shinigami Aprendiz — Soulfire",
+		"•  Naruko — InSeph",
+		"•  Ichirō — AkashiMugen e equipe",
+		"•  Shinora — Soulfire",
+		"•  Sanjuro — Shadow Mercer",
+		"•  Yamaro — Planeptune, ed. Shiruzato/Mythos",
+		"•  Byakuro das Pétalas — InSeph",
 		"•  Caçador Novato — Soulfire",
 		"•  Feiticeiro Aprendiz — Soulfire",
 		"•  Gonn — TPHD (Thanh Phe)",
 		"•  Renjiro das Chamas — Teixeira's Mugen",
 		"•  Zoron das Três Espadas — Wenchu",
 		"•  Edu, o Alquimista — BlackJudai",
+		"•  Tetsu, o Ferreiro — InSeph, ed. Dark Night",
+		"•  Zara das Chamas — Lemonstream",
+		"•  Niko do Vento — Soulfire",
 	]
 	var right_lines: Array = [
 		"•  Rúfio — Mikel8888, ed. TrafalgarLawzz",
@@ -1502,9 +1546,13 @@ func show_credits() -> void:
 		"•  Celus (chefão) — Mikel8888, ed. Shiruzato/MYTHOS",
 		"•  Gokun Negro (chefão) — Knightmare",
 		"•  Sukun (chefão) — RyoumenS",
-		"•  Sombra da Arena — This Boy",
-		"•  Brutamontes — Charmarher",
+		"•  Friezon (inimigo) — Mikel8888/Inseph, ed. Shiruzato/MYTHOS",
+		"•  Brolin (inimigo) — InSeph",
 		"•  Veloz Sombrio — SaxCreed",
+		"•  Renzo das Brasas — AceDBZMUGEN",
+		"•  Mira do Espelho — El Kang/Mikel8888",
+		"•  Luna da Maré — Mikel8888, ed. Faceshield Ninja",
+		"•  Gaaro da Areia — CobraG6",
 	]
 	for lines in [left_lines, right_lines]:
 		var column: VBoxContainer = VBoxContainer.new()
@@ -1515,7 +1563,7 @@ func show_credits() -> void:
 			label.clip_text = true
 			column.add_child(label)
 		columns.add_child(column)
-	var outro: Label = UiKit.label("Cenário, efeitos, sons e música: próprios/procedurais, gerados por código (nenhuma música oficial de anime). Fontes pixel: Press Start 2P e VT323 (+ simbolos Noto), licenca SIL Open Font License 1.1. Personagens originais da arena (Renzo, Mira, Kaito, Luna, Tetsu, Hana, Zara, Niko): sprites MUGEN de fa (packs creditados no README), como todo o elenco. Feito com Godot Engine 4.3 (licença MIT).", 16, Color(1, 1, 1, 0.85), 3)
+	var outro: Label = UiKit.label("Cenário, efeitos, sons e música: próprios/procedurais, gerados por código (nenhuma música oficial de anime). Fontes pixel: Press Start 2P e VT323 (+ simbolos Noto), licenca SIL Open Font License 1.1. Todos os sprites sao MUGEN de fa, creditados acima e no README. Feito com Godot Engine 4.3 (licença MIT).", 16, Color(1, 1, 1, 0.85), 3)
 	outro.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	box.add_child(outro)
 	_back_button(root, view.x * 0.5 - 170, view.y - 92, 340)
@@ -1681,7 +1729,8 @@ func show_chapters() -> void:
 	box.add_child(chapter_team_row)
 	for hero_id in _team_padded():
 		chapter_team_row.add_child(_hero_view(String(hero_id), 76, 72, false, 0.40))
-	var fight: Button = UiKit.gold_button("▶ LUTAR", 30, 62)
+	var fight: TextureButton = UiKit.kit_button("botao-principal-lutar", 58, "Lutar")
+	fight.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	fight.pressed.connect(func() -> void: _start_chapter_battle(chapter_selected_node))
 	box.add_child(fight)
 	_back_button(root, 36, view.y - TAB_BAR_H - 72)
@@ -1697,6 +1746,7 @@ func _start_chapter_battle(node_id: String) -> void:
 		return
 	var context: Dictionary = {
 		"mode": "chapter", "node_id": node_id,
+		"chapter_id": String(node.get("chapter_id", "")),
 		"enemies": (node["enemies"] as Array).duplicate(),
 		"mult": float(node["mult"]), "crystals": int(node["crystals"]),
 		"first_bonus": int(node["first_bonus"]),
@@ -1770,7 +1820,8 @@ func show_tower() -> void:
 		lock_text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		lock_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		lock_box.add_child(lock_text)
-		var go: Button = UiKit.big_button("IR PARA OS CAPÍTULOS", Color.html("#d96a1e"), 24, 62)
+		var go: TextureButton = UiKit.kit_button("botao-ir-capitulos", 58)
+		go.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 		go.pressed.connect(func() -> void:
 			_play_sound("confirm", -6.0)
 			show_chapters())
@@ -1922,7 +1973,9 @@ func show_tower() -> void:
 			Color.html("#ffd98a"), 3, false)
 		reward_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		box.add_child(reward_label)
-	var fight: Button = UiKit.gold_button("▶ LUTAR NO ANDAR %d" % floor_number, 26, 58)
+	var fight: TextureButton = UiKit.kit_button("botao-principal-lutar", 58,
+		"Lutar no andar %d" % floor_number)
+	fight.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	fight.size_flags_vertical = Control.SIZE_SHRINK_END
 	fight.pressed.connect(func() -> void:
 		_tower_notice = ""
@@ -2039,11 +2092,15 @@ func show_summon() -> void:
 		Color.html("#b45cff"), 2, 20)
 	var panel_x: float = view.x * 0.545
 	var panel_w: float = view.x - panel_x - 30
-	root.add_child(_place(panel, panel_x, 108, panel_w, 442))
+	# Painel ate acima das abas e botoes DENTRO do fluxo (v1.7): o
+	# conteudo estourava os 442px e o painel crescia sobre os botoes
+	# de invocacao e as garantias.
+	root.add_child(_place(panel, panel_x, 108, panel_w,
+		view.y - TAB_BAR_H - 108 - 12))
 	var box: VBoxContainer = VBoxContainer.new()
-	box.add_theme_constant_override("separation", 7)
+	box.add_theme_constant_override("separation", 3)
 	panel.add_child(box)
-	box.add_child(UiKit.label("CHANCES DA SORTE", 24, UiKit.GOLD, 5, true))
+	box.add_child(UiKit.label("CHANCES DA SORTE", 22, UiKit.GOLD, 5, true))
 	for rarity in GameData.RARITY_ORDER:
 		var rarity_id: String = String(rarity)
 		var names: Array = []
@@ -2053,7 +2110,7 @@ func show_summon() -> void:
 		row.add_theme_constant_override("separation", 10)
 		box.add_child(row)
 		var pill_holder: Control = Control.new()
-		pill_holder.custom_minimum_size = Vector2(112, 30)
+		pill_holder.custom_minimum_size = Vector2(112, 26)
 		pill_holder.add_child(UiKit.rarity_pill(rarity_id, 15))
 		row.add_child(pill_holder)
 		row.add_child(UiKit.label("%d%%" % int(GameData.RARITIES[rarity_id]["chance"]),
@@ -2064,8 +2121,9 @@ func show_summon() -> void:
 		chance_bar.custom_minimum_size = Vector2(42, 14)
 		chance_bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		row.add_child(chance_bar)
-		var names_label: Label = UiKit.label(", ".join(names), 15, UiKit.MUTED, 3)
+		var names_label: Label = UiKit.label(", ".join(names), 13, UiKit.MUTED, 3)
 		names_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		names_label.add_theme_constant_override("line_spacing", -7)
 		names_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		row.add_child(names_label)
 	var pity: Dictionary = save.data["pity"]
@@ -2091,25 +2149,36 @@ func show_summon() -> void:
 			Color.html("#ffd98a"), 3, true))
 	# Botões x1 / x10.
 	var crystals: int = int(save.data["crystals"])
+	var summon_spacer: Control = Control.new()
+	summon_spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	summon_spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	box.add_child(summon_spacer)
 	var summon_row: HBoxContainer = HBoxContainer.new()
 	summon_row.add_theme_constant_override("separation", 12)
-	root.add_child(_place(summon_row, panel_x, view.y - TAB_BAR_H - 96, panel_w, 76))
-	var summon1: Button = UiKit.big_button("INVOCAR x1\n◆ %d" % GameData.SUMMON_COST_CRYSTALS,
-		Color.html("#7a3ffc"), 24, 76)
-	summon1.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	summon1.disabled = crystals < GameData.SUMMON_COST_CRYSTALS
-	summon1.pressed.connect(func() -> void: _on_summon(1))
-	summon_row.add_child(summon1)
-	var summon10: Button = UiKit.gold_button("INVOCAR x10\n◆ %d" % (GameData.SUMMON_COST_CRYSTALS * 10), 24, 76)
-	summon10.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	summon10.disabled = crystals < GameData.SUMMON_COST_CRYSTALS * 10
-	summon10.pressed.connect(func() -> void: _on_summon(10))
-	summon_row.add_child(summon10)
+	box.add_child(summon_row)
+	# Placa do kit + custo visivel embaixo (toque nao tem hover).
+	for summon_def in [[1, "botao-invocar-x1", GameData.SUMMON_COST_CRYSTALS],
+			[10, "botao-invocar-x10", GameData.SUMMON_COST_CRYSTALS * 10]]:
+		var summon_col: VBoxContainer = VBoxContainer.new()
+		summon_col.add_theme_constant_override("separation", 1)
+		summon_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var summon_btn: TextureButton = UiKit.kit_button(
+			String(summon_def[1]), 44)
+		summon_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		summon_btn.disabled = crystals < int(summon_def[2])
+		var summon_count: int = int(summon_def[0])
+		summon_btn.pressed.connect(func() -> void: _on_summon(summon_count))
+		summon_col.add_child(summon_btn)
+		var cost_label: Label = UiKit.label(
+			"◆ %d cristais" % int(summon_def[2]), 15, UiKit.GOLD, 4, true)
+		cost_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		summon_col.add_child(cost_label)
+		summon_row.add_child(summon_col)
 	if crystals < GameData.SUMMON_COST_CRYSTALS:
 		var no_crystals: Label = UiKit.label("Sem cristais — vença batalhas para ganhar mais.",
 			17, Color.html("#ff9a9a"), 4, true)
 		no_crystals.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		root.add_child(_place(no_crystals, panel_x, view.y - TAB_BAR_H - 128, panel_w, 26))
+		box.add_child(no_crystals)
 	_back_button(root, 36, view.y - TAB_BAR_H - 72)
 	_bottom_tabs(root, "summon")
 
@@ -2219,8 +2288,9 @@ func _play_summon_cards(batch: Array, best_rarity: String) -> void:
 		card.pivot_offset = Vector2(card_w, card_h) * 0.5
 		card.set_face_down(true)
 		cards.append(card)
-	var skip: Button = UiKit.big_button("PULAR >>", Color.html("#3c445e"), 20, UiKit.BTN_MIN_H)
-	overlay.add_child(_place(skip, view.x - 226, view.y - 78, 190, 54))
+	var skip: TextureButton = UiKit.kit_button("botao-pular", 54, "Pular invocação")
+	overlay.add_child(_place(skip, view.x - 24 - UiKit.kit_width("botao-pular", 54),
+		view.y - 78, UiKit.kit_width("botao-pular", 54), 54))
 	var state: Dictionary = {"done": false}
 	var finish: Callable = func() -> void:
 		if bool(state["done"]):
@@ -2279,6 +2349,20 @@ func _play_summon_cards(batch: Array, best_rarity: String) -> void:
 const SELECTION_THUMB_BOX: Vector2 = Vector2(118, 84)
 const SELECTION_PREVIEW_MIN_BOX: Vector2 = Vector2(340, 320)
 var _collection_scroll: float = 0.0
+# Direct Drag Scrolling do roster (pedido do Felipe): arrastar a area
+# dos personagens (dedo/mouse), nao a scrollbar. Toque curto seleciona;
+# arrasto alem do limiar rola com inercia leve e NAO seleciona.
+const ROSTER_DRAG_THRESHOLD: float = 14.0 # px p/ virar arrasto (nao clique)
+const ROSTER_INERTIA_DECAY: float = 3.2 # desaceleracao exponencial/s
+var _roster_scroll_ref: ScrollContainer = null
+var _drag_active: bool = false
+var _drag_moved: bool = false
+var _drag_start_y: float = 0.0
+var _drag_last_y: float = 0.0
+var _drag_last_msec: int = 0
+var _drag_velocity: float = 0.0 # px/s da rolagem (scroll_vertical)
+var _inertia_velocity: float = 0.0
+var _suppress_next_tap: bool = false
 
 
 func _ordered_heroes() -> Array:
@@ -2305,7 +2389,10 @@ func show_collection() -> void:
 	if collection_selected == "" or not ordered.has(collection_selected):
 		collection_selected = String(team[0]) if not team.is_empty() \
 			else String(ordered[0])
-	var content_top: float = 112.0 # abaixo do header (subtitulo ate y=102)
+	# Sessao de equipe (pedido do Felipe): faixa da equipe principal
+	# logo abaixo do header, mesmos cards/paleta da tela atual.
+	_build_team_section(root, 24, 108, view.x - 48, 92)
+	var content_top: float = 208.0 # abaixo do header + faixa da equipe
 	var content_h: float = view.y - TAB_BAR_H - 10.0 - content_top
 	var roster_w: float = clampf(view.x * 0.325, 380.0, 440.0)
 	# ---- Roster vertical rolavel (esquerda).
@@ -2316,6 +2403,8 @@ func show_collection() -> void:
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_ALWAYS # reserva a faixa, nao cobre a linha
 	scroll.set_meta("roster_scroll", true)
+	_roster_scroll_ref = scroll # alvo do Direct Drag Scrolling
+	_inertia_velocity = 0.0
 	roster_panel.add_child(scroll)
 	var vbar: VScrollBar = scroll.get_v_scroll_bar()
 	vbar.custom_minimum_size = Vector2(16, 0)
@@ -2344,6 +2433,156 @@ func show_collection() -> void:
 	var preview_w: float = view.x - preview_x - 24.0
 	_build_selection_preview(root, preview_x, content_top, preview_w, content_h)
 	_bottom_tabs(root, "collection")
+
+
+## Sessao de equipe: os 3 da equipe principal em cards (retrato fit,
+## nome, nivel, posicao), toque abre o heroi no preview. Mesma
+## identidade visual da selecao -- nada de design novo.
+func _build_team_section(root: Control, x: float, y: float,
+		w: float, h: float) -> void:
+	var team: Array = save.data["team"]
+	var panel: PanelContainer = UiKit.panel(Color(0.04, 0.05, 0.14, 0.94),
+		UiKit.GOLD, 2, 14, 12, 6)
+	panel.set_meta("team_section", true)
+	root.add_child(_place(panel, x, y, w, h))
+	var row: HBoxContainer = HBoxContainer.new()
+	row.add_theme_constant_override("separation", 10)
+	panel.add_child(row)
+	var title: Label = UiKit.label("EQUIPE\nPRINCIPAL", 16, UiKit.GOLD, 3, true)
+	title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	row.add_child(title)
+	for i in 3:
+		if i < team.size():
+			var hero_id: String = String(team[i])
+			var card: Button = Button.new()
+			card.add_to_group("team_section_card")
+			card.set_meta("hero_id", hero_id)
+			card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			var selected: bool = hero_id == collection_selected
+			for state in ["normal", "hover", "pressed", "disabled"]:
+				card.add_theme_stylebox_override(state, UiKit.panel_style(
+					Color(0.13, 0.11, 0.04, 0.97) if selected
+					else Color(0.07, 0.08, 0.19, 0.94),
+					UiKit.GOLD, 3 if selected else 2, 12, 8, 4))
+			card.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+			card.clip_contents = true
+			UiKit.add_press_feedback(card)
+			var inner: HBoxContainer = HBoxContainer.new()
+			inner.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+			inner.offset_left = 8
+			inner.offset_right = -8
+			inner.offset_top = 8
+			inner.offset_bottom = -8
+			inner.add_theme_constant_override("separation", 8)
+			inner.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			card.add_child(inner)
+			var thumb: Control = _hero_view(hero_id, 72, 64, false, 0.3)
+			thumb.custom_minimum_size = Vector2(72, 64)
+			thumb.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			inner.add_child(thumb)
+			var texts: VBoxContainer = VBoxContainer.new()
+			texts.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			texts.alignment = BoxContainer.ALIGNMENT_CENTER
+			texts.add_theme_constant_override("separation", 1)
+			inner.add_child(texts)
+			var pos: Label = UiKit.label("%dº · %s" % [i + 1,
+				_short_name(hero_id)], 17, Color.WHITE, 3, true)
+			pos.clip_text = true
+			pos.custom_minimum_size = Vector2(0, 32)
+			pos.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+			texts.add_child(pos)
+			texts.add_child(UiKit.label("Nv %d · %s" % [_level_of(hero_id),
+				UiKit.stars_text(_stars_of(hero_id))], 14, UiKit.GOLD, 3, false))
+			card.pressed.connect(func() -> void: _on_collection_tap(hero_id))
+			row.add_child(card)
+		else:
+			var empty: PanelContainer = UiKit.panel(
+				Color(0.04, 0.04, 0.10, 0.85), Color(1, 1, 1, 0.16), 2, 12, 8, 4)
+			empty.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			var empty_label: Label = UiKit.label("vazio", 16, UiKit.MUTED, 3, true)
+			empty_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			empty_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+			empty.add_child(empty_label)
+			row.add_child(empty)
+
+
+## Direct Drag Scrolling: gesto comecou dentro da area do roster
+## (fora da faixa da scrollbar, que continua funcionando sozinha)?
+func _roster_drag_begin(pos: Vector2) -> void:
+	if _current_screen != "collection" or _roster_scroll_ref == null \
+			or not is_instance_valid(_roster_scroll_ref):
+		return
+	var rect: Rect2 = _roster_scroll_ref.get_global_rect()
+	rect.size.x -= 20.0 # faixa da scrollbar: arrastar ela e dela
+	if not rect.has_point(pos):
+		return
+	_drag_active = true
+	_suppress_next_tap = false
+	_drag_moved = false
+	_drag_start_y = pos.y
+	_drag_last_y = pos.y
+	_drag_last_msec = Time.get_ticks_msec()
+	_drag_velocity = 0.0
+	_inertia_velocity = 0.0 # segurar a lista para a inercia
+
+
+func _roster_drag_move(pos: Vector2) -> void:
+	if not _drag_active or _roster_scroll_ref == null \
+			or not is_instance_valid(_roster_scroll_ref):
+		return
+	if absf(pos.y - _drag_start_y) > ROSTER_DRAG_THRESHOLD:
+		_drag_moved = true
+	if not _drag_moved:
+		return
+	var now: int = Time.get_ticks_msec()
+	var dt: float = maxf(1.0, float(now - _drag_last_msec)) / 1000.0
+	var dy: float = pos.y - _drag_last_y
+	# Arrastar p/ cima (dy<0) rola a lista p/ baixo no conteudo.
+	_roster_scroll_ref.scroll_vertical = int(clampf(
+		float(_roster_scroll_ref.scroll_vertical) - dy,
+		0.0, _roster_scroll_max()))
+	_drag_velocity = lerpf(_drag_velocity, -dy / dt, 0.55)
+	_drag_last_y = pos.y
+	_drag_last_msec = now
+
+
+func _roster_drag_end() -> void:
+	if not _drag_active:
+		return
+	_drag_active = false
+	if _drag_moved:
+		# Soltou arrastando: inercia leve + o clique do soltar NAO
+		# seleciona o personagem embaixo do dedo/mouse.
+		_inertia_velocity = clampf(_drag_velocity, -2400.0, 2400.0)
+		_suppress_next_tap = true
+	_drag_moved = false
+	_drag_velocity = 0.0
+
+
+func _roster_scroll_max() -> float:
+	if _roster_scroll_ref == null or not is_instance_valid(_roster_scroll_ref):
+		return 0.0
+	var bar: VScrollBar = _roster_scroll_ref.get_v_scroll_bar()
+	return maxf(0.0, bar.max_value - bar.page)
+
+
+## Inercia: desacelera suave e para nos limites da lista.
+func _process_roster_inertia(delta: float) -> void:
+	if _drag_active or is_zero_approx(_inertia_velocity) \
+			or _current_screen != "collection" \
+			or _roster_scroll_ref == null \
+			or not is_instance_valid(_roster_scroll_ref):
+		return
+	var next: float = float(_roster_scroll_ref.scroll_vertical) \
+		+ _inertia_velocity * delta
+	var clamped: float = clampf(next, 0.0, _roster_scroll_max())
+	_roster_scroll_ref.scroll_vertical = int(clamped)
+	if clamped != next:
+		_inertia_velocity = 0.0 # bateu no limite: para
+		return
+	_inertia_velocity *= exp(-ROSTER_INERTIA_DECAY * delta)
+	if absf(_inertia_velocity) < 24.0:
+		_inertia_velocity = 0.0
 
 
 ## Linha do roster: miniatura fit (sem corte) + nome/raridade/nivel.
@@ -2443,7 +2682,7 @@ func _build_selection_preview(root: Control, x: float, y: float,
 	var stage: Control = Control.new()
 	# Minimo menor que a caixa de teste: a ficha nao empurra o
 	# rodape para fora do painel em 16:9 (reauditoria v1.6).
-	stage.custom_minimum_size = Vector2(stage_w, 260.0)
+	stage.custom_minimum_size = Vector2(stage_w, 190.0)
 	stage.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	stage.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	stage.set_meta("preview_stage", true)
@@ -2573,35 +2812,8 @@ func _build_selection_preview(root: Control, x: float, y: float,
 	footer.add_theme_constant_override("separation", 8)
 	footer.size_flags_vertical = Control.SIZE_SHRINK_END
 	col.add_child(footer)
-	var slots_row: HBoxContainer = HBoxContainer.new()
-	slots_row.add_theme_constant_override("separation", 8)
-	slots_row.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-	footer.add_child(slots_row)
-	for i in 3:
-		var slot: PanelContainer = UiKit.panel(Color(0.14, 0.11, 0.04, 0.94),
-			UiKit.GOLD, 2, 12, 8, 4)
-		slot.custom_minimum_size = Vector2(132, 48)
-		slot.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		slot.clip_contents = true
-		var slot_row: HBoxContainer = HBoxContainer.new()
-		slot_row.alignment = BoxContainer.ALIGNMENT_CENTER
-		slot_row.add_theme_constant_override("separation", 8)
-		slot.add_child(slot_row)
-		if i < team.size():
-			# Nome + nivel numa linha so, sem retrato: slot baixo e
-			# rotulo inteiro mesmo com nome longo (Feiticeiro Nv20).
-			var slot_label: Label = UiKit.label("%s Nv%d" % [
-				_short_name(String(team[i])), _level_of(String(team[i]))],
-				16, Color.WHITE, 3, true)
-			slot_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-			slot_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-			slot_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			slot_label.custom_minimum_size.x = 0.0
-			slot_label.clip_text = true
-			slot_row.add_child(slot_label)
-		else:
-			slot_row.add_child(UiKit.label("vazio", 18, UiKit.MUTED, 3, true))
-		slots_row.add_child(slot)
+	# Slots da equipe sairam do rodape: a sessao de equipe no topo
+	# ja mostra a equipe principal (pedido do Felipe).
 	var footer_actions: HBoxContainer = HBoxContainer.new()
 	footer_actions.add_theme_constant_override("separation", 8)
 	footer_actions.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
@@ -2642,6 +2854,10 @@ func _shrink_label_mins(node: Node) -> void:
 ## Toque no roster: so seleciona p/ preview (som select). Equipe muda
 ## no botao de confirmar do preview.
 func _on_collection_tap(hero_id: String) -> void:
+	if _suppress_next_tap:
+		# Clique gerado ao soltar um arrasto: nao e selecao.
+		_suppress_next_tap = false
+		return
 	collection_selected = hero_id
 	collection_message = ""
 	_play_sound("select", -4.0)
@@ -2748,8 +2964,14 @@ func _battle_speed() -> float:
 
 
 func _build_battle_screen() -> void:
+	# Cenario por contexto (v1.7): capitulo/Torre/chefao, sem tocar
+	# em regra de batalha -- so o fundo pixel atras dos sprites.
+	var scenario_enemies: Array = battle_context.get("enemies", [])
 	var root: Control = _new_screen(String(battle_context.get("variant", "batalha")),
-		"boss" if bool(battle_context.get("boss", false)) else "battle")
+		"boss" if bool(battle_context.get("boss", false)) else "battle",
+		BattleScenarios.for_context(battle_context),
+		int(battle_context.get("floor", 0)),
+		String(scenario_enemies[0]) if not scenario_enemies.is_empty() else "")
 	_battle_root = root
 	var view: Vector2 = get_viewport_rect().size
 	var inset: Vector4 = _safe_insets()
@@ -2759,6 +2981,11 @@ func _build_battle_screen() -> void:
 	_arena_layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_arena_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(_arena_layer)
+	# Chao da formacao ancorado acima do painel de acoes (v1.7).
+	var panel_top: float = view.y - BATTLE_ACTION_H - inset.w
+	var front_feet_y: float = panel_top - 14.0
+	var back_feet_y: float = front_feet_y - clampf(
+		(panel_top - 120.0) * 0.26, 112.0, 180.0)
 	var ordered: Array = battle.combatants.duplicate()
 	ordered.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
 		return int(a["slot"]) > int(b["slot"]))
@@ -2767,11 +2994,12 @@ func _build_battle_screen() -> void:
 		var formation: Array = PLAYER_FORMATION if String(c["team"]) == "player" \
 			else ENEMY_FORMATION
 		var spot: Array = formation[mini(slot, 2)]
-		var feet: Vector2 = Vector2(float(spot[0]) * view.x, float(spot[1]) * view.y)
+		var feet: Vector2 = Vector2(float(spot[0]) * view.x,
+			front_feet_y if int(spot[1]) == 0 else back_feet_y)
 		var view_node: Control = CombatantView.new()
 		view_node.setup(c, float(spot[2]) * float(c.get("scale", 1.0)))
 		view_node.position = feet - Vector2(CombatantView.VIEW_W * 0.5,
-			CombatantView.VIEW_H - 14.0)
+			view_node.size.y - 14.0)
 		view_node.position.x = clampf(view_node.position.x, 4.0,
 			view.x - CombatantView.VIEW_W - 4.0)
 		view_node.tapped.connect(_on_enemy_tapped)
@@ -2818,21 +3046,16 @@ func _build_battle_screen() -> void:
 	top_buttons.add_theme_constant_override("separation", 8)
 	top_buttons.alignment = BoxContainer.ALIGNMENT_CENTER
 	top_row.add_child(top_buttons)
-	_speed_button = UiKit.big_button("▶▶ %dx" % int(_battle_speed()),
-		Color.html("#2563c9"), 18, UiKit.BTN_MIN_H)
-	_speed_button.custom_minimum_size = Vector2(116, UiKit.BTN_MIN_H)
-	_speed_button.add_theme_font_size_override("font_size", 24)
-	_speed_button.clip_text = false
-	_speed_button.tooltip_text = "Velocidade da batalha"
+	_speed_button = UiKit.kit_button(
+		"botao-velocidade-%dx" % int(_battle_speed()), 52,
+		"Velocidade da batalha")
 	_speed_button.pressed.connect(func() -> void:
 		save.data["battle_speed"] = 1 if _battle_speed() >= 2.0 else 2
 		_persist()
-		_speed_button.text = "▶▶ %dx" % int(_battle_speed()))
+		UiKit.kit_set(_speed_button,
+			"botao-velocidade-%dx" % int(_battle_speed()), 52))
 	top_buttons.add_child(_speed_button)
-	var flee: Button = UiKit.big_button("↩ FUGIR", Color.html("#c93a3a"), 18, UiKit.BTN_MIN_H)
-	flee.custom_minimum_size = Vector2(152, UiKit.BTN_MIN_H)
-	flee.add_theme_font_size_override("font_size", 24)
-	flee.clip_text = false
+	var flee: TextureButton = UiKit.kit_button("botao-fugir", 52, "Fugir da batalha")
 	flee.pressed.connect(func() -> void:
 		battle_generation += 1
 		show_hub())
@@ -2846,12 +3069,14 @@ func _build_battle_screen() -> void:
 	legend.add_theme_constant_override("separation", 5)
 	# Largura real do conteudo (reauditoria v1.6): antes 360px
 	# comprimiam os nomes e o "x2/x0,5" caia sobre "Agua".
-	root.add_child(_place(legend, 14 + inset.x, 80 + inset.y, 560, 38))
+	# Faixa fina logo abaixo da barra superior, ACIMA das placas da
+	# fileira de tras (v1.7: HUD nao cobre personagem).
+	root.add_child(_place(legend, 14 + inset.x, 72 + inset.y, 560, 26))
 	_battle_hud.append(legend)
 	for i in GameData.ELEMENT_ORDER.size():
 		var element: String = String(GameData.ELEMENT_ORDER[i])
 		legend.add_child(UiKit.icon_chip(GameData.element_icon(element),
-			UiKit.element_color(element), 30, 17))
+			UiKit.element_color(element), 24, 15))
 		var el_name: Label = UiKit.label(GameData.element_name(element),
 			13, UiKit.element_color(element), 3, true)
 		el_name.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -2860,20 +3085,18 @@ func _build_battle_screen() -> void:
 	var legend_hint: Label = UiKit.label("x2/x0,5", 13, UiKit.GOLD, 3, true)
 	legend_hint.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	legend.add_child(legend_hint)
-	# Dica de mira a direita.
-	var hint_panel: PanelContainer = UiKit.panel(UiKit.PANEL_BG,
-		UiKit.NEO_RED, 2, 8, 12, 5)
-	hint_panel.add_child(UiKit.label("◎ TOQUE P/ MIRAR",
-		16, Color.WHITE, 4, true))
-	root.add_child(_place(hint_panel, view.x - 300 - inset.z, 80 + inset.y, 286, 42))
-	_battle_hud.append(hint_panel)
-	# Barra grande do chefão.
-	_boss_label = UiKit.label("", 19, Color.html("#ff9a9a"), 5, true)
-	_boss_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	# Barra do chefao entre a legenda e a dica de mira, sem sobrepor.
-	root.add_child(_place(_boss_label, view.x - 692 - inset.z, 78 + inset.y, 378, 26))
-	_boss_bar = UiKit.stat_bar(1, 1, Color.html("#ff4a4a"), 18.0, "", 13)
-	root.add_child(_place(_boss_bar, view.x - 692 - inset.z, 104 + inset.y, 378, 18))
+	# (v1.7: painel "TOQUE P/ MIRAR" removido -- cobria a placa do
+	# inimigo de tras; a dica vive no registro e no painel de acoes.)
+	# Barra do chefao numa faixa fina so, ao lado da legenda e acima
+	# das placas (nome a esquerda, barra a direita).
+	_boss_label = UiKit.label("", 15, Color.html("#ff9a9a"), 5, true)
+	_boss_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	# Integracao v1.7: rotulo comecava em view.x-760 (520 em 1280) e
+	# caia sobre o fim da legenda ("x2/x0,5", termina ~600); comeca
+	# apos a legenda. Barra 22px: fonte pixel minima 16 nao cabe em 18.
+	root.add_child(_place(_boss_label, view.x - 665 - inset.z, 72 + inset.y, 155, 26))
+	_boss_bar = UiKit.stat_bar(1, 1, Color.html("#ff4a4a"), 22.0, "", 13)
+	root.add_child(_place(_boss_bar, view.x - 500 - inset.z, 74 + inset.y, 360, 22))
 	_battle_hud.append(_boss_label)
 	_battle_hud.append(_boss_bar)
 	_boss_bar.visible = false
@@ -2882,10 +3105,10 @@ func _build_battle_screen() -> void:
 	# a esquerda, estilo "COMBO x24 / BREAK!" da referencia.
 	_combo_panel = UiKit.panel(Color(0.10, 0.07, 0.02, 0.88),
 		UiKit.NEO_GOLD, 2, 10, 14, 8)
-	# Combo acima do registro, no centro livre da arena: nao cobre
-	# placa de combatente nenhuma (reauditoria v1.6).
-	root.add_child(_place(_combo_panel, view.x * 0.5 - 175,
-		view.y - 288, 350, 64))
+	# Combo na faixa central livre entre as equipes, logo acima do
+	# painel de acoes: nao cobre corpo nem placa (v1.7).
+	root.add_child(_place(_combo_panel, view.x * 0.5 - 150,
+		panel_top - 68, 300, 62))
 	_battle_hud.append(_combo_panel)
 	var combo_box: VBoxContainer = VBoxContainer.new()
 	combo_box.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -2900,13 +3123,16 @@ func _build_battle_screen() -> void:
 	_combo_bonus_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	combo_box.add_child(_combo_bonus_label)
 	_combo_panel.visible = false
-	_enemy_combo_label = UiKit.label("", 24, Color.html("#ff8a8a"), 6, true)
-	root.add_child(_place(_enemy_combo_label, 16 + inset.x, 122 + inset.y, 330, 34))
+	_enemy_combo_label = UiKit.label("", 22, Color.html("#ff8a8a"), 6, true)
+	_enemy_combo_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	root.add_child(_place(_enemy_combo_label, view.x * 0.5 - 150,
+		panel_top - 100, 300, 28))
 	_battle_hud.append(_enemy_combo_label)
 	# Tutorial guiado da primeira batalha (curto, pulável, nao bloqueia).
 	_tutorial_panel = UiKit.panel(Color(0.06, 0.10, 0.20, 0.97),
 		UiKit.GOLD, 3, 16, 16, 10)
-	root.add_child(_place(_tutorial_panel, view.x * 0.5 - 400, view.y - 372, 800, 68))
+	root.add_child(_place(_tutorial_panel, view.x * 0.5 - 320,
+		panel_top - 176, 640, 64))
 	_battle_hud.append(_tutorial_panel)
 	var tutorial_row: HBoxContainer = HBoxContainer.new()
 	tutorial_row.add_theme_constant_override("separation", 12)
@@ -2916,54 +3142,55 @@ func _build_battle_screen() -> void:
 	_tutorial_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_tutorial_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	tutorial_row.add_child(_tutorial_label)
-	var tutorial_next: Button = UiKit.big_button("ENTENDI ▶",
-		Color.html("#d96a1e"), 19, 48)
-	tutorial_next.custom_minimum_size = Vector2(160, UiKit.BTN_MIN_H)
+	var tutorial_next: TextureButton = UiKit.kit_button("botao-entendi", 48)
 	tutorial_next.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	tutorial_next.pressed.connect(func() -> void:
 		_play_sound("nav", -8.0)
 		_tutorial_advance())
 	tutorial_row.add_child(tutorial_next)
-	var tutorial_skip: Button = UiKit.big_button("PULAR",
-		Color.html("#3c445e"), 17, 48)
-	tutorial_skip.custom_minimum_size = Vector2(112, UiKit.BTN_MIN_H)
+	var tutorial_skip: TextureButton = UiKit.kit_button("botao-pular", 48)
 	tutorial_skip.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	tutorial_skip.pressed.connect(func() -> void: _tutorial_finish())
 	tutorial_row.add_child(tutorial_skip)
 	_tutorial_panel.visible = false
-	# Registro (1 linha).
-	var log_w: float = minf(820.0, view.x - 80.0)
+	# Registro (1 linha) DENTRO do painel de acoes (v1.7): a faixa
+	# flutuante antiga passava sobre os pes/cabeca da fileira da frente.
 	var log_panel: PanelContainer = UiKit.panel(Color(0.02, 0.04, 0.09, 0.88),
-		Color(0.35, 0.80, 1.0, 0.40), 1, 8, 14, 4)
+		Color(0.35, 0.80, 1.0, 0.40), 1, 8, 14, 2)
 	_log_panel = log_panel
-	root.add_child(_place(log_panel, view.x * 0.5 - log_w * 0.5,
-		view.y - 220, log_w, 40))
-	_log_label = UiKit.label("", 15, Color(1, 1, 1, 0.97), 3)
+	log_panel.custom_minimum_size = Vector2(0, 26)
+	_log_label = UiKit.label("", 14, Color(1, 1, 1, 0.97), 3)
 	_log_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_log_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_log_label.clip_text = true
 	log_panel.add_child(_log_label)
-	# ---- Paleta de acoes neo-fantasy (cores por tipo, referencia).
+	# ---- Paleta de acoes: placas do kit aprovado (tamanho normal).
 	var action_panel: PanelContainer = PanelContainer.new()
 	var action_style: StyleBoxFlat = StyleBoxFlat.new()
 	action_style.bg_color = Color(0.016, 0.035, 0.075, 0.96)
 	action_style.border_color = Color(0.35, 0.80, 1.0, 0.65)
 	action_style.border_width_top = 2
-	action_style.content_margin_left = 14.0 + inset.x
-	action_style.content_margin_right = 14.0 + inset.z
-	action_style.content_margin_top = 10
-	action_style.content_margin_bottom = 10.0 + inset.w
+	action_style.content_margin_left = 8.0 + inset.x
+	action_style.content_margin_right = 8.0 + inset.z
+	action_style.content_margin_top = 6
+	action_style.content_margin_bottom = 6.0 + inset.w
 	action_panel.add_theme_stylebox_override("panel", action_style)
 	_action_panel = action_panel
-	root.add_child(_place(action_panel, 0, view.y - 176, view.x, 176))
+	root.add_child(_place(action_panel, 0, panel_top, view.x,
+		BATTLE_ACTION_H + inset.w))
+	var action_col: VBoxContainer = VBoxContainer.new()
+	action_col.add_theme_constant_override("separation", 4)
+	action_panel.add_child(action_col)
+	action_col.add_child(log_panel)
 	var action_row: HBoxContainer = HBoxContainer.new()
-	action_row.add_theme_constant_override("separation", 12)
-	action_panel.add_child(action_row)
-	var info_frame: PanelContainer = UiKit.portrait_frame("hero_gokun", 84)
+	action_row.add_theme_constant_override("separation", 8)
+	action_col.add_child(action_row)
+	var info_frame: PanelContainer = UiKit.portrait_frame("hero_gokun", 60)
+	info_frame.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_info_portrait = info_frame.get_meta("portrait_rect")
 	action_row.add_child(info_frame)
 	var info_box: VBoxContainer = VBoxContainer.new()
-	info_box.custom_minimum_size = Vector2(184, 0)
+	info_box.custom_minimum_size = Vector2(136, 0)
 	info_box.alignment = BoxContainer.ALIGNMENT_CENTER
 	info_box.add_theme_constant_override("separation", 0)
 	action_row.add_child(info_box)
@@ -2972,11 +3199,12 @@ func _build_battle_screen() -> void:
 	_info_name = UiKit.label("", 27, Color.WHITE, 5, true)
 	_info_name.clip_text = true
 	info_box.add_child(_info_name)
-	_info_hint = UiKit.label("", 14, UiKit.MUTED, 3)
+	_info_hint = UiKit.label("", 13, UiKit.MUTED, 3)
 	_info_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_info_hint.add_theme_constant_override("line_spacing", -7)
 	info_box.add_child(_info_hint)
 	_actions_box = HBoxContainer.new()
-	_actions_box.add_theme_constant_override("separation", 10)
+	_actions_box.add_theme_constant_override("separation", 6)
 	_actions_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	action_row.add_child(_actions_box)
 	_battle_hud.append_array([_top_bar, _log_panel, _action_panel])
@@ -3212,7 +3440,7 @@ func _refresh_action_panel(current: Dictionary, finished: bool) -> void:
 				String(target.get("element", "terra")))
 			matchup = " x2!" if mult_hint > 1.0 else (
 				" x0,5" if mult_hint < 1.0 else "")
-		_info_hint.text = "Alvo: %s (%s)%s\nEscolha uma ação →" % [
+		_info_hint.text = "Alvo: %s (%s)%s" % [
 			_short_name(String(target.get("hero_id", ""))),
 			GameData.element_name(String(target.get("element", "terra"))), matchup]
 	else:
@@ -3228,11 +3456,12 @@ func _refresh_action_panel(current: Dictionary, finished: bool) -> void:
 		return
 	# Paleta por cor da referencia: atacar vermelho, defender azul,
 	# especial ciano, ultimate dourado.
+	# Placas do kit aprovado, tamanho normal (v1.7).
 	var defs: Array = [
-		["basic", "⚔ ATACAR", Color.html("#e83a44")],
-		["defend", "⛨ DEFENDER", Color.html("#2e7dff")],
-		["special", "◆ ESPECIAL", Color.html("#18b8d8")],
-		["ultimate", "★ ULTIMATE", Color.html("#f5a921")],
+		["basic", "botao-batalha-atacar"],
+		["defend", "botao-batalha-defender"],
+		["special", "botao-batalha-especial"],
+		["ultimate", "botao-batalha-ultimate"],
 	]
 	for def in defs:
 		var kind: String = String(def[0])
@@ -3262,29 +3491,31 @@ func _refresh_action_panel(current: Dictionary, finished: bool) -> void:
 					desc = "Faltam %d de energia" % (cost - energy)
 			_:
 				desc = "½ dano • +%d energia" % int(ability["energy_gain"])
-		var button: Button = _action_button(String(def[1]),
-			GameData.technique_name(hero_id, kind), desc, def[2],
+		var button: Control = _action_button(String(def[1]),
+			GameData.technique_name(hero_id, kind), desc,
 			kind == "ultimate" and energy >= 100)
 		button.set_meta("action_kind", kind)
-		button.disabled = not can_use
+		_set_action_disabled(button, not can_use)
 		if _tutorial_step >= 0 and TUTORIAL_HIGHLIGHT[_tutorial_step] == kind:
 			_highlight_tutorial_button(button)
-		button.pressed.connect(func() -> void: _on_player_action(kind))
+		(button.get_meta("kit_button") as TextureButton).pressed.connect(
+			func() -> void: _on_player_action(kind))
 		_actions_box.add_child(button)
 	# Botão de itens (estoque limitado).
 	var items_left: int = 0
 	for item_id in GameData.ITEM_ORDER:
 		items_left += int(battle.items.get(String(item_id), 0))
-	var item_button: Button = _action_button("+ ITENS", "Cura/Energia/Revive",
-		"%d restantes" % items_left, Color.html("#2e9e5b"), false)
+	var item_button: Control = _action_button("botao-batalha-itens",
+		"Cura/Energia/Revive", "%d restantes" % items_left, false)
 	item_button.set_meta("action_kind", "items")
 	if _tutorial_step >= 0 and TUTORIAL_HIGHLIGHT[_tutorial_step] == "items":
 		_highlight_tutorial_button(item_button)
-	item_button.custom_minimum_size = Vector2(150, UiKit.BTN_ACTION_H)
-	item_button.disabled = not is_player_turn or battle_busy or items_left <= 0
-	item_button.pressed.connect(func() -> void:
-		_items_open = true
-		_refresh_battle())
+	_set_action_disabled(item_button,
+		not is_player_turn or battle_busy or items_left <= 0)
+	(item_button.get_meta("kit_button") as TextureButton).pressed.connect(
+		func() -> void:
+			_items_open = true
+			_refresh_battle())
 	_actions_box.add_child(item_button)
 	if action_changed:
 		_animate_action_buttons()
@@ -3298,40 +3529,93 @@ func _animate_action_buttons() -> void:
 			index += 1
 
 
-func _highlight_tutorial_button(button: Button) -> void:
-	for state in ["normal", "hover", "pressed"]:
-		var style: StyleBoxFlat = button.get_theme_stylebox(state).duplicate()
-		style.border_color = UiKit.GOLD
-		style.set_border_width_all(5)
-		button.add_theme_stylebox_override(state, style)
+func _highlight_tutorial_button(column: Control) -> void:
+	# Moldura dourada pulsante atras da coluna de acao do tutorial.
+	var frame: Panel = Panel.new()
+	var style: StyleBoxFlat = StyleBoxFlat.new()
+	style.bg_color = Color(0.96, 0.72, 0.13, 0.16)
+	style.border_color = UiKit.GOLD
+	style.set_border_width_all(3)
+	style.anti_aliasing = false
+	frame.add_theme_stylebox_override("panel", style)
+	frame.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	frame.show_behind_parent = true
+	column.add_child(frame)
 
 
-func _action_button(kind_text: String, tech_text: String, desc: String,
-		color: Color, highlight: bool) -> Button:
+## Coluna de acao da batalha (v1.7): placa do kit aprovado um pouco
+## maior que o normal (62, pedido do Felipe 28/12; proporcional ao
+## kit, nada largo/gigante) com a tecnica e a descricao dinamicas
+## embaixo, legiveis sem esticar a arte.
+func _action_button(kit_name: String, tech_text: String, desc: String,
+		highlight: bool) -> Control:
+	var column: Control = Control.new()
+	column.custom_minimum_size = Vector2(0, UiKit.BTN_ACTION_H)
+	column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	column.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var box: VBoxContainer = VBoxContainer.new()
+	box.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	box.alignment = BoxContainer.ALIGNMENT_CENTER
+	box.add_theme_constant_override("separation", 1)
+	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	column.add_child(box)
+	var kit_btn: TextureButton = UiKit.kit_button(kit_name, UiKit.BATTLE_BTN_H)
+	kit_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	kit_btn.mouse_filter = Control.MOUSE_FILTER_STOP
+	if highlight:
+		kit_btn.modulate = Color(1.25, 1.15, 0.85) # ultimate pronta brilha
+	box.add_child(kit_btn)
+	# Tecnica + descricao num rotulo so, linhas apertadas: cabe no
+	# painel sem a descricao sair pela base (captura v1.7).
+	var tech_label: Label = UiKit.label(
+		tech_text if desc == "" else tech_text + "\n" + desc, 14,
+		UiKit.GOLD if highlight else Color.WHITE, 4, false)
+	tech_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	tech_label.clip_text = true
+	# Nome de tecnica longo ("Esfera Gigante dos Clones") inteiro na
+	# coluna, sem cortar as pontas.
+	tech_label.add_theme_font_size_override("font_size", 17)
+	tech_label.add_theme_constant_override("line_spacing", -7)
+	box.add_child(tech_label)
+	column.set_meta("kit_button", kit_btn)
+	column.set_meta("action_labels", [tech_label])
+	return column
+
+
+func _set_action_disabled(column: Control, disabled: bool) -> void:
+	(column.get_meta("kit_button") as TextureButton).disabled = disabled
+	for label_node in column.get_meta("action_labels", []):
+		(label_node as Label).modulate.a = 0.45 if disabled else 1.0
+
+
+## Botao de acao com texto dinamico (itens: nome/estoque mudam, sem
+## placa do kit equivalente) na mesma altura da coluna do kit.
+func _dynamic_action_button(title_text: String, tech_text: String,
+		desc: String, color: Color) -> Button:
 	var button: Button = UiKit.big_button("", color, 22, UiKit.BTN_ACTION_H)
 	button.custom_minimum_size = Vector2(0, UiKit.BTN_ACTION_H)
 	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	var box: VBoxContainer = VBoxContainer.new()
 	box.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	# Padding padrao (v1.6): mesmo respiro em todos os botoes de batalha.
 	box.offset_left = UiKit.BTN_PAD_X
 	box.offset_right = -UiKit.BTN_PAD_X
-	box.offset_top = UiKit.BTN_PAD_Y
-	box.offset_bottom = -UiKit.BTN_PAD_Y
+	box.offset_top = 4
+	box.offset_bottom = -4
 	box.alignment = BoxContainer.ALIGNMENT_CENTER
 	box.add_theme_constant_override("separation", 0)
 	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var kind_label: Label = UiKit.label(kind_text, 15,
-		UiKit.GOLD if highlight else Color(1, 1, 1, 0.88), 4, true)
-	kind_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	box.add_child(kind_label)
-	# 16 -> VT323 22px (piso de texto 20 da v1.5) sem estourar o padding.
-	var tech_label: Label = UiKit.label(tech_text, 16, Color.WHITE, 4, false)
+	var title_label: Label = UiKit.label(title_text, 15,
+		Color(1, 1, 1, 0.95), 4, true)
+	title_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	box.add_child(title_label)
+	var tech_label: Label = UiKit.label(tech_text, 15, Color.WHITE, 4, false)
 	tech_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	tech_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	tech_label.clip_text = true
 	box.add_child(tech_label)
-	var desc_label: Label = UiKit.label(desc, 14, Color(1, 1, 1, 0.94), 4)
+	var desc_label: Label = UiKit.label(desc, 13, Color(1, 1, 1, 0.94), 4)
 	desc_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	desc_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	box.add_child(desc_label)
@@ -3350,19 +3634,19 @@ func _build_item_buttons(shown: Dictionary) -> void:
 		elif not bool(check["ok"]):
 			desc = "Ninguém caído agora" if String(check["error"]) == "ninguem_caido" \
 				else "Equipe com HP cheio"
-		var button: Button = _action_button("%s %s  x%d" % [
+		var button: Button = _dynamic_action_button("%s %s  x%d" % [
 			String(item["icon"]), String(item["name"]).to_upper(), stock],
-			"Usar (gasta o turno)", desc, Color.html("#2e9e5b"), false)
+			"Usar (gasta o turno)", desc, Color.html("#2e9e5b"))
 		button.disabled = not bool(check["ok"])
 		var picked: String = String(item_id)
 		button.pressed.connect(func() -> void: _on_player_item(picked))
 		_actions_box.add_child(button)
-	var back: Button = _action_button("◀ VOLTAR", "Ações de batalha", "",
-		Color.html("#3c445e"), false)
-	back.custom_minimum_size = Vector2(140, UiKit.BTN_ACTION_H)
-	back.pressed.connect(func() -> void:
-		_items_open = false
-		_refresh_battle())
+	var back: Control = _action_button("botao-batalha-voltar",
+		"Ações de batalha", "", false)
+	(back.get_meta("kit_button") as TextureButton).pressed.connect(
+		func() -> void:
+			_items_open = false
+			_refresh_battle())
 	_actions_box.add_child(back)
 
 
@@ -3416,25 +3700,21 @@ func _show_finish_overlay() -> void:
 	if won and mode == "chapter":
 		var next_id: String = GameData.next_node_id(String(battle_context["node_id"]))
 		if next_id != "":
-			var next_btn: Button = UiKit.big_button("PRÓXIMA FASE ▶", Color.html("#d96a1e"), 22, 62)
-			next_btn.custom_minimum_size = Vector2(230, 62)
+			var next_btn: TextureButton = UiKit.kit_button("botao-proxima-fase", 58)
 			next_btn.pressed.connect(func() -> void:
 				chapter_tab = clampi(GameData.all_node_ids().find(next_id) / 4, 0, 2)
 				chapter_selected_node = next_id
 				_start_chapter_battle(next_id))
 			buttons.add_child(next_btn)
 	if won and mode == "tower":
-		var next_btn2: Button = UiKit.big_button("PRÓXIMO ANDAR ▶", Color.html("#2563c9"), 22, 62)
-		next_btn2.custom_minimum_size = Vector2(240, 62)
+		var next_btn2: TextureButton = UiKit.kit_button("botao-proximo-andar", 58)
 		next_btn2.pressed.connect(func() -> void: _start_tower_battle())
 		buttons.add_child(next_btn2)
-	var again: Button = UiKit.big_button("LUTAR DE NOVO", Color.html("#c93a3a"), 22, 62)
-	again.custom_minimum_size = Vector2(220, 62)
+	var again: TextureButton = UiKit.kit_button("botao-lutar-de-novo", 58)
 	var ctx: Dictionary = battle_context.duplicate(true)
 	again.pressed.connect(func() -> void: show_battle(ctx))
 	buttons.add_child(again)
-	var back: Button = UiKit.big_button("VOLTAR À ARENA", Color.html("#2563c9"), 22, 62)
-	back.custom_minimum_size = Vector2(230, 62)
+	var back: TextureButton = UiKit.kit_button("botao-voltar-arena", 58)
 	back.pressed.connect(show_hub)
 	buttons.add_child(back)
 
@@ -3626,9 +3906,11 @@ func _play_ultimate_cinematic(actor_uid: String, target_uid: String,
 	_ult_skip = false
 	_ult_impact_done = false
 	_ult_actor_uid = actor_uid
-	# --- Activation: UI normal interrompida, camera fecha no atacante.
+	# --- Activation: UI normal interrompida. SEM zoom durante o
+	# cut-in (v1.7, divida do Silva): o zoom 1.16 no atacante cortava
+	# o inimigo da borda oposta fora da tela. Camera fecha so depois.
 	_set_cinematic_ui(true, 0.26 / _battle_speed())
-	_camera_frame(actor_node.center_global(), 1.16, 0.34 / _battle_speed())
+	actor_node.set_body_visible(false) # sem duplicar no splash
 	_play_hero_skill(hero_id, "ultimate") # identidade + duck na musica
 	_play_sound("charge", -6.0)
 	vfx.aura_burst(actor_node.feet_global(), color, 36)
@@ -3650,6 +3932,8 @@ func _play_ultimate_cinematic(actor_uid: String, target_uid: String,
 			break
 		if not await _wait_ult(0.05, generation):
 			return await _abort_ultimate(actor_node, generation)
+	actor_node.set_body_visible(true)
+	_camera_frame(actor_node.center_global(), 1.10, 0.30 / _battle_speed())
 	# --- Preparacao/carga exclusiva (assinatura do personagem).
 	actor_node.anticipation(true, 0.15 / _battle_speed())
 	vfx.aura_burst(actor_node.feet_global(), color, 32)
@@ -3664,7 +3948,7 @@ func _play_ultimate_cinematic(actor_uid: String, target_uid: String,
 	for node3 in target_nodes:
 		focus += node3.center_global()
 	focus /= float(target_nodes.size())
-	_camera_frame(focus, 1.12, (charge_wait + 0.30) / _battle_speed())
+	_camera_frame(focus, 1.08, (charge_wait + 0.30) / _battle_speed())
 	if not await _wait_ult(charge_wait, generation):
 		return await _abort_ultimate(actor_node, generation)
 	# --- Avanco corpo a corpo (melee) ou plantado disparando (ranged).
@@ -3739,6 +4023,7 @@ func _abort_ultimate(actor_node: Variant, generation: int) -> Dictionary:
 	_camera_reset(0.12)
 	_set_cinematic_ui(false, 0.12)
 	if actor_node != null and is_instance_valid(actor_node):
+		actor_node.set_body_visible(true)
 		actor_node.snap_home()
 	_ult_active = false
 	_ult_skip = false
@@ -3915,7 +4200,13 @@ func _apply_camera(zoom: float, pos: Vector2) -> void:
 func _camera_frame(focus: Vector2, zoom: float, duration: float) -> void:
 	if _arena_layer == null or not is_instance_valid(_arena_layer):
 		return
-	var center: Vector2 = get_viewport_rect().size * 0.5
+	var view: Vector2 = get_viewport_rect().size
+	var center: Vector2 = view * 0.5
+	# Zoom/foco limitados (v1.7): ninguem da formacao sai do quadro
+	# no impacto -- foco perto das bordas cortava o combatente oposto.
+	zoom = minf(zoom, 1.04)
+	focus = Vector2(clampf(focus.x, view.x * 0.48, view.x * 0.52),
+		clampf(focus.y, view.y * 0.40, view.y * 0.60))
 	# Foco cai no centro da tela: pos = -(foco-centro)*zoom.
 	var target_pos: Vector2 = -(focus - center) * zoom
 	var from_zoom: float = _cam_zoom
@@ -4091,6 +4382,7 @@ func _play_events_fx(events: Array, kind: String, generation: int,
 		# --- Ultimate: cut-in curto (arte aprovada) + camera aproximando.
 		if kind == "ultimate":
 			_play_sound("charge", -8.0)
+			actor_node.set_body_visible(false) # sem duplicar (v1.7)
 			if actor_node.is_shadow():
 				vfx.show_cutin_shadow(GameData.get_hero(hero_id), actor_node.is_flipped(),
 					GameData.technique_name(hero_id, "ultimate"), color, 1.05 / _battle_speed())
@@ -4102,8 +4394,10 @@ func _play_events_fx(events: Array, kind: String, generation: int,
 			while vfx.cutin_active():
 				if not await _wait_fx(0.05, generation):
 					vfx.skip_cutin()
+					actor_node.set_body_visible(true)
 					_camera_reset(0.1)
 					return
+			actor_node.set_body_visible(true)
 		elif kind == "special":
 			_play_hero_skill(hero_id, "special")
 		# --- Preparacao: agacha, aura sobe, anel nos pes.

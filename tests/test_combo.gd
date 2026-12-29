@@ -152,7 +152,7 @@ func _initialize() -> void:
 		seen[key] = true
 		if String(sig["mode_ultimate"]) not in ["ranged", "melee"]:
 			all_signed = false
-	check(all_signed and GameData.HEROES.size() == 34,
+	check(all_signed and GameData.HEROES.size() == 33,
 		"os 34 personagens tem assinatura tematica")
 	check(seen.size() >= 22,
 		"ultimates distintas por estilo/cor (%d combinacoes)" % seen.size())

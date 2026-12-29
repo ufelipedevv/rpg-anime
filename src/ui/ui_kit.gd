@@ -34,7 +34,7 @@ const ENERGY_BLUE: Color = Color(0.247, 0.655, 1.0)
 const BTN_PAD_X: float = 20.0 # respiro lateral do texto
 const BTN_PAD_Y: float = 10.0 # respiro vertical do texto
 const BTN_MIN_H: float = 56.0 # alvo de toque minimo (moto g05)
-const BTN_ACTION_H: float = 140.0 # altura unica dos botoes de batalha (reauditoria v1.6: tipo+tecnica+descricao inteiros, sem corte na base)
+const BTN_ACTION_H: float = 120.0 # coluna de acao v1.7: placa de batalha um pouco maior (62, pedido do Felipe 28/12) + tecnica/descricao dinamicas embaixo
 
 
 ## Aplica o padding padrao num stylebox de botao (todos os estados).
@@ -44,6 +44,66 @@ static func apply_button_padding(style: StyleBoxFlat) -> StyleBoxFlat:
 	style.content_margin_top = BTN_PAD_Y
 	style.content_margin_bottom = BTN_PAD_Y
 	return style
+
+## ------------------------------------------------ UI KIT PLACA-LAMINA (v1.7)
+## Kit aprovado pelo Felipe (ui-kit-botoes/, placa-lamina azul-marinho/
+## dourado/ciano pixel, Press Start 2P com acento) integrado ao jogo:
+## PNGs em assets/ui-kit/, estados normal/pressed/disabled. Botao de
+## batalha em tamanho NORMAL, igual aos outros (nada largo/gigante).
+## A textura NUNCA estica: TextureButton com aspecto preservado e
+## centrado no slot -- rotulo assado na placa nao distorce.
+const KIT_DIR: String = "res://assets/ui-kit/"
+const KIT_BTN_H: float = 56.0 # altura normal de TODOS os botoes do kit
+const BATTLE_BTN_H: float = 62.0 # batalha um pouco maior (Felipe 28/12): +11% sobre o normal, proporcional ao kit, sem virar largo/gigante
+static var _kit_cache: Dictionary = {}
+
+
+static func kit_texture(kit_name: String, state: String = "normal") -> Texture2D:
+	var path: String = KIT_DIR + kit_name + "-" + state + ".png"
+	if _kit_cache.has(path):
+		return _kit_cache[path]
+	var tex: Texture2D = null
+	if ResourceLoader.exists(path):
+		tex = load(path) as Texture2D
+	_kit_cache[path] = tex
+	return tex
+
+
+## Largura natural da placa numa altura dada (aspecto do PNG).
+static func kit_width(kit_name: String, height: float = KIT_BTN_H) -> float:
+	var tex: Texture2D = kit_texture(kit_name)
+	if tex == null or tex.get_height() <= 0:
+		return height * 3.0
+	return height * float(tex.get_width()) / float(tex.get_height())
+
+
+## Botao do kit placa-lamina (rotulo ja assado na arte aprovada).
+static func kit_button(kit_name: String, height: float = KIT_BTN_H,
+		tooltip: String = "") -> TextureButton:
+	var button: TextureButton = TextureButton.new()
+	button.ignore_texture_size = true
+	button.stretch_mode = TextureButton.STRETCH_KEEP_ASPECT_CENTERED
+	button.focus_mode = Control.FOCUS_NONE
+	button.tooltip_text = tooltip
+	kit_set(button, kit_name, height)
+	add_press_feedback(button)
+	return button
+
+
+## Troca a placa de um botao do kit (velocidade 1x/2x, som ligado/mudo,
+## aba ativa/inativa, tela cheia) mantendo a altura normal.
+static func kit_set(button: TextureButton, kit_name: String,
+		height: float = KIT_BTN_H) -> void:
+	button.texture_normal = kit_texture(kit_name, "normal")
+	button.texture_pressed = kit_texture(kit_name, "pressed")
+	button.texture_hover = kit_texture(kit_name, "normal")
+	var disabled_tex: Texture2D = kit_texture(kit_name, "disabled")
+	button.texture_disabled = disabled_tex if disabled_tex != null \
+		else kit_texture(kit_name, "normal")
+	button.custom_minimum_size = Vector2(kit_width(kit_name, height), height)
+	button.set_meta("kit_name", kit_name)
+	button.set_meta("kit_height", height)
+
 
 static var _portrait_cache: Dictionary = {}
 
@@ -169,7 +229,7 @@ static func big_button(text: String, base_color: Color, font_size: int = 24,
 
 ## Feedback de toque (v0.5): o botao afunda ao apertar e volta ao soltar
 ## com um leve overshoot — nenhum botao "morto" ao toque, em tela nenhuma.
-static func add_press_feedback(button: Button) -> void:
+static func add_press_feedback(button: BaseButton) -> void:
 	button.resized.connect(func() -> void:
 		button.pivot_offset = button.size * 0.5)
 	button.button_down.connect(func() -> void:

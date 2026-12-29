@@ -5,7 +5,7 @@ extends SceneTree
 ## Sem argumentos: todos (herois invocaveis + inimigos + chefões).
 ## Frames JPG em /tmp/ult_frames/<hero_id>/frame_%04d.jpg
 
-const OUT_ROOT: String = "/tmp/ult_frames"
+const OUT_ROOT: String = "/home/hatch/workspace/jogo-profissional/v1.6/.frames-ult"
 const GameData = preload("res://src/data/game_data.gd")
 
 var _recording: bool = false

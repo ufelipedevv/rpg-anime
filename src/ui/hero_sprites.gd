@@ -50,7 +50,6 @@ const SPRITE_MAP: Dictionary = {
 	# v1.4: 8 originais, sprite pixel proprio desenhado por codigo
 	# (dispensa de aprovacao previa nesta etapa dada pelo Felipe).
 	"hero_tetsu": ["tetsu", Color(1, 1, 1)],
-	"hero_hana": ["hana", Color(1, 1, 1)],
 	"hero_mira": ["mira", Color(1, 1, 1)],
 	"hero_zara": ["zara", Color(1, 1, 1)],
 	"hero_niko": ["niko", Color(1, 1, 1)],
@@ -59,7 +58,7 @@ const SPRITE_MAP: Dictionary = {
 	"hero_kaito": ["kaito", Color(1, 1, 1)],
 }
 # 26 do elenco original + 8 originais v1.4 (dispensa do Felipe nesta etapa).
-const APPROVED_IDS: Array = ["hero_gokun", "hero_naruko", "hero_ichiro", "hero_ninja_aprendiz", "hero_pirata_novato", "hero_guerreiro_ki", "hero_shinigami_aprendiz", "hero_cacador_novato", "hero_feiticeiro_aprendiz", "hero_gonn", "hero_renjiro", "hero_zoron", "hero_edu", "hero_rufio", "hero_jin", "hero_toran", "hero_goji", "hero_vejiro", "hero_gokun_is", "hero_saito", "enemy_sombra", "enemy_brutamontes", "enemy_veloz", "boss_celus", "boss_gokun_negro", "boss_sukun", "hero_tetsu", "hero_hana", "hero_mira", "hero_zara", "hero_niko", "hero_luna", "hero_renzo", "hero_kaito"]
+const APPROVED_IDS: Array = ["hero_gokun", "hero_naruko", "hero_ichiro", "hero_ninja_aprendiz", "hero_pirata_novato", "hero_guerreiro_ki", "hero_shinigami_aprendiz", "hero_cacador_novato", "hero_feiticeiro_aprendiz", "hero_gonn", "hero_renjiro", "hero_zoron", "hero_edu", "hero_rufio", "hero_jin", "hero_toran", "hero_goji", "hero_vejiro", "hero_gokun_is", "hero_saito", "enemy_sombra", "enemy_brutamontes", "enemy_veloz", "boss_celus", "boss_gokun_negro", "boss_sukun", "hero_tetsu", "hero_mira", "hero_zara", "hero_niko", "hero_luna", "hero_renzo", "hero_kaito"]
 
 
 static func has_approved_sprite(hero_id: String) -> bool:
@@ -143,20 +142,27 @@ static func energy_color(hero_id: String) -> Color:
 	return c
 
 
-## Padronizacao pixel (v1.4, correcao do Felipe): NUNCA suavizar.
-## A v1.3 usou filtro LINEAR nos sprites grossos e borrou tudo; agora
-## todo o elenco renderiza NEAREST (pixel nitido) e em escala INTEIRA
-## (ver integer_scale), para o pixel nao deformar.
+## Padronizacao pixel: NUNCA suavizar (LINEAR borrou tudo na v1.3).
+## v1.7 (Felipe: "quero tudo padronizado"): altura de exibicao
+## normalizada por personagem (manifest: target_height_px /
+## idle_height_px = scale), ancora nos pes, NEAREST. A escala 3x fixa
+## da v1.4 fazia o idle variar de 117 a 204 px na tela; agora o elenco
+## inteiro fica na faixa de 158-196 px (estatura/pose), como na folha
+## "depois" da auditoria de padronizacao.
 static func texture_filter_for(hero_id: String) -> CanvasItem.TextureFilter:
 	return CanvasItem.TEXTURE_FILTER_NEAREST
 
 
-## Escala inteira mais proxima da escala ideal do manifest x exibicao.
-## Pixel uniforme dentro de cada personagem; profundidade (frente/fundo)
-## muda o inteiro, nunca fracao.
+## Escala normalizada do manifest x exibicao (profundidade frente/
+## fundo e chefao multiplicam por cima). Sem arredondar para inteiro:
+## arredondar era o que despadronizava a altura entre personagens.
+static func normalized_scale(info: Dictionary, display_scale: float) -> float:
+	return float(info.get("scale", 3.0)) * display_scale
+
+
+## Compat: nome antigo usado por outras telas/testes.
 static func integer_scale(info: Dictionary, display_scale: float) -> float:
-	var ideal: float = float(info.get("scale", 1.0)) * display_scale
-	return float(maxi(1, int(round(ideal))))
+	return normalized_scale(info, display_scale)
 
 
 ## Retangulo REAL do corpo no idle (uniao dos frames idle, em px do

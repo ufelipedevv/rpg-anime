@@ -90,6 +90,29 @@ func from_dict(raw: Dictionary) -> bool:
 		if vol > 1.0:
 			vol /= 100.0
 		merged[key] = clampf(vol, 0.0, 1.0)
+	# Padronizacao v1.7: personagem removido do elenco (Hana, generica)
+	# sai do save sem quebrar nada; quem tinha ela ganha 30 cristais de
+	# compensacao (3 invocacoes). IDs desconhecidos em geral sao limpos.
+	var roster_limpo: Array = []
+	for hero_id in merged.get("roster", []):
+		if GameData.HEROES.has(String(hero_id)):
+			roster_limpo.append(String(hero_id))
+		elif String(hero_id) == "hero_hana":
+			merged["crystals"] = int(merged.get("crystals", 0)) + 30
+	merged["roster"] = roster_limpo
+	var team_limpo: Array = []
+	for hero_id in merged.get("team", []):
+		if roster_limpo.has(String(hero_id)):
+			team_limpo.append(String(hero_id))
+	merged["team"] = team_limpo
+	for campo in ["fragments", "hero_xp"]:
+		var limpo: Dictionary = {}
+		var bruto: Variant = merged.get(campo, {})
+		if typeof(bruto) == TYPE_DICTIONARY:
+			for hero_id in bruto.keys():
+				if GameData.HEROES.has(String(hero_id)):
+					limpo[String(hero_id)] = bruto[hero_id]
+		merged[campo] = limpo
 	merged["muted"] = bool(merged.get("muted", false))
 	merged["tower_best"] = maxi(0, int(merged.get("tower_best", 0)))
 	merged["tower_floor"] = maxi(1, int(merged.get("tower_floor", 1)))

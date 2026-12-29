@@ -1,5 +1,6 @@
 extends Control
 const PixelKit = preload("res://src/ui/pixel_kit.gd")
+const BattleScenarios = preload("res://src/ui/battle_scenarios.gd")
 ## Cenário da arena anime desenhado por código (v0.2 — nada de fundo preto).
 ##
 ## Céu em degradê com sol/lua, nuvens, montanhas em camadas, arquibancada
@@ -98,6 +99,10 @@ const PALETTES: Dictionary = {
 }
 
 var _variant: String = "batalha"
+# Cenario de batalha (v1.7): "" = arena classica da variante de paleta.
+var _scenario: String = ""
+var _scenario_floor: int = 0 # andar da Torre (cor das runas)
+var _scenario_boss: String = "" # chefao (cor do cristal do trono)
 var _stars: Array = [] # {pos:Vector2 (0..1), r, a}
 var _crowd: Array = [] # {angle, tier, color, r}
 var _clouds: Array = [] # {x, y, s} em frações da tela
@@ -164,19 +169,49 @@ func _ready() -> void:
 
 
 func set_variant(variant_name: String) -> void:
+	# Alias historico: o capitulo 3 gravava "chefão" e a paleta nunca
+	# aplicava (a chave e "chefao"). Aceita os dois, sempre.
+	if variant_name == "chefão":
+		variant_name = "chefao"
 	if PALETTES.has(variant_name):
 		_variant = variant_name
 	_apply_mote_color()
 	queue_redraw()
 
 
+## Cenario pixel da batalha (catalogo em battle_scenarios.gd). Id fora
+## do catalogo ou "arena_classica" = arena classica da variante.
+## floor_number/boss_id so colorem Torre (runas/cristal do chefao).
+func set_scenario(scenario_id: String, floor_number: int = 0,
+		boss_id: String = "") -> void:
+	_scenario = scenario_id if BattleScenarios.is_scenario(scenario_id) else ""
+	_scenario_floor = floor_number
+	_scenario_boss = boss_id
+	_apply_mote_color()
+	queue_redraw()
+
+
+func scenario() -> String:
+	return _scenario if _scenario != "" else BattleScenarios.CLASSIC
+
+
 func _palette() -> Dictionary:
 	return PALETTES[_variant]
 
 
+const SCENARIO_MOTES: Dictionary = {
+	"cap1_portao": "#ffe6bb", "chefao_celus": "#b8ffc9",
+	"cap2_eclipse": "#d9c2ff", "chefao_gokun_negro": "#ffb0a0",
+	"cap3_santuario": "#bfe8ff", "chefao_sukun": "#ffc9a0",
+	"torre_topo": "#bcd8ff", "torre_elite": "#ffe9b0",
+	"torre_chefao": "#ffd9c9",
+}
+
+
 func _apply_mote_color() -> void:
 	if _motes != null:
-		_motes.color = Color.html(String(_palette()["mote"]))
+		_motes.color = Color.html(String(SCENARIO_MOTES.get(
+			_scenario, String(_palette()["mote"]))))
 
 
 ## Geometria aleatória mas determinística (mesma arena toda vez).
@@ -234,6 +269,11 @@ func _draw() -> void:
 	var h: float = size.y
 	if w <= 0.0 or h <= 0.0:
 		return
+	# Batalha com cenario proprio (v1.7): desenho dedicado por contexto.
+	# Arena classica e telas de menu seguem no desenho de sempre abaixo.
+	if _scenario != "" and _scenario != BattleScenarios.CLASSIC:
+		_draw_scenario(w, h)
+		return
 	var pal: Dictionary = _palette()
 	if _glow_texture == null:
 		_glow_texture = _radial_texture(1.0, 0.0)
@@ -267,10 +307,10 @@ func _draw() -> void:
 ## Moldura neo-fantasy (v1.2, referencia do Felipe): veu azul-marinho,
 ## grade tecnica fina e ornamentos de canto ciano sobre a arena -- a
 ## identidade fica em todas as telas sem apagar o cenario.
-func _draw_neo_frame(w: float, h: float) -> void:
+func _draw_neo_frame(w: float, h: float, veil: float = 0.36) -> void:
 	# Veu + moldura pixel da casa (v1.4): cantos em escadinha ouro/ciano
 	# e losangos nos meios -- assinatura em todas as telas.
-	draw_rect(Rect2(0, 0, w, h), Color(0.008, 0.030, 0.070, 0.36))
+	draw_rect(Rect2(0, 0, w, h), Color(0.008, 0.030, 0.070, veil))
 	var cyan: Color = Color(0.21, 0.84, 1.0, 0.80)
 	var gold: Color = Color(0.96, 0.73, 0.13, 0.90)
 	for corner in [Vector2(12, 12), Vector2(w - 12, 12),
@@ -625,3 +665,729 @@ func _draw_foreground(pal: Dictionary, w: float, h: float) -> void:
 				PixelKit.px_disc(self, pos + Vector2(0, 9), 7.0,
 					Color(warm.r, warm.g, warm.b, 0.9), 1.25)
 				draw_rect(Rect2(pos + Vector2(-4, -2), Vector2(8, 4)), dark)
+
+
+# =====================================================================
+# CENARIOS DE BATALHA (v1.7) -- arte pixel por contexto, identidade
+# azul-marinho/ouro/ciano. Regras de leitura: foco no centro (entre as
+# equipes), laterais em silhueta escura atras das placas, chao na
+# mesma plataforma da arena classica (pes dos sprites alinhados),
+# grade de 4px do PixelKit, sem degradê liso, sem personagem.
+# =====================================================================
+
+func _sc(hex: String, alpha: float = 1.0) -> Color:
+	var c: Color = Color.html(hex)
+	c.a = alpha
+	return c
+
+
+func _draw_scenario(w: float, h: float) -> void:
+	match _scenario:
+		"cap1_portao":
+			_sc_cap1_portao(w, h)
+		"chefao_celus":
+			_sc_chefao_celus(w, h)
+		"cap2_eclipse":
+			_sc_cap2_eclipse(w, h)
+		"chefao_gokun_negro":
+			_sc_chefao_gokun_negro(w, h)
+		"cap3_santuario":
+			_sc_cap3_santuario(w, h)
+		"chefao_sukun":
+			_sc_chefao_sukun(w, h)
+		"torre_topo", "torre_elite", "torre_chefao":
+			_sc_torre(w, h, _scenario)
+	# Veu leve + moldura da casa por cima do cenario (identidade
+	# sem apagar a arte: sprites e cenario legiveis juntos).
+	_draw_neo_frame(w, h, 0.15)
+
+
+## Anel pixel SOLIDO: blocos densos ao longo do circulo (o px_ring
+## do PixelKit pontilha em raio grande; eclipse/anel elite precisam
+## de banda continua).
+func _sc_ring(pos: Vector2, r: float, color: Color, thick: float = 8.0,
+		arc_from: float = 0.0, arc_to: float = TAU,
+		squash_y: float = 1.0) -> void:
+	var steps: int = maxi(24, int(absf(arc_to - arc_from) * r / 4.0))
+	var block: float = maxf(4.0, PixelKit.snap(thick))
+	var seen: Dictionary = {}
+	for i in steps + 1:
+		var a: float = lerpf(arc_from, arc_to, float(i) / float(steps))
+		var pt: Vector2 = pos + Vector2(cos(a) * r, sin(a) * r * squash_y)
+		var key: Vector2 = PixelKit.snap2(pt)
+		if seen.has(key):
+			continue
+		seen[key] = true
+		draw_rect(Rect2(key - Vector2(block, block) * 0.5,
+			Vector2(block, block)), color)
+
+
+## Ceu em faixas duras com dither + estrelas + base escura no horizonte.
+func _sc_sky(stops: Array, w: float, h: float, horizon: float,
+		star_alpha: float = 0.7) -> void:
+	var bands: int = 16
+	for i in bands:
+		var t: float = float(i) / float(bands - 1)
+		var scaled: float = t * float(stops.size() - 1)
+		var idx: int = mini(int(scaled), stops.size() - 2)
+		var color: Color = Color.html(String(stops[idx])).lerp(
+			Color.html(String(stops[idx + 1])), scaled - float(idx))
+		var y0: float = t * horizon
+		draw_rect(Rect2(0, y0, w, horizon / float(bands) + 1.5), color)
+		if i > 0:
+			var dcol: Color = color
+			dcol.a = 0.5
+			var dx: float = 0.0
+			var di: int = 0
+			while dx < w:
+				if di % 2 == 0:
+					draw_rect(Rect2(dx, y0 - 4, 8, 4), dcol)
+				dx += 8.0
+				di += 1
+	draw_rect(Rect2(0, horizon, w, h - horizon),
+		Color.html(String(stops[0])).darkened(0.25))
+	if star_alpha > 0.0:
+		for star in _stars:
+			var pos: Vector2 = star["pos"]
+			var star_s: float = 4.0 if float(star["r"]) > 1.4 else 2.0
+			draw_rect(Rect2(PixelKit.snap(pos.x * w),
+				PixelKit.snap(pos.y * h), star_s, star_s),
+				Color(1, 1, 1, float(star["a"]) * star_alpha))
+
+
+## Sol/lua pixel com aneis escalonados (halo duro, sem degradê).
+func _sc_disc(pos: Vector2, r: float, edge: Color, core: Color) -> void:
+	for i in 3:
+		PixelKit.px_ring(self, pos, r * (1.30 + 0.32 * float(i)),
+			Color(edge.r, edge.g, edge.b, 0.22 - 0.05 * float(i)), 8.0)
+	PixelKit.px_disc(self, pos, r, edge)
+	PixelKit.px_disc(self, pos, r * 0.84, core)
+
+
+## Eclipse: disco negro com anel de luz; partido = arcos com falhas
+## e estilhacos de luz caindo (chefao Gokun Negro / trono da Torre).
+func _sc_eclipse(pos: Vector2, r: float, ring: Color,
+		broken: bool = false) -> void:
+	for i in 3:
+		_sc_ring(pos, r * (1.42 + 0.34 * float(i)),
+			Color(ring.r, ring.g, ring.b, 0.18 - 0.04 * float(i)), 8.0)
+	if broken:
+		_sc_ring(pos, r * 1.10, ring, 14.0, -0.4, 1.9)
+		_sc_ring(pos, r * 1.10,
+			Color(ring.r, ring.g, ring.b, 0.85), 14.0, 2.6, 4.4)
+		_sc_ring(pos, r * 1.10,
+			Color(ring.r, ring.g, ring.b, 0.6), 14.0, 5.0, 5.9)
+		var rng: RandomNumberGenerator = RandomNumberGenerator.new()
+		rng.seed = 31337
+		for i in 14:
+			var a: float = rng.randf_range(0.0, TAU)
+			var dist: float = r * rng.randf_range(1.25, 1.85)
+			PixelKit.px_diamond(self,
+				pos + Vector2(cos(a), sin(a)) * dist,
+				rng.randf_range(5.0, 11.0),
+				Color(ring.r, ring.g, ring.b, rng.randf_range(0.4, 0.9)))
+	else:
+		_sc_ring(pos, r * 1.10, ring, 14.0)
+		_sc_ring(pos, r * 1.26, Color(1, 1, 1, 0.4), 4.0)
+	PixelKit.px_disc(self, pos, r, _sc("#04061a"))
+	_sc_ring(pos, r * 0.98, Color(ring.r, ring.g, ring.b, 0.55), 4.0)
+
+
+## Cordilheira em duas camadas (picos fixos, deslocavel por cenario).
+func _sc_mountains(w: float, h: float, horizon: float, far: Color,
+		near: Color, shift: float = 0.0) -> void:
+	var peaks: Array = [[0.0, 0.47], [0.08, 0.37], [0.15, 0.45],
+		[0.23, 0.33], [0.31, 0.44], [0.39, 0.37], [0.47, 0.45],
+		[0.55, 0.35], [0.63, 0.44], [0.71, 0.32], [0.79, 0.43],
+		[0.87, 0.36], [0.94, 0.44], [1.0, 0.39]]
+	var pts: PackedVector2Array = PackedVector2Array()
+	for peak in peaks:
+		pts.append(Vector2(fmod(float(peak[0]) + shift, 1.0) * w,
+			float(peak[1]) * h))
+	pts.sort()
+	pts.append(Vector2(w, horizon + 4))
+	pts.append(Vector2(0, horizon + 4))
+	PixelKit.px_polygon(self, pts, far)
+	var left: PackedVector2Array = PackedVector2Array([
+		Vector2(0, h * 0.30), Vector2(w * 0.10, h * 0.43),
+		Vector2(w * 0.18, horizon + 6), Vector2(0, horizon + 6)])
+	var right: PackedVector2Array = PackedVector2Array([
+		Vector2(w, h * 0.28), Vector2(w * 0.90, h * 0.42),
+		Vector2(w * 0.82, horizon + 6), Vector2(w, horizon + 6)])
+	PixelKit.px_polygon(self, left, near)
+	PixelKit.px_polygon(self, right, near)
+
+
+## Chao da batalha: mesma plataforma eliptica da arena classica.
+## style: "lajes" (pedra), "rachado" (fendas brilhantes) ou
+## "runico" (anel de runas/losangos na cor de destaque).
+func _sc_ground(w: float, h: float, stone: Color, light: Color,
+		dark: Color, accent: Color, style: String = "lajes") -> void:
+	var center: Vector2 = Vector2(w * 0.5, h * 0.795)
+	var rx: float = w * 0.465
+	var ry: float = h * 0.205
+	PixelKit.px_polygon(self, _ellipse_points(center + Vector2(0, 18),
+		rx + 28, ry + 16), dark.darkened(0.4))
+	PixelKit.px_polygon(self, _ellipse_points(center + Vector2(0, 9),
+		rx + 15, ry + 9), dark)
+	var rings: int = 9
+	for i in range(rings, 0, -1):
+		var t: float = float(i) / float(rings)
+		var color: Color = dark.lerp(stone, 1.0 - t * 0.85)
+		if i <= 3:
+			color = color.lerp(light, 0.32)
+		PixelKit.px_polygon(self, _ellipse_points(center, rx * t, ry * t),
+			color)
+	for i in 24:
+		var a: float = float(i) / 24.0 * TAU
+		PixelKit.px_line(self,
+			center + Vector2(cos(a) * rx * 0.30, sin(a) * ry * 0.30),
+			center + Vector2(cos(a) * rx * 0.985, sin(a) * ry * 0.985),
+			Color(dark.r, dark.g, dark.b, 0.55), 2.5)
+	for t in [0.45, 0.62, 0.79, 0.92]:
+		PixelKit.px_polyline(self,
+			_ellipse_points(center, rx * t, ry * t) + PackedVector2Array([
+				center + Vector2(rx * t, 0)]),
+			Color(dark.r, dark.g, dark.b, 0.5), 2.5)
+	PixelKit.px_ring(self, center, rx * 0.30,
+		Color(accent.r, accent.g, accent.b, 0.9), 6.0, ry / rx)
+	PixelKit.px_ring(self, center, rx * 0.255,
+		Color(1, 1, 1, 0.5), 4.0, ry / rx)
+	PixelKit.px_diamond(self, center, rx * 0.07,
+		Color(accent.r, accent.g, accent.b, 0.55))
+	PixelKit.px_disc(self, center, 8.0, Color(1, 1, 1, 0.9))
+	PixelKit.px_ring(self, center, rx,
+		Color(light.r, light.g, light.b, 0.95), 6.0, ry / rx,
+		PI * 0.06, PI * 0.94)
+	if style == "rachado":
+		var rng: RandomNumberGenerator = RandomNumberGenerator.new()
+		rng.seed = 90210
+		for i in 12:
+			var p: Vector2 = center + Vector2(
+				rng.randf_range(-0.85, 0.85) * rx,
+				rng.randf_range(-0.75, 0.85) * ry)
+			for seg in 4:
+				var next: Vector2 = p + Vector2(
+					rng.randf_range(-52, 52), rng.randf_range(-6, 18))
+				PixelKit.px_line(self, p, next,
+					Color(accent.r, accent.g, accent.b, 0.95), 5.0)
+				PixelKit.px_line(self, p, next,
+					Color(1, 1, 1, 0.35), 2.0)
+				p = next
+	elif style == "runico":
+		for i in 36:
+			var a: float = float(i) / 36.0 * TAU
+			var pos: Vector2 = center + Vector2(cos(a) * rx * 0.86,
+				sin(a) * ry * 0.86)
+			if i % 3 == 0:
+				PixelKit.px_diamond(self, pos, 11.0,
+					Color(accent.r, accent.g, accent.b, 1.0))
+			else:
+				draw_rect(Rect2(PixelKit.snap(pos.x) - 3,
+					PixelKit.snap(pos.y) - 3, 6, 6),
+					Color(accent.r, accent.g, accent.b, 0.7))
+		PixelKit.px_ring(self, center, rx * 0.86,
+			Color(accent.r, accent.g, accent.b, 0.7), 5.0, ry / rx)
+
+
+## Portao torii pixel: pilares, verga dupla com pontas levantadas e
+## placa-losango central. Silhueta escura com filete de destaque.
+func _sc_torii(cx: float, base_y: float, width: float, height: float,
+		body: Color, accent: Color) -> void:
+	var pw: float = width * 0.075
+	var top_y: float = base_y - height
+	for side in [-1.0, 1.0]:
+		var x: float = cx + side * width * 0.36
+		draw_rect(Rect2(x - pw * 0.5, top_y + height * 0.10, pw,
+			height * 0.90), body)
+		draw_rect(Rect2(x - pw * 0.5, top_y + height * 0.10, pw * 0.32,
+			height * 0.90), body.lightened(0.22))
+		draw_rect(Rect2(x - pw * 0.75, base_y - 14, pw * 1.5, 14),
+			body.darkened(0.2))
+	# Verga superior (kasagi) com pontas subindo em degraus.
+	var kasagi: PackedVector2Array = PackedVector2Array([
+		Vector2(cx - width * 0.56, top_y + height * 0.045),
+		Vector2(cx - width * 0.50, top_y),
+		Vector2(cx + width * 0.50, top_y),
+		Vector2(cx + width * 0.56, top_y + height * 0.045),
+		Vector2(cx + width * 0.50, top_y + height * 0.10),
+		Vector2(cx - width * 0.50, top_y + height * 0.10)])
+	PixelKit.px_polygon(self, kasagi, body)
+	PixelKit.px_line(self, Vector2(cx - width * 0.50, top_y + 4),
+		Vector2(cx + width * 0.50, top_y + 4),
+		Color(accent.r, accent.g, accent.b, 0.85), 4.0)
+	# Verga inferior (nuki) + pilar central curto com placa.
+	draw_rect(Rect2(cx - width * 0.46, top_y + height * 0.24,
+		width * 0.92, height * 0.055), body)
+	draw_rect(Rect2(cx - pw * 0.32, top_y + height * 0.10, pw * 0.64,
+		height * 0.20), body)
+	PixelKit.px_diamond(self, Vector2(cx, top_y + height * 0.20),
+		height * 0.055, accent, body.darkened(0.3))
+
+
+## Pilar de pedra com capitel; broken = topo quebrado em degraus.
+func _sc_pillar(x: float, base_y: float, height: float, stone: Color,
+		dark: Color, accent: Color, broken: bool = false) -> void:
+	var pw: float = 36.0
+	var top_y: float = base_y - height
+	draw_rect(Rect2(x - pw * 0.5, top_y, pw, height), dark)
+	draw_rect(Rect2(x - pw * 0.5, top_y, pw * 0.34, height), stone)
+	for i in 4:
+		var y: float = base_y - height * (0.20 + 0.2 * float(i))
+		if y > top_y + 10:
+			draw_rect(Rect2(x - pw * 0.58, y, pw * 1.16, 7.0), stone)
+	draw_rect(Rect2(x - 3.0, top_y + 12, 6.0, height - 26),
+		Color(accent.r, accent.g, accent.b, 0.5))
+	if broken:
+		var jag: PackedVector2Array = PackedVector2Array([
+			Vector2(x - pw * 0.5, top_y + 26), Vector2(x - pw * 0.18, top_y),
+			Vector2(x + pw * 0.05, top_y + 18), Vector2(x + pw * 0.28, top_y + 4),
+			Vector2(x + pw * 0.5, top_y + 30), Vector2(x + pw * 0.5, top_y + 40),
+			Vector2(x - pw * 0.5, top_y + 40)])
+		PixelKit.px_polygon(self, jag, stone)
+	else:
+		draw_rect(Rect2(x - pw * 0.74, top_y - 16, pw * 1.48, 18), stone)
+		draw_rect(Rect2(x - pw * 0.74, top_y - 16, pw * 1.48, 5),
+			Color(accent.r, accent.g, accent.b, 0.8))
+
+
+## Estandarte vertical pendurado com losango (torn = ponta rasgada).
+func _sc_banner(x: float, top_y: float, bw: float, bh: float,
+		color: Color, torn: bool = false) -> void:
+	PixelKit.px_line(self, Vector2(x - bw * 0.62, top_y - 6),
+		Vector2(x + bw * 0.62, top_y - 6), _sc("#0a0c22", 0.9), 5.0)
+	var pts: PackedVector2Array
+	if torn:
+		pts = PackedVector2Array([
+			Vector2(x - bw * 0.5, top_y), Vector2(x + bw * 0.5, top_y),
+			Vector2(x + bw * 0.5, top_y + bh * 0.62),
+			Vector2(x + bw * 0.12, top_y + bh),
+			Vector2(x - bw * 0.05, top_y + bh * 0.7),
+			Vector2(x - bw * 0.5, top_y + bh * 0.88)])
+	else:
+		pts = PackedVector2Array([
+			Vector2(x - bw * 0.5, top_y), Vector2(x + bw * 0.5, top_y),
+			Vector2(x + bw * 0.5, top_y + bh),
+			Vector2(x, top_y + bh * 0.82),
+			Vector2(x - bw * 0.5, top_y + bh)])
+	PixelKit.px_polygon(self, pts, Color(color.r, color.g, color.b, 0.94))
+	PixelKit.px_diamond(self, Vector2(x, top_y + bh * 0.32), bw * 0.26,
+		Color(1, 1, 1, 0.92), color.darkened(0.3))
+
+
+## Lanterna de pedra acesa (santuario): base, poste, caixa de fogo
+## brilhante, telhado e joia no topo.
+func _sc_lantern(x: float, base_y: float, s: float, stone: Color,
+		dark: Color, flame: Color) -> void:
+	draw_rect(Rect2(x - 16 * s, base_y - 10 * s, 32 * s, 10 * s), dark)
+	draw_rect(Rect2(x - 6 * s, base_y - 52 * s, 12 * s, 44 * s), stone)
+	draw_rect(Rect2(x - 17 * s, base_y - 62 * s, 34 * s, 10 * s), dark)
+	PixelKit.px_ring(self, Vector2(x, base_y - 78 * s), 34 * s,
+		Color(flame.r, flame.g, flame.b, 0.30), 8.0)
+	draw_rect(Rect2(x - 15 * s, base_y - 92 * s, 30 * s, 30 * s), dark)
+	draw_rect(Rect2(x - 9 * s, base_y - 87 * s, 18 * s, 20 * s), flame)
+	PixelKit.px_disc(self, Vector2(x, base_y - 77 * s), 6 * s,
+		Color(1, 1, 1, 0.95))
+	var roof: PackedVector2Array = PackedVector2Array([
+		Vector2(x - 24 * s, base_y - 92 * s), Vector2(x - 12 * s, base_y - 108 * s),
+		Vector2(x + 12 * s, base_y - 108 * s), Vector2(x + 24 * s, base_y - 92 * s)])
+	PixelKit.px_polygon(self, roof, stone)
+	PixelKit.px_diamond(self, Vector2(x, base_y - 116 * s), 7 * s, flame)
+
+
+## Arvore morta em silhueta (galhos em escadinha).
+func _sc_dead_tree(x: float, base_y: float, s: float, color: Color,
+		flip: float = 1.0) -> void:
+	var trunk: PackedVector2Array = PackedVector2Array([
+		Vector2(x - 13 * s, base_y), Vector2(x - 5 * s, base_y - 120 * s),
+		Vector2(x + flip * 10 * s, base_y - 168 * s),
+		Vector2(x + flip * 16 * s, base_y - 164 * s),
+		Vector2(x + 7 * s, base_y - 116 * s), Vector2(x + 14 * s, base_y)])
+	PixelKit.px_polygon(self, trunk, color)
+	var branches: Array = [
+		[0.0, -118, -64, -158], [2, -132, 58, -176], [-2, -96, -52, -118],
+		[4, -104, 48, -128], [-58, -152, -84, -182], [52, -168, 82, -188],
+		[-48, -114, -72, -128], [44, -124, 70, -138]]
+	for b in branches:
+		PixelKit.px_line(self,
+			Vector2(x + flip * float(b[0]) * s, base_y + float(b[1]) * s),
+			Vector2(x + flip * float(b[2]) * s, base_y + float(b[3]) * s),
+			color, 6.0 * s)
+
+
+## Ilha/rocha flutuante pixel: topo plano, ponta embaixo, estratos.
+func _sc_floating_rock(cx: float, cy: float, rw: float, rh: float,
+		body: Color, top: Color, accent: Color) -> void:
+	var pts: PackedVector2Array = PackedVector2Array([
+		Vector2(cx - rw * 0.5, cy), Vector2(cx - rw * 0.34, cy - rh * 0.16),
+		Vector2(cx + rw * 0.36, cy - rh * 0.16), Vector2(cx + rw * 0.5, cy),
+		Vector2(cx + rw * 0.26, cy + rh * 0.42),
+		Vector2(cx + rw * 0.05, cy + rh), Vector2(cx - rw * 0.22, cy + rh * 0.5)])
+	PixelKit.px_polygon(self, pts, body)
+	draw_rect(Rect2(cx - rw * 0.36, cy - rh * 0.16, rw * 0.72, rh * 0.14), top)
+	PixelKit.px_line(self, Vector2(cx - rw * 0.36, cy - rh * 0.02),
+		Vector2(cx + rw * 0.36, cy - rh * 0.02),
+		Color(accent.r, accent.g, accent.b, 0.8), 4.0)
+	for i in 3:
+		var y: float = cy + rh * (0.18 + 0.2 * float(i))
+		var half: float = rw * (0.34 - 0.09 * float(i))
+		PixelKit.px_line(self, Vector2(cx - half, y),
+			Vector2(cx + half, y), body.darkened(0.35), 4.0)
+	# Pedrinhas caindo embaixo da ilha.
+	PixelKit.px_diamond(self, Vector2(cx - rw * 0.18, cy + rh * 1.22),
+		6.0, body.lightened(0.15))
+	PixelKit.px_diamond(self, Vector2(cx + rw * 0.14, cy + rh * 1.38),
+		4.5, body.lightened(0.1))
+
+
+## Cristal facetado pixel com brilho e halo escalonado.
+func _sc_crystal(cx: float, base_y: float, height: float, color: Color) -> void:
+	var cw: float = height * 0.30
+	PixelKit.px_ring(self, Vector2(cx, base_y - height * 0.45),
+		height * 0.52, Color(color.r, color.g, color.b, 0.22), 8.0)
+	var pts: PackedVector2Array = PackedVector2Array([
+		Vector2(cx - cw * 0.5, base_y), Vector2(cx - cw * 0.34, base_y - height * 0.62),
+		Vector2(cx, base_y - height), Vector2(cx + cw * 0.34, base_y - height * 0.62),
+		Vector2(cx + cw * 0.5, base_y)])
+	PixelKit.px_polygon(self, pts, color.darkened(0.25))
+	var facet: PackedVector2Array = PackedVector2Array([
+		Vector2(cx - cw * 0.34, base_y - height * 0.62),
+		Vector2(cx, base_y - height), Vector2(cx, base_y),
+		Vector2(cx - cw * 0.5, base_y)])
+	PixelKit.px_polygon(self, facet, color)
+	PixelKit.px_line(self, Vector2(cx, base_y - height),
+		Vector2(cx, base_y), Color(1, 1, 1, 0.75), 3.0)
+	PixelKit.px_diamond(self, Vector2(cx, base_y - height * 0.55),
+		height * 0.07, Color(1, 1, 1, 0.9))
+
+
+## Faixa de nuvens/nevoa pixel (discos achatados deterministas).
+func _sc_cloud_band(w: float, y: float, color: Color, alpha: float,
+		seed_value: int, puff_r: float = 46.0) -> void:
+	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
+	rng.seed = seed_value
+	var x: float = -30.0
+	while x < w + 30.0:
+		var r: float = puff_r * rng.randf_range(0.7, 1.35)
+		PixelKit.px_disc(self,
+			Vector2(x, y + rng.randf_range(-9, 9)), r,
+			Color(color.r, color.g, color.b, alpha), 0.42)
+		x += r * rng.randf_range(0.9, 1.3)
+
+
+## Fileira de velas acesas (santuario do rei).
+func _sc_candles(x0: float, x1: float, y: float, count: int,
+		flame: Color) -> void:
+	for i in count:
+		var t: float = float(i) / float(maxi(1, count - 1))
+		var x: float = lerpf(x0, x1, t)
+		draw_rect(Rect2(x - 5, y - 20, 10, 20), _sc("#e8dcc0"))
+		_sc_ring(Vector2(x, y - 30), 19.0,
+			Color(flame.r, flame.g, flame.b, 0.35), 6.0)
+		var f: PackedVector2Array = PackedVector2Array([
+			Vector2(x - 6, y - 20), Vector2(x, y - 42), Vector2(x + 6, y - 20)])
+		PixelKit.px_polygon(self, f, flame)
+		PixelKit.px_disc(self, Vector2(x, y - 26), 3.5,
+			Color(1, 1, 1, 0.95))
+
+
+# ---------------------------------------------------------- capitulo 1
+func _sc_cap1_portao(w: float, h: float) -> void:
+	var horizon: float = h * 0.60
+	_sc_sky(["#10244d", "#1f4a7d", "#3d8a8a", "#ffb36b"], w, h, horizon, 0.3)
+	_sc_disc(Vector2(w * 0.5, h * 0.375), h * 0.16,
+		_sc("#ffd98a"), _sc("#fff3d6"))
+	_draw_birds(w, h)
+	_sc_mountains(w, h, horizon, _sc("#3d5e84"), _sc("#1e3652"))
+	_sc_cloud_band(w, h * 0.20, _sc("#1d3a5e"), 0.55, 41, 40.0)
+	# Portao da arena no centro, sol nascendo atras dele.
+	_sc_torii(w * 0.5, h * 0.635, w * 0.27, h * 0.47,
+		_sc("#101c38"), _sc("#f5b921"))
+	_sc_banner(w * 0.448, h * 0.335, 32, h * 0.15, _sc("#2563c9"))
+	_sc_banner(w * 0.552, h * 0.335, 32, h * 0.15, _sc("#d96a1e"))
+	_sc_pillar(w * 0.055, h * 0.66, h * 0.34, _sc("#5f7086"),
+		_sc("#2c3a52"), _sc("#35d6ff"))
+	_sc_pillar(w * 0.945, h * 0.66, h * 0.34, _sc("#5f7086"),
+		_sc("#2c3a52"), _sc("#35d6ff"))
+	_sc_ground(w, h, _sc("#70829c"), _sc("#a8bccf"), _sc("#3d4e6e"),
+		_sc("#f5b921"), "lajes")
+
+
+# ------------------------------------------------------- chefao Celus
+func _sc_chefao_celus(w: float, h: float) -> void:
+	var horizon: float = h * 0.60
+	_sc_sky(["#081830", "#14334a", "#1e6e52", "#7d5e2e"], w, h, horizon, 0.5)
+	_sc_mountains(w, h, horizon, _sc("#17352e"), _sc("#0a1f24"), 0.04)
+	# Halo dourado fraco atras do nucleo (assinatura da casa).
+	_sc_ring(Vector2(w * 0.5, h * 0.40), h * 0.27,
+		_sc("#f5b921", 0.4), 7.0)
+	_sc_ring(Vector2(w * 0.5, h * 0.40), h * 0.31,
+		_sc("#35d6ff", 0.22), 5.0)
+	# Casulo-nucleo rachado: ovo escuro, fendas brilhantes, coracao.
+	var egg: Vector2 = Vector2(w * 0.5, h * 0.43)
+	PixelKit.px_disc(self, egg, h * 0.155, _sc("#1e3a2a"), 1.28)
+	PixelKit.px_disc(self, egg + Vector2(-h * 0.03, -h * 0.03),
+		h * 0.125, _sc("#2e5e3a"), 1.28)
+	PixelKit.px_disc(self, egg + Vector2(-h * 0.045, -h * 0.06),
+		h * 0.07, _sc("#43d17c", 0.55), 1.2)
+	_sc_ring(egg, h * 0.155, _sc("#7de8a0", 0.85), 6.0, 0.0, TAU, 1.28)
+	var cracks: Array = [
+		[0.0, -0.16, -0.035, -0.07, 0.01, 0.0, -0.03, 0.09, 0.015, 0.17],
+		[-0.09, -0.08, -0.045, -0.03, -0.08, 0.03, -0.04, 0.10],
+		[0.085, -0.06, 0.04, 0.0, 0.075, 0.07, 0.035, 0.13]]
+	for crack in cracks:
+		var pts: PackedVector2Array = PackedVector2Array()
+		for i in range(0, crack.size(), 2):
+			pts.append(egg + Vector2(float(crack[i]) * w,
+				float(crack[i + 1]) * h))
+		PixelKit.px_polyline(self, pts, _sc("#d9ffe2", 0.95), 6.0)
+	PixelKit.px_diamond(self, egg, h * 0.058, _sc("#eaffea"),
+		_sc("#43d17c"))
+	# Raizes saindo da base do casulo e casulos menores dos lados.
+	for side in [-1.0, 1.0]:
+		for i in 3:
+			var y0: float = h * (0.56 + 0.025 * float(i))
+			PixelKit.px_polyline(self, PackedVector2Array([
+				Vector2(w * 0.5 + side * w * 0.03, y0 - h * 0.04),
+				Vector2(w * 0.5 + side * w * (0.10 + 0.03 * float(i)), y0),
+				Vector2(w * 0.5 + side * w * (0.17 + 0.035 * float(i)),
+					y0 + h * 0.035)]), _sc("#14301f"), 9.0 - 2.0 * float(i))
+		var small: Vector2 = Vector2(w * (0.5 + side * 0.185), h * 0.575)
+		PixelKit.px_disc(self, small, h * 0.045, _sc("#24503a"), 1.25)
+		PixelKit.px_disc(self, small + Vector2(-4, -6), h * 0.026,
+			_sc("#43d17c", 0.6), 1.2)
+	_sc_pillar(w * 0.055, h * 0.66, h * 0.30, _sc("#4a6e5a"),
+		_sc("#1c3328"), _sc("#43d17c"), true)
+	_sc_pillar(w * 0.945, h * 0.66, h * 0.36, _sc("#4a6e5a"),
+		_sc("#1c3328"), _sc("#43d17c"), true)
+	# Esporos subindo (deterministas).
+	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
+	rng.seed = 60606
+	for i in 42:
+		var p: Vector2 = Vector2(rng.randf() * w,
+			h * rng.randf_range(0.16, 0.62))
+		draw_rect(Rect2(PixelKit.snap(p.x), PixelKit.snap(p.y), 4, 4),
+			_sc("#b8ffc9", rng.randf_range(0.25, 0.8)))
+	_sc_ground(w, h, _sc("#4e7260"), _sc("#86b294"), _sc("#274435"),
+		_sc("#43d17c"), "rachado")
+
+
+# ---------------------------------------------------------- capitulo 2
+func _sc_cap2_eclipse(w: float, h: float) -> void:
+	var horizon: float = h * 0.60
+	_sc_sky(["#0d1240", "#2a1e66", "#52288a", "#8a3a72"], w, h, horizon, 0.9)
+	_sc_eclipse(Vector2(w * 0.5, h * 0.34), h * 0.118, _sc("#f5b921"))
+	_sc_cloud_band(w, h * 0.17, _sc("#241254"), 0.6, 77, 42.0)
+	_sc_floating_rock(w * 0.20, h * 0.30, w * 0.13, h * 0.13,
+		_sc("#3d2c72"), _sc("#634a99"), _sc("#35d6ff"))
+	_sc_floating_rock(w * 0.80, h * 0.27, w * 0.15, h * 0.15,
+		_sc("#3d2c72"), _sc("#634a99"), _sc("#b45cff"))
+	_sc_floating_rock(w * 0.365, h * 0.20, w * 0.075, h * 0.085,
+		_sc("#33245e"), _sc("#523e84"), _sc("#35d6ff"))
+	_sc_floating_rock(w * 0.635, h * 0.20, w * 0.075, h * 0.085,
+		_sc("#33245e"), _sc("#523e84"), _sc("#f5b921"))
+	_sc_floating_rock(w * 0.395, h * 0.52, w * 0.07, h * 0.08,
+		_sc("#33245e"), _sc("#523e84"), _sc("#b45cff"))
+	_sc_floating_rock(w * 0.605, h * 0.52, w * 0.07, h * 0.08,
+		_sc("#33245e"), _sc("#523e84"), _sc("#35d6ff"))
+	_sc_pillar(w * 0.055, h * 0.66, h * 0.38, _sc("#554a78"),
+		_sc("#2a2150"), _sc("#b45cff"))
+	_sc_pillar(w * 0.945, h * 0.66, h * 0.32, _sc("#554a78"),
+		_sc("#2a2150"), _sc("#35d6ff"), true)
+	_sc_banner(w * 0.13, h * 0.34, 32, h * 0.16, _sc("#471a6e"))
+	_sc_banner(w * 0.87, h * 0.34, 32, h * 0.16, _sc("#2563c9"))
+	_sc_ground(w, h, _sc("#5c548c"), _sc("#948cc2"), _sc("#342c5e"),
+		_sc("#35d6ff"), "runico")
+
+
+# -------------------------------------------------- chefao Gokun Negro
+func _sc_chefao_gokun_negro(w: float, h: float) -> void:
+	var horizon: float = h * 0.60
+	_sc_sky(["#160a24", "#42163d", "#7d244a", "#a83a36"], w, h, horizon, 0.55)
+	_sc_eclipse(Vector2(w * 0.5, h * 0.34), h * 0.125,
+		_sc("#ff4a4a"), true)
+	_sc_cloud_band(w, h * 0.16, _sc("#200e2c"), 0.65, 99, 44.0)
+	_sc_cloud_band(w, h * 0.55, _sc("#2e1226"), 0.5, 55, 52.0)
+	_sc_floating_rock(w * 0.19, h * 0.32, w * 0.14, h * 0.16,
+		_sc("#47204f"), _sc("#7d3a5e"), _sc("#ff4a4a"))
+	_sc_floating_rock(w * 0.81, h * 0.29, w * 0.12, h * 0.13,
+		_sc("#47204f"), _sc("#7d3a5e"), _sc("#f5b921"))
+	_sc_floating_rock(w * 0.34, h * 0.47, w * 0.08, h * 0.09,
+		_sc("#3a1a44"), _sc("#63306e"), _sc("#ff8c2e"))
+	_sc_floating_rock(w * 0.67, h * 0.18, w * 0.07, h * 0.08,
+		_sc("#3a1a44"), _sc("#63306e"), _sc("#ff4a4a"))
+	_sc_pillar(w * 0.055, h * 0.66, h * 0.34, _sc("#5e4a5e"),
+		_sc("#2e1a33"), _sc("#ff4a4a"), true)
+	_sc_pillar(w * 0.945, h * 0.66, h * 0.40, _sc("#5e4a5e"),
+		_sc("#2e1a33"), _sc("#ff4a4a"), true)
+	_sc_banner(w * 0.13, h * 0.33, 32, h * 0.17, _sc("#7d1a1a"), true)
+	_sc_banner(w * 0.87, h * 0.33, 32, h * 0.17, _sc("#3d1a5e"), true)
+	# Brasas no ar.
+	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
+	rng.seed = 777001
+	for i in 36:
+		var p: Vector2 = Vector2(rng.randf() * w,
+			h * rng.randf_range(0.18, 0.64))
+		draw_rect(Rect2(PixelKit.snap(p.x), PixelKit.snap(p.y), 4, 4),
+			_sc("#ffb02e", rng.randf_range(0.3, 0.9)))
+	_sc_ground(w, h, _sc("#5e465c"), _sc("#99788c"), _sc("#332136"),
+		_sc("#ff5a3a"), "rachado")
+
+
+# ---------------------------------------------------------- capitulo 3
+func _sc_cap3_santuario(w: float, h: float) -> void:
+	var horizon: float = h * 0.60
+	_sc_sky(["#0a1a36", "#183a5c", "#2a5e6e", "#527d6e"], w, h, horizon, 0.8)
+	_sc_disc(Vector2(w * 0.5, h * 0.30), h * 0.095,
+		_sc("#bfe8ff"), _sc("#ffffff"))
+	_sc_mountains(w, h, horizon, _sc("#16303e"), _sc("#0a1c28"), 0.09)
+	# Torii do santuario maldito: madeira escura, filete ciano frio.
+	_sc_torii(w * 0.5, h * 0.63, w * 0.40, h * 0.46,
+		_sc("#2e1c22"), _sc("#35d6ff"))
+	_sc_banner(w * 0.43, h * 0.34, 32, h * 0.14, _sc("#7d2438"))
+	_sc_banner(w * 0.57, h * 0.34, 32, h * 0.14, _sc("#7d2438"))
+	_sc_dead_tree(w * 0.045, h * 0.66, h / 720.0, _sc("#0a1420"), 1.0)
+	_sc_dead_tree(w * 0.955, h * 0.66, h / 720.0, _sc("#0a1420"), -1.0)
+	_sc_lantern(w * 0.24, h * 0.665, h / 720.0 * 1.05, _sc("#4a5e66"),
+		_sc("#24343e"), _sc("#ffb02e"))
+	_sc_lantern(w * 0.76, h * 0.665, h / 720.0 * 1.05, _sc("#4a5e66"),
+		_sc("#24343e"), _sc("#ffb02e"))
+	_sc_lantern(w * 0.115, h * 0.64, h / 720.0 * 0.8, _sc("#3d5058"),
+		_sc("#1c2c34"), _sc("#35d6ff"))
+	_sc_lantern(w * 0.885, h * 0.64, h / 720.0 * 0.8, _sc("#3d5058"),
+		_sc("#1c2c34"), _sc("#35d6ff"))
+	_sc_ground(w, h, _sc("#50666e"), _sc("#7d9aa2"), _sc("#2a3e4a"),
+		_sc("#35d6ff"), "lajes")
+	# Nevoa baixa sobre as lajes (atras dos pes, na frente do chao).
+	_sc_cloud_band(w, h * 0.635, _sc("#bfe8ff"), 0.13, 1234, 58.0)
+	_sc_cloud_band(w, h * 0.71, _sc("#bfe8ff"), 0.09, 4321, 64.0)
+
+
+# ------------------------------------------------------- chefao Sukun
+func _sc_chefao_sukun(w: float, h: float) -> void:
+	var horizon: float = h * 0.60
+	_sc_sky(["#120a20", "#2e1236", "#5e1e3d", "#99303a"], w, h, horizon, 0.45)
+	_sc_disc(Vector2(w * 0.5, h * 0.26), h * 0.115,
+		_sc("#ff5a3a"), _sc("#ffb08a"))
+	# Torii gigante atras do pavilhao.
+	_sc_torii(w * 0.5, h * 0.635, w * 0.52, h * 0.45,
+		_sc("#2e1626"), _sc("#f5b921"))
+	# Pavilhao do trono: escadaria, pilares, telhado largo, trono vazio.
+	var cx: float = w * 0.5
+	var base_y: float = h * 0.635
+	for i in 4:
+		var step_w: float = w * (0.30 - 0.035 * float(i))
+		var step_y: float = base_y - float(i) * h * 0.028
+		draw_rect(Rect2(cx - step_w * 0.5, step_y - h * 0.028,
+			step_w, h * 0.028), _sc("#4a2e42").lightened(0.05 * float(i)))
+		draw_rect(Rect2(cx - step_w * 0.5, step_y - h * 0.028,
+			step_w, 4), _sc("#f5b921", 0.55))
+	var floor_y: float = base_y - 4.0 * h * 0.028
+	for side in [-1.0, 1.0]:
+		draw_rect(Rect2(cx + side * w * 0.085 - 11, floor_y - h * 0.17,
+			22, h * 0.17), _sc("#2e1626"))
+		draw_rect(Rect2(cx + side * w * 0.085 - 11, floor_y - h * 0.17,
+			7, h * 0.17), _sc("#5e2438"))
+	# Trono silhueta com encosto alto e losango dourado (sem personagem).
+	var throne: PackedVector2Array = PackedVector2Array([
+		Vector2(cx - w * 0.035, floor_y), Vector2(cx - w * 0.035, floor_y - h * 0.13),
+		Vector2(cx - w * 0.018, floor_y - h * 0.185),
+		Vector2(cx, floor_y - h * 0.155),
+		Vector2(cx + w * 0.018, floor_y - h * 0.185),
+		Vector2(cx + w * 0.035, floor_y - h * 0.13),
+		Vector2(cx + w * 0.035, floor_y)])
+	PixelKit.px_polygon(self, throne, _sc("#160a18"))
+	PixelKit.px_diamond(self, Vector2(cx, floor_y - h * 0.115),
+		h * 0.028, _sc("#f5b921"), _sc("#7d2430"))
+	draw_rect(Rect2(cx - w * 0.045, floor_y - h * 0.045, w * 0.09, 8),
+		_sc("#160a18"))
+	# Telhado em duas aguas com cumeeira dourada.
+	var roof_y: float = floor_y - h * 0.17
+	var roof: PackedVector2Array = PackedVector2Array([
+		Vector2(cx - w * 0.17, roof_y), Vector2(cx - w * 0.115, roof_y - h * 0.075),
+		Vector2(cx - w * 0.045, roof_y - h * 0.105),
+		Vector2(cx + w * 0.045, roof_y - h * 0.105),
+		Vector2(cx + w * 0.115, roof_y - h * 0.075),
+		Vector2(cx + w * 0.17, roof_y),
+		Vector2(cx + w * 0.13, roof_y + h * 0.028),
+		Vector2(cx - w * 0.13, roof_y + h * 0.028)])
+	PixelKit.px_polygon(self, roof, _sc("#2e1832"))
+	PixelKit.px_line(self, Vector2(cx - w * 0.045, roof_y - h * 0.105),
+		Vector2(cx + w * 0.045, roof_y - h * 0.105), _sc("#f5b921"), 6.0)
+	PixelKit.px_line(self, Vector2(cx - w * 0.17, roof_y),
+		Vector2(cx + w * 0.17, roof_y), _sc("#ff5a3a", 0.8), 4.0)
+	_sc_dead_tree(w * 0.04, h * 0.66, h / 720.0 * 1.1, _sc("#0d0714"), 1.0)
+	_sc_dead_tree(w * 0.96, h * 0.66, h / 720.0 * 1.1, _sc("#0d0714"), -1.0)
+	_sc_banner(w * 0.15, h * 0.32, 34, h * 0.18, _sc("#7d1a1a"))
+	_sc_banner(w * 0.85, h * 0.32, 34, h * 0.18, _sc("#7d1a1a"))
+	_sc_ground(w, h, _sc("#5c4252"), _sc("#8a687a"), _sc("#33202e"),
+		_sc("#ff5a3a"), "lajes")
+	# Velas enfileiradas na escadaria e nas bordas do chao.
+	_sc_candles(cx - w * 0.145, cx - w * 0.10, base_y + 2, 4, _sc("#ffb02e"))
+	_sc_candles(cx + w * 0.10, cx + w * 0.145, base_y + 2, 4, _sc("#ffb02e"))
+	_sc_candles(w * 0.20, w * 0.30, h * 0.70, 5, _sc("#ff8c2e"))
+	_sc_candles(w * 0.70, w * 0.80, h * 0.70, 5, _sc("#ff8c2e"))
+
+
+# ------------------------------------------------------------- Torre
+## Topo da Torre acima das nuvens. kind: torre_topo (runas da faixa),
+## torre_elite (anel dourado) ou torre_chefao (eclipse + cristal do
+## chefao da rotacao).
+func _sc_torre(w: float, h: float, kind: String) -> void:
+	var horizon: float = h * 0.60
+	var band: Color = Color.html(
+		BattleScenarios.tower_band_color(_scenario_floor))
+	var boss_col: Color = Color.html(
+		BattleScenarios.boss_accent(_scenario_boss))
+	if kind == "torre_chefao":
+		_sc_sky(["#05081f", "#101a44", "#2e1a4e", "#5e2438"], w, h,
+			horizon, 0.9)
+		_sc_eclipse(Vector2(w * 0.5, h * 0.32), h * 0.13, boss_col, true)
+	elif kind == "torre_elite":
+		_sc_sky(["#0a1430", "#1a2c5e", "#3d3a6e", "#a86a2e"], w, h,
+			horizon, 0.8)
+		_sc_ring(Vector2(w * 0.5, h * 0.385), h * 0.245,
+			_sc("#f5b921", 0.95), 13.0)
+		_sc_ring(Vector2(w * 0.5, h * 0.385), h * 0.28,
+			_sc("#f5b921", 0.35), 7.0)
+		PixelKit.px_diamond(self, Vector2(w * 0.5, h * 0.385 - h * 0.245),
+			14.0, _sc("#ffe9a8"), _sc("#9a6a08"))
+		_sc_disc(Vector2(w * 0.5, h * 0.385), h * 0.078,
+			_sc("#ffd98a"), _sc("#fff3d6"))
+	else:
+		_sc_sky(["#05081f", "#101a44", "#24356e", "#4a3a7d"], w, h,
+			horizon, 1.0)
+		_sc_disc(Vector2(w * 0.5, h * 0.315), h * 0.09,
+			_sc("#a8c8ff"), _sc("#ffffff"))
+	_sc_floating_rock(w * 0.17, h * 0.34, w * 0.10, h * 0.11,
+		_sc("#2a3c78"), _sc("#46599c"), band)
+	_sc_floating_rock(w * 0.83, h * 0.30, w * 0.12, h * 0.13,
+		_sc("#2a3c78"), _sc("#46599c"), band)
+	_sc_floating_rock(w * 0.30, h * 0.20, w * 0.06, h * 0.07,
+		_sc("#22305e"), _sc("#3d4e84"), band)
+	# Mar de nuvens embaixo do topo (a torre fura o ceu).
+	_sc_cloud_band(w, h * 0.565, _sc("#8aa8e0"), 0.5, 2026, 56.0)
+	_sc_cloud_band(w, h * 0.62, _sc("#c2d4ff"), 0.45, 6202, 62.0)
+	var broken: bool = kind == "torre_chefao"
+	_sc_pillar(w * 0.055, h * 0.66, h * 0.38, _sc("#4a5478"),
+		_sc("#232c4e"), band, broken)
+	_sc_pillar(w * 0.945, h * 0.66, h * 0.38, _sc("#4a5478"),
+		_sc("#232c4e"), band, broken)
+	if kind == "torre_elite":
+		_sc_banner(w * 0.13, h * 0.32, 34, h * 0.18, _sc("#9a6a08"))
+		_sc_banner(w * 0.87, h * 0.32, 34, h * 0.18, _sc("#2563c9"))
+		_sc_crystal(w * 0.42, h * 0.65, h * 0.13, _sc("#f5b921"))
+		_sc_crystal(w * 0.58, h * 0.65, h * 0.13, _sc("#f5b921"))
+	elif kind == "torre_chefao":
+		_sc_banner(w * 0.13, h * 0.32, 34, h * 0.18, _sc("#5e1a2e"), true)
+		_sc_banner(w * 0.87, h * 0.32, 34, h * 0.18, _sc("#5e1a2e"), true)
+		_sc_crystal(w * 0.5, h * 0.65, h * 0.30, boss_col)
+		_sc_crystal(w * 0.40, h * 0.65, h * 0.11, boss_col.darkened(0.15))
+		_sc_crystal(w * 0.60, h * 0.65, h * 0.11, boss_col.darkened(0.15))
+	else:
+		_sc_crystal(w * 0.42, h * 0.65, h * 0.11, band)
+		_sc_crystal(w * 0.58, h * 0.65, h * 0.11, band)
+	_sc_ground(w, h, _sc("#4e5e8c"), _sc("#8698c2"), _sc("#28335c"),
+		boss_col if kind == "torre_chefao" else band,
+		"rachado" if kind == "torre_chefao" else "runico")
+	_sc_cloud_band(w, h * 0.70, _sc("#c2d4ff"), 0.10, 9090, 66.0)

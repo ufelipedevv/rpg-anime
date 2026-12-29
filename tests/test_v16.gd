@@ -129,24 +129,24 @@ func _test_button_padding(main: Control) -> void: # async
 		"gold_button usa o padding padrao")
 	btn.queue_free()
 	gold.queue_free()
-	# Botoes de batalha: mesma altura, padding interno padrao.
+	# Botoes de batalha (v1.7): coluna unica com placa do kit em
+	# um pouco maior (62, pedido do Felipe) + tecnica/descricao.
 	main.show_battle()
 	await process_frame
 	await process_frame
 	var heights: Array = []
-	var paddings_ok: bool = true
+	var kit_heights_ok: bool = true
 	for child in main._actions_box.get_children():
-		if child is Button:
+		if child is Control and child.has_meta("kit_button"):
 			heights.append(child.custom_minimum_size.y)
-			for inner in child.get_children():
-				if inner is VBoxContainer:
-					if inner.offset_left != UiKit.BTN_PAD_X \
-							or inner.offset_top != UiKit.BTN_PAD_Y:
-						paddings_ok = false
+			var kit_btn: TextureButton = child.get_meta("kit_button")
+			if kit_btn.custom_minimum_size.y != UiKit.BATTLE_BTN_H:
+				kit_heights_ok = false
 	check(heights.size() == 5 and heights.all(
 		func(h: Variant) -> bool: return float(h) == UiKit.BTN_ACTION_H),
-		"5 botoes de batalha com altura unica (%s)" % str(heights))
-	check(paddings_ok, "conteudo dos botoes de batalha com padding padrao")
+		"5 colunas de batalha com altura unica (%s)" % str(heights))
+	check(kit_heights_ok,
+		"placas de batalha do kit um pouco maiores (62)")
 
 
 func _test_tower_flow(main: Control) -> void:

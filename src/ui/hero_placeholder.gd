@@ -121,7 +121,7 @@ func _layout() -> void:
 	if fit_to_box:
 		_layout_fit()
 		return
-	var scale_factor: float = HeroSprites.integer_scale(_info, display_scale) # v1.4 escala inteira
+	var scale_factor: float = HeroSprites.normalized_scale(_info, display_scale) # v1.7 altura padronizada
 	_current_scale = scale_factor
 	animation_slot.scale = Vector2.ONE * scale_factor
 	# Posicao = ponto do eixo MUGEN; pes do idle ficam idle_base*escala

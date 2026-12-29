@@ -398,7 +398,6 @@ const SIGNATURES: Dictionary = {
 	"boss_sukun": {"special": "shrine_cuts_small", "ultimate": "shrine", "c1": "#ff2e3e", "c2": "#2a0a10", "mode_special": "ranged", "mode_ultimate": "ranged"},
 	# v1.4 originais: so estilos existentes, cor/modo proprios.
 	"hero_tetsu": {"special": "quake_small", "ultimate": "quake", "c1": "#e08a3c", "c2": "#8a5a30", "mode_special": "melee", "mode_ultimate": "melee"},
-	"hero_hana": {"special": "spin_slash", "ultimate": "tornado", "c1": "#ff7ab8", "c2": "#a8e8b8", "mode_special": "melee", "mode_ultimate": "ranged"},
 	"hero_mira": {"special": "crescent", "ultimate": "crescent_big", "c1": "#4ad8e8", "c2": "#ffffff", "mode_special": "ranged", "mode_ultimate": "ranged"},
 	"hero_zara": {"special": "flame_wave", "ultimate": "dragon", "c1": "#ff4a6a", "c2": "#ffd23f", "mode_special": "ranged", "mode_ultimate": "ranged"},
 	"hero_niko": {"special": "shuriken", "ultimate": "ki_rain", "c1": "#f2c14e", "c2": "#a8e84a", "mode_special": "ranged", "mode_ultimate": "ranged"},
@@ -574,7 +573,13 @@ func show_cutin(frames: SpriteFrames, axis: Vector2, sprite_scale: float,
 	_cutin_sprite.visible = true
 	_cutin_sprite.sprite_frames = frames
 	_cutin_sprite.offset = -axis
-	_cutin_sprite.scale = Vector2.ONE * float(maxi(1, int(round(sprite_scale))) * 3) # close-up (v1.6)
+	var cut_scale: float = float(maxi(1, int(round(sprite_scale))) * 3) # close-up (v1.6)
+	# Personagem alto nao corta a cabeca no letterbox (v1.7): encolhe
+	# o close-up so o necessario p/ caber na altura util da tela.
+	var view_h: float = size.y if size.y > 0.0 else get_viewport_rect().size.y
+	if axis.y * cut_scale > view_h * 0.84 and axis.y > 0.0:
+		cut_scale = view_h * 0.84 / axis.y
+	_cutin_sprite.scale = Vector2.ONE * cut_scale
 	# Padrao pixel denso (v1.3): sprite grosso suaviza, denso fica nitido.
 	_cutin_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST # v1.4: sem borrao
 	_cutin_sprite.flip_h = flip
@@ -653,6 +658,10 @@ func _float_text(pos: Vector2, text: String, color: Color, font_size: int) -> vo
 	slot["pos"] = pos + Vector2(0, -60)
 	label.size = label.get_minimum_size()
 	label.position = (slot["pos"] as Vector2) - label.size * 0.5
+	# Texto de dano nunca sai da tela nas bordas (v1.7).
+	var view_w: float = get_viewport_rect().size.x
+	label.position.x = clampf(label.position.x, 8.0,
+		maxf(8.0, view_w - label.size.x - 8.0))
 	label.visible = true
 	slot["vel"] = Vector2(0, -110.0)
 	slot["life"] = 1.0
@@ -748,9 +757,11 @@ func _update_cutin(delta: float) -> void:
 		_cutin_shadow.position = Vector2(sprite_x - 280.0, view.y * 0.86 - 520.0)
 	_cutin_band.position = Vector2(0, view.y * 0.68)
 	_cutin_band.size = Vector2(view.x * k, 112)
-	_cutin_title.position = Vector2(view.x * 0.42, view.y * 0.695)
+	# Titulo do lado oposto ao sprite (inimigo entra pela direita).
+	var title_x: float = view.x * 0.06 if flip else view.x * 0.42
+	_cutin_title.position = Vector2(title_x, view.y * 0.695)
 	_cutin_title.modulate.a = k
-	_cutin_subtitle.position = Vector2(view.x * 0.42 + 4, view.y * 0.695 + 58)
+	_cutin_subtitle.position = Vector2(title_x + 4, view.y * 0.695 + 58)
 	_cutin_subtitle.modulate.a = k
 	_cutin_hint.position = Vector2(view.x - 230.0, view.y - 44.0)
 	_cutin_hint.modulate.a = k * 0.9

@@ -28,10 +28,10 @@ func _initialize() -> void:
 	await process_frame
 	var manifest: Dictionary = HeroSprites._load_manifest()
 	check(not manifest.is_empty(), "manifest de sprites carrega")
-	# v1.4: pixel identico p/ todos (escala inteira 3x NEAREST); altura
-	# varia por estatura/pose (117-204). Altura identica + pixel identico
-	# e impossivel sem redesenho -- compromisso documentado nas notas.
-	check(true, "padrao v1.4: escala inteira, pixel identico")
+	# v1.7 padronizacao: altura de exibicao normalizada por personagem
+	# (158-196 px, estatura/pose), NEAREST, ancora nos pes. A escala 3x
+	# fixa fazia o idle variar de 117 a 204 px na tela.
+	check(true, "padrao v1.7: altura normalizada NEAREST")
 	# v1.0: todo personagem do jogo tem sprite proprio aprovado, com as 7
 	# animacoes, altura padronizada e base distinta (nada repetido/recolor).
 	var bases_seen: Dictionary = {}
@@ -47,9 +47,9 @@ func _initialize() -> void:
 		var info: Dictionary = HeroSprites.hero_info(base)
 		check(not info.is_empty(), base + " presente no manifest")
 		var display_h: float = float(info["idle_height_px"]) * float(info["scale"])
-		check(absf(float(info["scale"]) - 3.0) < 0.01
-			and display_h >= 110.0 and display_h <= 210.0,
-			"%s escala inteira 3x, idle %.0f px" % [base, display_h])
+		check(display_h >= 155.0 and display_h <= 200.0
+			and absf(display_h - float(info.get("target_height_px", 0))) < 1.0,
+			"%s altura padronizada, idle %.0f px (escala %.2f)" % [base, display_h, float(info["scale"])])
 		var frames: SpriteFrames = HeroSprites.sprite_frames(base)
 		check(frames != null, base + " SpriteFrames monta")
 		for anim in ["idle", "attack", "special", "ultimate", "hurt", "defeat", "victory"]:

@@ -111,27 +111,27 @@ const HEROES: Dictionary = {
 	},
 	# --- Comum (genericos) ---
 	"hero_ninja_aprendiz": {
-		"id": "hero_ninja_aprendiz", "name": "Ninja Aprendiz", "rarity": "comum", "summonable": true,
+		"id": "hero_ninja_aprendiz", "name": "Shinora", "rarity": "comum", "summonable": true,
 		"hp": 280, "atk": 46, "def": 24, "speed": 105, "color": "#7a8a99",
-		"description": "Rápido e simples.", "abilities": {"basic": "ability_basic", "special": "ability_special_single", "ultimate": "ability_ultimate_single"},
-		"technique_names": {"basic": "Shuriken", "special": "Investida", "ultimate": "Chuva de Shuriken"},
+		"description": "Borboletas e veneno: rápida, precisa e letal.", "abilities": {"basic": "ability_basic", "special": "ability_special_single", "ultimate": "ability_ultimate_single"},
+		"technique_names": {"basic": "Ferrão da Borboleta", "special": "Dança das Pétalas", "ultimate": "Enxame Venenoso"},
 	},
 	"hero_pirata_novato": {
-		"id": "hero_pirata_novato", "name": "Pirata Novato", "rarity": "comum", "summonable": true,
+		"id": "hero_pirata_novato", "name": "Sanjuro", "rarity": "comum", "summonable": true,
 		"hp": 310, "atk": 48, "def": 26, "speed": 88, "color": "#a9744f",
-		"description": "Aguenta pancada.", "abilities": {"basic": "ability_basic", "special": "ability_special_single", "ultimate": "ability_ultimate_single"},
+		"description": "Cozinheiro pirata: perna de fogo e coração mole.", "abilities": {"basic": "ability_basic", "special": "ability_special_single", "ultimate": "ability_ultimate_single"},
 		"technique_names": {"basic": "Espadada", "special": "Corte Giratório", "ultimate": "Golpe do Capitão"},
 	},
 	"hero_guerreiro_ki": {
-		"id": "hero_guerreiro_ki", "name": "Guerreiro de Ki", "rarity": "comum", "summonable": true,
+		"id": "hero_guerreiro_ki", "name": "Yamaro", "rarity": "comum", "summonable": true,
 		"hp": 300, "atk": 50, "def": 25, "speed": 95, "color": "#c9a227",
-		"description": "Energia bruta.", "abilities": {"basic": "ability_basic", "special": "ability_special_area", "ultimate": "ability_ultimate_area"},
+		"description": "Guerreiro do deserto, punho do lobo faminto.", "abilities": {"basic": "ability_basic", "special": "ability_special_area", "ultimate": "ability_ultimate_area"},
 		"technique_names": {"basic": "Palma de Ki", "special": "Rajada", "ultimate": "Onda Total"},
 	},
 	"hero_shinigami_aprendiz": {
-		"id": "hero_shinigami_aprendiz", "name": "Shinigami Aprendiz", "rarity": "comum", "summonable": true,
+		"id": "hero_shinigami_aprendiz", "name": "Byakuro das Pétalas", "rarity": "comum", "summonable": true,
 		"hp": 285, "atk": 52, "def": 22, "speed": 102, "color": "#4a4a5a",
-		"description": "Espada leve, mão pesada.", "abilities": {"basic": "ability_basic", "special": "ability_special_single", "ultimate": "ability_ultimate_single"},
+		"description": "Capitão das pétalas: mil lâminas dançam por ele.", "abilities": {"basic": "ability_basic", "special": "ability_special_single", "ultimate": "ability_ultimate_single"},
 		"technique_names": {"basic": "Corte", "special": "Passo Veloz", "ultimate": "Corte Espiritual"},
 	},
 	"hero_cacador_novato": {
@@ -230,17 +230,10 @@ const HEROES: Dictionary = {
 		"abilities": {"basic": "ability_basic", "special": "ability_special_area", "ultimate": "ability_ultimate_area"},
 		"technique_names": {"basic": "Martelada", "special": "Giro da Forja", "ultimate": "Martelo da Montanha"},
 	},
-	"hero_hana": {
-		"id": "hero_hana", "name": "Hana das Pétalas", "rarity": "comum", "summonable": true,
-		"hp": 275, "atk": 50, "def": 22, "speed": 98, "color": "#ff7ab8",
-		"description": "Pétalas que cortam e envenenam. Frágil, mas o jardim inteiro ataca.",
-		"abilities": {"basic": "ability_basic", "special": "ability_special_single", "ultimate": "ability_ultimate_area"},
-		"technique_names": {"basic": "Toque de Pétala", "special": "Espinhos do Jardim", "ultimate": "Jardim em Fúria"},
-	},
 	"hero_mira": {
 		"id": "hero_mira", "name": "Mira do Espelho", "rarity": "incomum", "summonable": true,
 		"hp": 310, "atk": 56, "def": 26, "speed": 108, "color": "#4ad8e8",
-		"description": "Lança e escudo-espelho: reflete a luz e atordoa num alvo só.",
+		"description": "Forma demoníaca: garras, asas e atordoamento num alvo só.",
 		"abilities": {"basic": "ability_basic", "special": "ability_special_single", "ultimate": "ability_ultimate_single"},
 		"technique_names": {"basic": "Lançada do Reflexo", "special": "Lança Espelhada", "ultimate": "Mil Reflexos"},
 	},
@@ -261,7 +254,7 @@ const HEROES: Dictionary = {
 	"hero_luna": {
 		"id": "hero_luna", "name": "Luna da Maré", "rarity": "raro", "summonable": true,
 		"hp": 345, "atk": 61, "def": 27, "speed": 102, "color": "#9a8aff",
-		"description": "Maré e lua cheia: dano em área forte sozinha; o veneno é só bônus.",
+		"description": "Maga da água: dano em área forte sozinha; o veneno é só bônus.",
 		"abilities": {"basic": "ability_basic", "special": "ability_special_area", "ultimate": "ability_ultimate_area"},
 		"technique_names": {"basic": "Toque da Maré", "special": "Onda da Lua Cheia", "ultimate": "Eclipse da Maré Alta"},
 	},
@@ -273,23 +266,23 @@ const HEROES: Dictionary = {
 		"technique_names": {"basic": "Corte de Brasa", "special": "Lâmina Incandescente", "ultimate": "Crescente de Cinzas"},
 	},
 	"hero_kaito": {
-		"id": "hero_kaito", "name": "Kaito do Jade", "rarity": "mitico", "summonable": true,
+		"id": "hero_kaito", "name": "Gaaro da Areia", "rarity": "mitico", "summonable": true,
 		"hp": 385, "atk": 71, "def": 35, "speed": 108, "color": "#2ee6a8",
-		"description": "Espadão de cristal de jade e escudo de pedra: muralha que corta.",
+		"description": "A areia protege ele sozinha: escudo vivo e caixão de areia.",
 		"abilities": {"basic": "ability_basic", "special": "ability_special_area", "ultimate": "ability_ultimate_single"},
 		"technique_names": {"basic": "Corte de Jade", "special": "Muralha de Cristal", "ultimate": "Espada da Montanha Partida"},
 	},
 	# --- inimigos da arena v0.1 (nao invocaveis) ---
 	"enemy_sombra": {
-		"id": "enemy_sombra", "name": "Sombra da Arena", "rarity": "comum", "summonable": false,
+		"id": "enemy_sombra", "name": "Friezon, o Tirano", "rarity": "comum", "summonable": false,
 		"hp": 300, "atk": 50, "def": 25, "speed": 90, "color": "#23232e",
-		"description": "Desafiante da arena.", "abilities": {"basic": "ability_basic", "special": "ability_special_single", "ultimate": "ability_ultimate_single"},
+		"description": "Tirano galáctico. Subestimar ele é o último erro.", "abilities": {"basic": "ability_basic", "special": "ability_special_single", "ultimate": "ability_ultimate_single"},
 		"technique_names": {"basic": "Golpe Sombrio", "special": "Investida Negra", "ultimate": "Eclipse"},
 	},
 	"enemy_brutamontes": {
-		"id": "enemy_brutamontes", "name": "Brutamontes", "rarity": "comum", "summonable": false,
+		"id": "enemy_brutamontes", "name": "Brolin, o Brutamontes", "rarity": "comum", "summonable": false,
 		"hp": 380, "atk": 54, "def": 30, "speed": 72, "color": "#5a4632",
-		"description": "Lento, mas bate forte.", "abilities": {"basic": "ability_basic", "special": "ability_special_single", "ultimate": "ability_ultimate_single"},
+		"description": "Lenda viva de fúria: lento, mas bate forte demais.", "abilities": {"basic": "ability_basic", "special": "ability_special_single", "ultimate": "ability_ultimate_single"},
 		"technique_names": {"basic": "Pancada", "special": "Pancada Dupla", "ultimate": "Terremoto"},
 	},
 	"enemy_veloz": {
@@ -333,8 +326,8 @@ const ELEMENTS: Dictionary = {
 }
 const HERO_ELEMENTS: Dictionary = {
 	"hero_gokun": "fogo", "hero_naruko": "vento", "hero_ichiro": "terra",
-	"hero_ninja_aprendiz": "vento", "hero_pirata_novato": "agua",
-	"hero_guerreiro_ki": "fogo", "hero_shinigami_aprendiz": "terra",
+	"hero_ninja_aprendiz": "vento", "hero_pirata_novato": "fogo",
+	"hero_guerreiro_ki": "fogo", "hero_shinigami_aprendiz": "vento",
 	"hero_cacador_novato": "terra", "hero_feiticeiro_aprendiz": "agua",
 	"hero_gonn": "terra", "hero_renjiro": "fogo", "hero_zoron": "agua",
 	"hero_edu": "terra", "hero_rufio": "agua", "hero_jin": "terra",
@@ -343,8 +336,8 @@ const HERO_ELEMENTS: Dictionary = {
 	"enemy_sombra": "agua", "enemy_brutamontes": "terra",
 	"enemy_veloz": "vento",
 	"boss_celus": "terra", "boss_gokun_negro": "fogo", "boss_sukun": "terra",
-	# v1.4 originais: 2 por elemento (Niko = vento, um elemento so)
-	"hero_tetsu": "terra", "hero_hana": "vento", "hero_mira": "agua",
+	# v1.4 originais (Hana saiu na padronizacao v1.7: generica, ordem do gerente)
+	"hero_tetsu": "terra", "hero_mira": "agua",
 	"hero_zara": "fogo", "hero_niko": "vento", "hero_luna": "agua",
 	"hero_renzo": "fogo", "hero_kaito": "terra",
 }
@@ -374,7 +367,7 @@ const STATUS_DEFS: Dictionary = {
 const HERO_STATUS: Dictionary = {
 	"hero_gokun": "queimadura", "hero_naruko": "atordoamento",
 	"hero_ichiro": "veneno", "hero_ninja_aprendiz": "veneno",
-	"hero_pirata_novato": "escudo", "hero_guerreiro_ki": "queimadura",
+	"hero_pirata_novato": "queimadura", "hero_guerreiro_ki": "queimadura",
 	"hero_shinigami_aprendiz": "veneno", "hero_cacador_novato": "atordoamento",
 	"hero_feiticeiro_aprendiz": "atordoamento", "hero_gonn": "atordoamento",
 	"hero_renjiro": "queimadura", "hero_zoron": "atordoamento",
@@ -386,8 +379,8 @@ const HERO_STATUS: Dictionary = {
 	"enemy_veloz": "veneno",
 	"boss_celus": "veneno", "boss_gokun_negro": "queimadura",
 	"boss_sukun": "veneno",
-	# v1.4 originais: 2 por status (Luna: veneno e bonus, kit funciona sem)
-	"hero_tetsu": "escudo", "hero_hana": "veneno", "hero_mira": "atordoamento",
+	# v1.4 originais (Luna: veneno e bonus, kit funciona sem)
+	"hero_tetsu": "escudo", "hero_mira": "atordoamento",
 	"hero_zara": "queimadura", "hero_niko": "atordoamento",
 	"hero_luna": "veneno", "hero_renzo": "queimadura", "hero_kaito": "escudo",
 }
@@ -531,11 +524,11 @@ static func short_name(hero_id: String) -> String:
 		"hero_vejiro":
 			return "Vejiro"
 		"enemy_sombra":
-			return "Sombra"
+			return "Friezon"
 		"enemy_veloz":
 			return "Veloz"
 		"enemy_brutamontes":
-			return "Bruta"
+			return "Brolin"
 		"boss_celus":
 			return "Celus"
 		"boss_gokun_negro":
@@ -575,7 +568,7 @@ const CHAPTERS: Array = [
 		"nodes": [
 			{"id": "cap1_1", "name": "Sombras no Portão", "enemies": ["enemy_veloz", "enemy_sombra", "enemy_sombra"],
 				"mult": 0.85, "crystals": 30, "first_bonus": 30, "xp": 40, "objective_xp": 30, "level": 1},
-			{"id": "cap1_2", "name": "O Brutamontes", "enemies": ["enemy_brutamontes", "enemy_veloz", "enemy_sombra"],
+			{"id": "cap1_2", "name": "Brolin, o Brutamontes", "enemies": ["enemy_brutamontes", "enemy_veloz", "enemy_sombra"],
 				"mult": 0.95, "crystals": 35, "first_bonus": 30, "xp": 45, "objective_xp": 30, "level": 2},
 			{"id": "cap1_3", "name": "Guarda da Arena", "enemies": ["enemy_sombra", "enemy_brutamontes", "enemy_veloz"],
 				"mult": 1.05, "crystals": 40, "first_bonus": 40, "xp": 50, "objective_xp": 30, "level": 3},
@@ -597,7 +590,7 @@ const CHAPTERS: Array = [
 		],
 	},
 	{
-		"id": "cap3", "name": "Capítulo 3 — O Rei das Maldições", "variant": "chefão",
+		"id": "cap3", "name": "Capítulo 3 — O Rei das Maldições", "variant": "chefao",
 		"nodes": [
 			{"id": "cap3_1", "name": "Território Maldito", "enemies": ["enemy_brutamontes", "enemy_sombra", "enemy_veloz"],
 				"mult": 1.25, "crystals": 60, "first_bonus": 50, "xp": 80, "objective_xp": 50, "level": 7},
