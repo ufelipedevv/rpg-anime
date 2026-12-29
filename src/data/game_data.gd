@@ -681,8 +681,57 @@ static func next_node_id(node_id: String) -> String:
 
 
 # --------------------------------------------------------------------- Torre
-# Andares infinitos: multiplicador cresce 3% por andar; a cada 10, chefão
-# (rotaciona os 3) + 2 capangas. Recompensa cresce com o andar.
+# TORRE INFINITA (v1.6): andares sem fim de verdade, dificuldade e
+# recompensa crescendo para sempre. Pedido do Felipe: "torre infinita
+# onde você pode ganhar cristais, um monte de coisa ao decorrer dos
+# níveis que você vai passando, mas com o nível dificultando".
+#
+# DIFICULDADE (sem teto prático):
+# - mult(f) = 0.82 + 0.022*(f-1) + 0.03*floor(f/10). O passo de +0,03 de
+#   cada chefão é PERMANENTE (a Torre fica mais forte depois de cada
+#   chefão), então o mult sobe em TODO andar, sem cair depois do chefão:
+#   dificuldade estritamente monotônica. Andares 1-9 idênticos à v1.5,
+#   andar 20 idêntico, e do 30 em diante acima da curva antiga (passo
+#   de 0,06 derrubava a vitória do andar 20 p/ o piso da meta: 15%).
+# - O nível do inimigo trava em MAX_LEVEL (20), mas o mult NÃO trava:
+#   passado o cap, é o mult que continua escalando HP/ATK sem limite
+#   (andar 50: x2,05; 100: x3,30; 500: x13,30). power_index resume isso.
+# - Chefão a cada 10 (rotaciona os 3, capangas variam com a altura).
+# - Mini-elite a cada 5 (5, 15, 25...): o inimigo do slot 0 é ELITE, com
+#   mult individual x1,30 (enemy_mults) e composição mais pesada.
+# - Marco maior em 10, 25, 50, 75, 100, 125... (10 e depois a cada 25):
+#   elite/chefão do marco é ainda mais forte (x1,45 / x1,15) e paga
+#   bônus de marco UMA vez só (save: tower_milestones).
+# - Composição endurece com a altura: rotações próprias a partir dos
+#   andares 30 e 60 (mais Brutamontes/Veloz repetidos).
+# - Faixa de dificuldade nomeada a cada 10 andares (difficulty_tier /
+#   difficulty_name), sem teto: o número da faixa cresce para sempre.
+#
+# RECOMPENSA ("um monte de coisa", só sistemas que já existem):
+# - Cristais: base crescente (normal 20+2f, chefão 60+4f), bônus de
+#   elite, bônus de primeira vez e bônus de marco (uma vez só).
+# - Fragmentos por herói da equipe (elite/chefão/marco, só 1ª vez):
+#   alimenta o sistema de estrelas que já existe.
+# - XP crescente (40+4f) + XP de objetivo na primeira vez.
+# - Itens: item_bonus é estoque EXTRA na batalha daquele andar (item é
+#   estoque por batalha, não existe inventário — nada de moeda nova).
+#
+# COMO A UI CONSOME:
+# - Tela da Torre: tower_floor(andar) — campos legados (enemies, mult,
+#   crystals, xp, level, name, boss) + elite, milestone, kind,
+#   difficulty_name, next_boss_floor, next_milestone, rewards{...}.
+# - Batalha: passar "enemy_mult": info.mult, "enemy_mults":
+#   info.enemy_mults, "enemy_elites": info.enemy_elites e "item_bonus":
+#   info.item_bonus nas options do BattleCore.setup (sem enemy_mults, o
+#   elite vira inimigo comum — o mult individual é o que faz o elite).
+# - Vitória: tower_reward(andar, save.tower_best, save.tower_milestones)
+#   devolve o total a conceder (cristais/XP/fragmentos por herói) e
+#   milestone_to_claim; a UI concede, marca tower_milestones[str(andar)]
+#   quando milestone_to_claim > 0 e avança tower_best/tower_floor.
+#   NÃO somar info.crystals por cima: tower_reward já é o total.
+# - Save antigo sem tower_milestones: tower_unclaimed_milestones(
+#   tower_best, tower_milestones) lista os marcos já passados e ainda
+#   não pagos, para a UI pagar o retroativo uma vez e marcar.
 const TOWER_ENEMY_ROTATION: Array = [
 	["enemy_veloz", "enemy_sombra", "enemy_brutamontes"],
 	["enemy_brutamontes", "enemy_veloz", "enemy_sombra"],
@@ -690,25 +739,282 @@ const TOWER_ENEMY_ROTATION: Array = [
 	["enemy_veloz", "enemy_veloz", "enemy_brutamontes"],
 	["enemy_brutamontes", "enemy_sombra", "enemy_brutamontes"],
 ]
+# Andar 30+: composições mais pesadas (dois tanques ou dois velozes).
+const TOWER_ENEMY_ROTATION_HIGH: Array = [
+	["enemy_brutamontes", "enemy_brutamontes", "enemy_veloz"],
+	["enemy_veloz", "enemy_veloz", "enemy_brutamontes"],
+	["enemy_brutamontes", "enemy_veloz", "enemy_brutamontes"],
+	["enemy_sombra", "enemy_brutamontes", "enemy_brutamontes"],
+	["enemy_veloz", "enemy_brutamontes", "enemy_veloz"],
+]
+# Andar 60+: o topo da Torre não perdoa (só tanque e velocidade).
+const TOWER_ENEMY_ROTATION_TOP: Array = [
+	["enemy_brutamontes", "enemy_brutamontes", "enemy_brutamontes"],
+	["enemy_veloz", "enemy_brutamontes", "enemy_veloz"],
+	["enemy_brutamontes", "enemy_veloz", "enemy_brutamontes"],
+	["enemy_veloz", "enemy_veloz", "enemy_brutamontes"],
+	["enemy_brutamontes", "enemy_brutamontes", "enemy_veloz"],
+]
 const TOWER_BOSS_ROTATION: Array = ["boss_celus", "boss_gokun_negro", "boss_sukun"]
+# Capangas do chefão por altura: [a partir do andar, par de capangas].
+const TOWER_BOSS_ESCORTS: Array = [
+	[60, ["enemy_brutamontes", "enemy_veloz"]],
+	[30, ["enemy_brutamontes", "enemy_sombra"]],
+	[1, ["enemy_sombra", "enemy_veloz"]],
+]
+const TOWER_ELITE_FACTOR: float = 1.30 # mult individual do mini-elite
+const TOWER_MILESTONE_ELITE_FACTOR: float = 1.45 # elite de marco (25, 75...)
+const TOWER_MILESTONE_BOSS_FACTOR: float = 1.15 # chefão de marco (50, 100...)
+# Faixas de dificuldade: uma a cada 10 andares; depois da última o nome
+# fica e o número da faixa continua subindo (sem teto).
+const TOWER_DIFFICULTY_NAMES: Array = [
+	"Base da Torre", "Desafiante", "Veterano", "Mestre", "Grão-Mestre",
+	"Lendário", "Mítico", "Celestial", "Divino", "Além do Infinito",
+]
+
+
+static func tower_is_boss(floor_number: int) -> bool:
+	return maxi(1, floor_number) % 10 == 0
+
+
+## Mini-elite a cada 5 andares que não são de chefão (5, 15, 25...).
+static func tower_is_elite(floor_number: int) -> bool:
+	var f: int = maxi(1, floor_number)
+	return f % 5 == 0 and not tower_is_boss(f)
+
+
+## Marco maior: andar 10 e depois a cada 25 (25, 50, 75, 100...).
+static func tower_is_milestone(floor_number: int) -> bool:
+	var f: int = maxi(1, floor_number)
+	return f == 10 or f % 25 == 0
+
+
+## Multiplicador de força do andar. Cresce em TODO andar, sem teto:
+## 0.82 + 0.022/andar + 0.03 permanente por chefão já passado.
+static func tower_mult(floor_number: int) -> float:
+	var f: int = maxi(1, floor_number)
+	return 0.82 + 0.022 * float(f - 1) + 0.03 * float(f / 10)
+
+
+## Nível do inimigo: sobe até o cap; acima dele quem escala é o mult.
+static func tower_enemy_level(floor_number: int) -> int:
+	return clampi(2 + maxi(1, floor_number) / 2, 4, MAX_LEVEL)
+
+
+## {tier, name}: faixa nomeada a cada 10 andares, número sem teto.
+static func tower_difficulty(floor_number: int) -> Dictionary:
+	var f: int = maxi(1, floor_number)
+	var tier: int = (f - 1) / 10 + 1
+	var tier_name: String = String(TOWER_DIFFICULTY_NAMES[
+		mini(tier - 1, TOWER_DIFFICULTY_NAMES.size() - 1)])
+	return {"tier": tier, "name": "Faixa %d — %s" % [tier, tier_name]}
+
+
+## Próximo andar de chefão a partir de f (o próprio f, se for chefão).
+static func tower_next_boss_floor(floor_number: int) -> int:
+	var f: int = maxi(1, floor_number)
+	return ((f + 9) / 10) * 10
+
+
+## Próximo marco a partir de f (o próprio f, se for marco).
+static func tower_next_milestone(floor_number: int) -> int:
+	var f: int = maxi(1, floor_number)
+	if f <= 10:
+		return 10
+	return ((f + 24) / 25) * 25
+
+
+## Bônus de cristais do marco (pago uma vez só): 4 por andar do marco.
+static func tower_milestone_bonus(floor_number: int) -> int:
+	var f: int = maxi(1, floor_number)
+	return 4 * f if tower_is_milestone(f) else 0
+
+
+## Todos os marcos até o andar dado (para retroativo de save antigo).
+static func tower_milestones_up_to(floor_number: int) -> Array:
+	var out: Array = []
+	var f: int = maxi(0, floor_number)
+	if f >= 10:
+		out.append(10)
+	var m: int = 25
+	while m <= f:
+		out.append(m)
+		m += 25
+	return out
+
+
+## Marcos já vencidos (<= tower_best) e ainda não pagos. Save antigo,
+## sem tower_milestones, entra aqui: a UI paga e marca uma vez só.
+## Devolve [{floor, crystals}, ...] em ordem crescente.
+static func tower_unclaimed_milestones(tower_best: int,
+		claimed: Dictionary) -> Array:
+	var out: Array = []
+	for m in tower_milestones_up_to(tower_best):
+		if not bool(claimed.get(str(int(m)), false)):
+			out.append({"floor": int(m),
+				"crystals": tower_milestone_bonus(int(m))})
+	return out
+
+
+## Recompensa detalhada do andar (sem considerar save): componentes e
+## totais de primeira vez vs repetição. tower_reward aplica o save.
+static func tower_rewards(floor_number: int) -> Dictionary:
+	var f: int = maxi(1, floor_number)
+	var is_boss: bool = tower_is_boss(f)
+	var is_elite: bool = tower_is_elite(f)
+	var is_milestone: bool = tower_is_milestone(f)
+	var crystals_base: int = (60 + f * 4) if is_boss else (20 + f * 2)
+	var elite_bonus: int = (10 + f) if is_elite else 0
+	var first_bonus: int = (30 + f * 3) if is_boss else (5 + f)
+	var milestone_bonus: int = tower_milestone_bonus(f)
+	var fragments: int = 0
+	if is_boss:
+		fragments = 3 + f / 10
+	elif is_elite:
+		fragments = 2
+	if is_milestone:
+		fragments += 5
+	var xp: int = 40 + f * 4
+	var objective_xp: int = (40 + f * 4) if is_boss else (20 + f * 2)
+	return {
+		"crystals_base": crystals_base,
+		"elite_bonus": elite_bonus,
+		"first_bonus": first_bonus,
+		"milestone_bonus": milestone_bonus,
+		# Primeira vez (com marco): base + elite + primeira vez + marco.
+		"crystals_first_clear": crystals_base + elite_bonus + first_bonus
+			+ milestone_bonus,
+		# Repetição: só a base (e o bônus de elite, que é do andar).
+		"crystals_repeat": crystals_base + elite_bonus,
+		"fragments_per_hero": fragments, # só na primeira vez
+		"xp": xp,
+		"objective_xp": objective_xp, # só na primeira vez
+		"xp_first_clear": xp + objective_xp,
+	}
+
+
+## O que conceder ao VENCER o andar, já considerando o save.
+## Primeira vez = andar acima do recorde (tower_best). Bônus de marco só
+## sai se ainda não estiver em claimed (tower_milestones do save); nesse
+## caso milestone_to_claim = andar, para a UI marcar depois de conceder.
+## Devolve o TOTAL (não somar info.crystals por cima).
+static func tower_reward(floor_number: int, tower_best: int,
+		claimed: Dictionary) -> Dictionary:
+	var f: int = maxi(1, floor_number)
+	var rewards: Dictionary = tower_rewards(f)
+	var first_clear: bool = f > tower_best
+	var milestone_due: bool = tower_is_milestone(f) \
+		and not bool(claimed.get(str(f), false))
+	var crystals: int = int(rewards["crystals_repeat"])
+	if first_clear:
+		crystals = int(rewards["crystals_base"]) \
+			+ int(rewards["elite_bonus"]) + int(rewards["first_bonus"])
+		if milestone_due:
+			crystals += int(rewards["milestone_bonus"])
+	return {
+		"floor": f,
+		"first_clear": first_clear,
+		"crystals": crystals,
+		"crystals_base": int(rewards["crystals_base"]),
+		"elite_bonus": int(rewards["elite_bonus"]),
+		"first_bonus": int(rewards["first_bonus"]) if first_clear else 0,
+		"milestone_bonus": int(rewards["milestone_bonus"])
+			if (first_clear and milestone_due) else 0,
+		"milestone_to_claim": f if (first_clear and milestone_due) else 0,
+		"fragments_per_hero": int(rewards["fragments_per_hero"])
+			if first_clear else 0,
+		"xp": int(rewards["xp"]),
+		"objective_xp": int(rewards["objective_xp"]) if first_clear else 0,
+		"xp_total": int(rewards["xp"])
+			+ (int(rewards["objective_xp"]) if first_clear else 0),
+	}
 
 
 static func tower_floor(floor_number: int) -> Dictionary:
 	var f: int = maxi(1, floor_number)
-	var is_boss: bool = f % 10 == 0
+	var is_boss: bool = tower_is_boss(f)
+	var is_elite: bool = tower_is_elite(f)
+	var is_milestone: bool = tower_is_milestone(f)
+	var mult: float = tower_mult(f)
+	var level: int = tower_enemy_level(f)
 	var enemies: Array
+	var enemy_mults: Array = [mult, mult, mult]
+	var enemy_elites: Array = [false, false, false]
 	if is_boss:
 		var boss_id: String = String(TOWER_BOSS_ROTATION[(f / 10 - 1) % TOWER_BOSS_ROTATION.size()])
-		enemies = [boss_id, "enemy_sombra", "enemy_veloz"]
+		var escorts: Array = ["enemy_sombra", "enemy_veloz"]
+		for entry in TOWER_BOSS_ESCORTS:
+			if f >= int(entry[0]):
+				escorts = (entry[1] as Array).duplicate()
+				break
+		enemies = [boss_id, String(escorts[0]), String(escorts[1])]
+		if is_milestone and f > 10:
+			# Chefão de marco (50, 100...): o marco maior morde de verdade.
+			enemy_mults[0] = mult * TOWER_MILESTONE_BOSS_FACTOR
+			enemy_elites[0] = true
 	else:
-		enemies = (TOWER_ENEMY_ROTATION[(f - 1) % TOWER_ENEMY_ROTATION.size()] as Array).duplicate()
+		var rotation: Array = TOWER_ENEMY_ROTATION
+		if f >= 60:
+			rotation = TOWER_ENEMY_ROTATION_TOP
+		elif f >= 30:
+			rotation = TOWER_ENEMY_ROTATION_HIGH
+		enemies = (rotation[(f - 1) % rotation.size()] as Array).duplicate()
+		if is_elite:
+			# Mini-elite: slot 0 vira o tanque da composição, mais forte
+			# que o andar (mult individual) e marcado para a UI destacar.
+			enemies[0] = "enemy_brutamontes"
+			enemy_mults[0] = mult * (TOWER_MILESTONE_ELITE_FACTOR
+				if is_milestone else TOWER_ELITE_FACTOR)
+			enemy_elites[0] = true
+	var rewards: Dictionary = tower_rewards(f)
+	var difficulty: Dictionary = tower_difficulty(f)
+	var kind: String = "normal"
+	if is_boss:
+		kind = "milestone_boss" if is_milestone else "boss"
+	elif is_elite:
+		kind = "milestone_elite" if is_milestone else "elite"
+	var floor_name: String = "Andar %d" % f
+	if is_boss and is_milestone:
+		floor_name = "MARCO — CHEFÃO do andar %d" % f
+	elif is_boss:
+		floor_name = "CHEFÃO do andar %d" % f
+	elif is_elite and is_milestone:
+		floor_name = "MARCO — ELITE do andar %d" % f
+	elif is_elite:
+		floor_name = "ELITE do andar %d" % f
+	# Estoque extra de itens NA batalha deste andar (ajuda a subir):
+	# elite +1 cura, chefão +1 energia, marco +1 pena de retorno.
+	var item_bonus: Dictionary = {}
+	if is_elite:
+		item_bonus["item_cura"] = 1
+	if is_boss:
+		item_bonus["item_energia"] = 1
+	if is_milestone:
+		item_bonus["item_revive"] = 1
 	return {
-		"floor": f, "boss": is_boss, "enemies": enemies,
-		"mult": 0.82 + 0.022 * float(f - 1) + (0.06 if is_boss else 0.0),
-		"crystals": (60 + f * 4) if is_boss else (20 + f * 2),
-		"xp": 40 + f * 4, "objective_xp": 0,
-		"level": clampi(2 + f / 2, 4, MAX_LEVEL),
-		"name": ("CHEFÃO do andar %d" % f) if is_boss else ("Andar %d" % f),
+		"floor": f, "boss": is_boss, "elite": is_elite,
+		"milestone": is_milestone, "kind": kind, "enemies": enemies,
+		"mult": mult, "enemy_mults": enemy_mults,
+		"enemy_elites": enemy_elites, "item_bonus": item_bonus,
+		"level": level, "level_capped": level >= MAX_LEVEL,
+		# Força efetiva do andar (mult x nível): monotônica e sem teto,
+		# continua subindo depois que o nível trava no cap.
+		"power_index": mult * level_multiplier(level),
+		"difficulty_tier": int(difficulty["tier"]),
+		"difficulty_name": String(difficulty["name"]),
+		"next_boss_floor": tower_next_boss_floor(f),
+		"next_milestone": tower_next_milestone(f),
+		"floors_to_milestone": tower_next_milestone(f) - f,
+		"rewards": rewards,
+		# Legado (padrão dos capítulos): crystals = base, first_bonus à
+		# parte. Para conceder, prefira tower_reward() (total pronto).
+		"crystals": int(rewards["crystals_base"]),
+		"first_bonus": int(rewards["first_bonus"]),
+		"milestone_bonus": int(rewards["milestone_bonus"]),
+		"fragments_per_hero": int(rewards["fragments_per_hero"]),
+		"xp": int(rewards["xp"]),
+		"objective_xp": int(rewards["objective_xp"]),
+		"name": floor_name,
 	}
 
 

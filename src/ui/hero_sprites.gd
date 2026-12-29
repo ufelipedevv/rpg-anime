@@ -68,6 +68,7 @@ static func has_approved_sprite(hero_id: String) -> bool:
 
 static var _manifest: Dictionary = {}
 static var _frames_cache: Dictionary = {}
+static var _idle_bounds_cache: Dictionary = {}
 
 
 static func _load_manifest() -> Dictionary:
@@ -156,3 +157,56 @@ static func texture_filter_for(hero_id: String) -> CanvasItem.TextureFilter:
 static func integer_scale(info: Dictionary, display_scale: float) -> float:
 	var ideal: float = float(info.get("scale", 1.0)) * display_scale
 	return float(maxi(1, int(round(ideal))))
+
+
+## Retangulo REAL do corpo no idle (uniao dos frames idle, em px do
+## canvas MUGEN). O canvas inteiro e bem maior que o corpo (espaco dos
+## golpes: ex. shinigami 166x83 com corpo de 91x44) -- encaixar pelo
+## canvas encolhe demais e encaixar por escala fixa CORTA o personagem
+## no card (queixa do Felipe na v1.5). Quem mostra sprite parado
+## (selecao, preview, cartas) encaixa por este retangulo.
+static func idle_bounds(hero_id: String) -> Rect2:
+	if _idle_bounds_cache.has(hero_id):
+		return _idle_bounds_cache[hero_id]
+	var bounds: Rect2 = Rect2()
+	var base: String = base_for(hero_id)
+	var frames: SpriteFrames = sprite_frames(base) if base != "" else null
+	if frames != null and frames.has_animation("idle"):
+		for i in frames.get_frame_count("idle"):
+			var texture: Texture2D = frames.get_frame_texture("idle", i)
+			if texture == null:
+				continue
+			var used: Rect2 = Rect2(texture.get_image().get_used_rect())
+			bounds = used if bounds.size == Vector2.ZERO else bounds.merge(used)
+	_idle_bounds_cache[hero_id] = bounds
+	return bounds
+
+
+## Maior escala que mantem o idle INTEIRO dentro da caixa com margem de
+## seguranca dos dois lados. Escala inteira sempre que couber (pixel
+## uniforme); caixa menor que o corpo em 1x usa a fracao exata do
+## encaixe -- encolher um pouco e melhor que cortar cabeca/espada.
+static func fit_scale(hero_id: String, box: Vector2,
+		margin: float = 6.0) -> float:
+	var bounds: Rect2 = idle_bounds(hero_id)
+	if bounds.size.x <= 0.0 or bounds.size.y <= 0.0:
+		return 1.0
+	var avail: Vector2 = Vector2(maxf(8.0, box.x - margin * 2.0),
+		maxf(8.0, box.y - margin * 2.0))
+	var exact: float = minf(avail.x / bounds.size.x,
+		avail.y / bounds.size.y)
+	if exact >= 1.0:
+		return float(maxi(1, int(floor(exact))))
+	return exact
+
+
+## Retangulo onde o idle e desenhado dentro da caixa (centrado na
+## horizontal, pes encostados embaixo com a margem). E a prova de
+## nao-corte: este retangulo sempre cabe na caixa com margem.
+static func fit_rect(hero_id: String, box: Vector2,
+		margin: float = 6.0) -> Rect2:
+	var bounds: Rect2 = idle_bounds(hero_id)
+	var s: float = fit_scale(hero_id, box, margin)
+	var drawn: Vector2 = bounds.size * s
+	return Rect2(Vector2((box.x - drawn.x) * 0.5, box.y - margin - drawn.y),
+		drawn)

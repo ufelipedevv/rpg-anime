@@ -1,8 +1,8 @@
-# RPG ANIME — Lendas em Turnos (v1.5)
+# RPG ANIME — Lendas em Turnos (v1.6)
 
 Jogo de fã **gratuito, sem monetização**, nomes fictícios. Godot **4.3.stable**
 (as skills instaladas miram 4.7/4.8 — aqui não se usa sintaxe/API mais nova).
-Publicado em https://ufelipedevv.github.io/rpg-anime/?v=1.5
+Publicado (v1.6) em https://ufelipedevv.github.io/rpg-anime/?v=1.6 — publicado por ordem do Felipe em 28/12/2026, aguardando veredito dele jogando.
 
 História básica, como o Felipe pediu: heróis de vários mundos reunidos numa
 arena contra chefões cada vez mais fortes. Monte a equipe, fique forte e suba.
@@ -14,6 +14,13 @@ assíncrona com amigos, co-op) sem refazer a base — online **não** entra agor
 > ("Padroniza") e o lote com os outros 23 personagens no mesmo dia
 > ("Integra tudo e tente fazer o melhor jogo de turnos"). VFX foi isentado
 > de aprovação prévia.
+
+## O que mudou na v1.6
+- Selecao nova: roster vertical rolavel + preview grande, sprite fit sem corte.
+- Torre infinita na UI: dificuldade nomeada, elite/chefao/marco, recompensas e retroativo uma vez.
+- Padding padrao de botoes (ui_kit) em tudo, principalmente batalha.
+- Ultimate cinematografica: letterbox, cut-in close-up, camera zoom/pan, dano so no impacto, trava de reentrada, toque comprime a sequencia.
+- Audio chiptune completo: trilha por tela, SFX por heroi/habilidade, sliders + mudo persistidos.
 
 ## O que mudou na v1.5 (correcoes do veredito do Felipe na v1.4)
 - Sprites dos 8 originais (Tetsu, Hana, Mira, Zara, Niko, Luna, Renzo,

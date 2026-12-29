@@ -39,6 +39,7 @@ var seed_value: int = 0
 var rng: RandomNumberGenerator = RandomNumberGenerator.new()
 var items: Dictionary = {} # item_id -> estoque restante (limitado por batalha)
 var enemy_mult: float = 1.0
+var enemy_mults: Array = [] # mult individual por slot inimigo (elite da Torre)
 var combo_player: int = 0
 var combo_enemy: int = 0
 var combo_best_player: int = 0
@@ -81,7 +82,12 @@ func _set_combo(team: String, value: int) -> void:
 
 
 ## options: {"enemy_mult": float, "player_stars": {hero_id: estrelas},
-##           "player_levels": {hero_id: nivel}, "enemy_level": int}
+##           "player_levels": {hero_id: nivel}, "enemy_level": int,
+##           "enemy_mults": [float por slot inimigo] (Torre Infinita:
+##           elite/chefão de marco mais forte que o andar; sem a opção,
+##           todos usam enemy_mult, como sempre),
+##           "enemy_elites": [bool por slot] (marca p/ UI destacar),
+##           "item_bonus": {item_id: estoque extra nesta batalha}}
 func setup(player_hero_ids: Array, enemy_hero_ids: Array, battle_seed: int,
 		options: Dictionary = {}) -> void:
 	seed_value = battle_seed
@@ -95,20 +101,32 @@ func setup(player_hero_ids: Array, enemy_hero_ids: Array, battle_seed: int,
 	combo_best_enemy = 0
 	round_number = 1
 	enemy_mult = float(options.get("enemy_mult", 1.0))
+	enemy_mults = (options.get("enemy_mults", []) as Array).duplicate()
+	var enemy_elites: Array = options.get("enemy_elites", [])
 	var player_stars: Dictionary = options.get("player_stars", {})
 	var player_levels: Dictionary = options.get("player_levels", {})
 	var enemy_level: int = int(options.get("enemy_level", 1))
 	items.clear()
 	for item_id in GameData.ITEM_ORDER:
 		items[String(item_id)] = int(GameData.ITEMS[item_id]["stock"])
+	var item_bonus: Dictionary = options.get("item_bonus", {})
+	for item_id in item_bonus.keys():
+		if items.has(String(item_id)):
+			items[String(item_id)] = int(items[String(item_id)]) \
+				+ maxi(0, int(item_bonus[item_id]))
 	for i in player_hero_ids.size():
 		var hero_id: String = String(player_hero_ids[i])
 		combatants.append(_make_combatant("player", i, hero_id,
 			GameData.star_multiplier(int(player_stars.get(hero_id, 0))),
 			int(player_levels.get(hero_id, 1))))
 	for i in enemy_hero_ids.size():
-		combatants.append(_make_combatant("enemy", i, String(enemy_hero_ids[i]),
-			enemy_mult, enemy_level))
+		var slot_mult: float = enemy_mult
+		if i < enemy_mults.size():
+			slot_mult = float(enemy_mults[i])
+		var enemy: Dictionary = _make_combatant("enemy", i,
+			String(enemy_hero_ids[i]), slot_mult, enemy_level)
+		enemy["elite"] = i < enemy_elites.size() and bool(enemy_elites[i])
+		combatants.append(enemy)
 	queue = _sorted_alive_uids()
 	_advance_to_next()
 
@@ -145,6 +163,7 @@ func _make_combatant(team: String, slot: int, hero_id: String,
 		"defending": false,
 		"alive": true,
 		"boss": bool(hero.get("boss", false)),
+		"elite": false, # Torre Infinita: mini-elite/chefão de marco
 		"scale": float(hero.get("scale", 1.0)),
 		"phase2": false,
 	}
@@ -719,6 +738,7 @@ func to_dict() -> Dictionary:
 		"version": 4,
 		"items": items.duplicate(),
 		"enemy_mult": enemy_mult,
+		"enemy_mults": enemy_mults.duplicate(),
 		"seed": seed_value,
 		"rng_state": str(rng.state), # string: int64 não cabe exato em JSON number
 		"combatants": combatants.duplicate(true),
@@ -739,6 +759,7 @@ func from_dict(data: Dictionary) -> bool:
 		return false
 	items = (data.get("items", {}) as Dictionary).duplicate()
 	enemy_mult = float(data.get("enemy_mult", 1.0))
+	enemy_mults = (data.get("enemy_mults", []) as Array).duplicate()
 	seed_value = int(data.get("seed", 0))
 	rng.seed = seed_value
 	rng.state = int(String(data.get("rng_state", "0")))
@@ -754,6 +775,8 @@ func from_dict(data: Dictionary) -> bool:
 			c["element"] = GameData.element_of(String(c.get("hero_id", "")))
 		if not c.has("status_signature"):
 			c["status_signature"] = GameData.status_of(String(c.get("hero_id", "")))
+		if not c.has("elite"):
+			c["elite"] = false
 	queue = (data.get("queue", []) as Array).duplicate()
 	current_uid = String(data.get("current_uid", ""))
 	round_number = int(data.get("round_number", 1))

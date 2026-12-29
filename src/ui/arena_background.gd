@@ -279,7 +279,9 @@ func _draw_neo_frame(w: float, h: float) -> void:
 		var sy: float = 1.0 if corner.y < h * 0.5 else -1.0
 		for step_i in 3:
 			var off: float = float(step_i) * 12.0
-			var len_s: float = 60.0 - off
+			# Ornamento curto (reauditoria v1.6): nao invade a margem
+			# segura dos titulos (x >= 64) nem o botao de tela cheia.
+			var len_s: float = 46.0 - off
 			PixelKit.px_rect(self, Rect2(
 				corner + Vector2(minf(0.0, sx * len_s) + sx * off * 0.0,
 					sy * off - (4.0 if sy < 0 else 0.0)),

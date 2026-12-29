@@ -19,6 +19,14 @@ var _flip: bool = false
 var _info: Dictionary = {}
 var display_scale: float = 1.0 # batalha: frente 1.0, fileira de tras 0.85
 var silhouette: bool = false # colecao: heroi que o jogador ainda nao tem
+## v1.6 (queixa do Felipe: personagem cortado no card): encaixa o idle
+## INTEIRO na caixa do controle, com margem, em vez de escala fixa que
+## estourava a caixa e o clip cortava cabeca/espada. Usado na selecao
+## (roster + preview grande), cartas e miniaturas. Batalha nao usa:
+## la o corpo pode passar da caixa (golpe) sem clip.
+var fit_to_box: bool = false
+var fit_margin: float = 6.0
+var _current_scale: float = 3.0 # escala real aplicada no slot
 var _lunge_offset: float = 0.0:
 	set(value):
 		_lunge_offset = value
@@ -110,7 +118,11 @@ func _layout() -> void:
 		return
 	if _info.is_empty():
 		return
+	if fit_to_box:
+		_layout_fit()
+		return
 	var scale_factor: float = HeroSprites.integer_scale(_info, display_scale) # v1.4 escala inteira
+	_current_scale = scale_factor
 	animation_slot.scale = Vector2.ONE * scale_factor
 	# Posicao = ponto do eixo MUGEN; pes do idle ficam idle_base*escala
 	# abaixo do eixo, entao o eixo sobe isso para os pes tocarem o chao.
@@ -120,17 +132,57 @@ func _layout() -> void:
 	aura.position = Vector2(size.x * _anchor_x(), feet_y - 4.0)
 
 
+## Encaixe sem corte (v1.6): escala = maior inteira que cabe (fração só
+## se a caixa for menor que o corpo em 1x), corpo centrado e pés na
+## margem de baixo. O eixo MUGEN dentro do retângulo do idle decide a
+## posição do slot; espelhado, o eixo espelha junto.
+func _layout_fit() -> void:
+	var hero_id: String = String(_hero.get("id", ""))
+	var bounds: Rect2 = HeroSprites.idle_bounds(hero_id)
+	if bounds.size.x <= 0.0:
+		return
+	var s: float = HeroSprites.fit_scale(hero_id, size, fit_margin)
+	_current_scale = s
+	animation_slot.scale = Vector2.ONE * s
+	var rect: Rect2 = HeroSprites.fit_rect(hero_id, size, fit_margin)
+	var axis_arr: Array = _info.get("axis", [0, 0])
+	var axis_in_bounds: Vector2 = Vector2(float(axis_arr[0]),
+		float(axis_arr[1])) - bounds.position
+	if _flip:
+		axis_in_bounds.x = bounds.size.x - axis_in_bounds.x
+	animation_slot.position = rect.position + axis_in_bounds * s \
+		+ Vector2(_lunge_offset, 0)
+	aura.position = Vector2(size.x * 0.5, size.y - fit_margin - 2.0)
+
+
+## Retângulo do idle desenhado (prova de não-corte para teste/captura).
+func drawn_idle_rect() -> Rect2:
+	if fit_to_box:
+		return HeroSprites.fit_rect(String(_hero.get("id", "")), size,
+			fit_margin)
+	var bounds: Rect2 = HeroSprites.idle_bounds(String(_hero.get("id", "")))
+	var axis_arr: Array = _info.get("axis", [0, 0])
+	var axis_in_bounds: Vector2 = Vector2(float(axis_arr[0]),
+		float(axis_arr[1])) - bounds.position
+	if _flip:
+		axis_in_bounds.x = bounds.size.x - axis_in_bounds.x
+	return Rect2(animation_slot.position - axis_in_bounds * _current_scale,
+		bounds.size * _current_scale)
+
+
 func _draw() -> void:
 	if _info.is_empty() or (_shadow != null and _shadow.visible):
 		return # a sombra desenha o proprio chao/anel
-	var center: Vector2 = Vector2(size.x * _anchor_x(),
-		size.y - GROUND_MARGIN * display_scale + 3.0)
-	PixelKit.px_disc(self, center, 70.0 * display_scale, Color(0, 0, 0, 0.42), 0.26)
+	var ground_scale: float = _current_scale / 3.0 if fit_to_box \
+		else display_scale
+	var center: Vector2 = Vector2(size.x * (0.5 if fit_to_box else _anchor_x()),
+		size.y - (fit_margin if fit_to_box else GROUND_MARGIN * display_scale) + 3.0)
+	PixelKit.px_disc(self, center, 70.0 * ground_scale, Color(0, 0, 0, 0.42), 0.26)
 	var rarity: String = String(_hero.get("rarity", "comum"))
 	var ring_color: Color = Color.html(String(
 		GameData.RARITIES.get(rarity, {}).get("color", "#9aa0a6")))
 	ring_color.a = 0.55
-	PixelKit.px_ring(self, center, 72.0 * display_scale, ring_color, 5.0, 0.26)
+	PixelKit.px_ring(self, center, 72.0 * ground_scale, ring_color, 5.0, 0.26)
 
 
 func _setup_aura() -> void:
@@ -214,7 +266,27 @@ func lunge(direction: float, distance: float = 54.0, duration: float = 0.34) -> 
 		.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN_OUT)
 
 
+## Pes em coordenadas do PAI (arena), sem transform de camera: e o
+## sistema de coordenadas do VFX (v1.6, camera da ultimate escala
+## arena+VFX juntos; posicao global contaria a camera duas vezes).
+func feet_local() -> Vector2:
+	if fit_to_box:
+		return position + Vector2(size.x * 0.5 + _lunge_offset,
+			size.y - fit_margin)
+	return position + Vector2(size.x * _anchor_x() + _lunge_offset,
+		size.y - GROUND_MARGIN * display_scale)
+
+
+func axis_local() -> Vector2:
+	if animation_slot == null:
+		return feet_local()
+	return position + animation_slot.position
+
+
 func feet_global() -> Vector2:
+	if fit_to_box:
+		return global_position + Vector2(size.x * 0.5 + _lunge_offset,
+			size.y - fit_margin)
 	return global_position + Vector2(size.x * _anchor_x() + _lunge_offset,
 		size.y - GROUND_MARGIN * display_scale)
 
@@ -244,8 +316,8 @@ func anticipation(crouch: bool, duration: float = 0.14) -> void:
 		return
 	var tween: Tween = create_tween()
 	var target: Vector2 = Vector2(1.06, 0.92) if crouch else Vector2(0.96, 1.05)
-	# Escala relativa ao tamanho de exibicao atual do slot.
-	var base_scale: float = float(_info.get("scale", 1.0)) * display_scale
+	# Escala relativa ao tamanho REAL atual do slot (inteira/fit).
+	var base_scale: float = _current_scale
 	tween.tween_property(animation_slot, "scale",
 		Vector2(base_scale * target.x, base_scale * target.y), duration) \
 		.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
@@ -284,7 +356,7 @@ func axis() -> Vector2:
 
 
 func sprite_scale() -> float:
-	return float(_info.get("scale", 1.0)) * display_scale
+	return _current_scale
 
 
 func is_flipped() -> bool:

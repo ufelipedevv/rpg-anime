@@ -62,6 +62,8 @@ func _ready() -> void:
 		label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
 		label.add_theme_constant_override("outline_size", 8)
+		# Tag + numero em duas linhas sem sobrepor (reauditoria v1.6).
+		label.add_theme_constant_override("line_spacing", 8)
 		if PixelFont.display() != null:
 			label.add_theme_font_override("font", PixelFont.display())
 		add_child(label)
@@ -253,7 +255,7 @@ func damage_number(pos: Vector2, amount: int, crit: bool,
 		+ (("%d!" % amount) if crit else str(amount))
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	label.add_theme_font_size_override("font_size",
-		40 if crit else (32 if tag != "" else 24))
+		32 if crit else (24 if tag != "" else 26))
 	label.add_theme_color_override("font_color",
 		Color.html("#ffd23f") if crit else (tag_color if tag != "" else Color(1, 1, 1)))
 	slot["pos"] = pos + Vector2(_rng.randf_range(-14.0, 14.0), -10.0)
@@ -265,7 +267,7 @@ func damage_number(pos: Vector2, amount: int, crit: bool,
 	slot["life"] = 0.85
 	slot["max_life"] = 0.85
 	label.pivot_offset = label.size * 0.5
-	label.scale = Vector2.ONE * (1.55 if crit else 1.3)
+	label.scale = Vector2.ONE * (1.25 if crit else 1.0)
 
 
 func flash(color: Color, alpha: float, strong: bool = false) -> void:
@@ -572,7 +574,7 @@ func show_cutin(frames: SpriteFrames, axis: Vector2, sprite_scale: float,
 	_cutin_sprite.visible = true
 	_cutin_sprite.sprite_frames = frames
 	_cutin_sprite.offset = -axis
-	_cutin_sprite.scale = Vector2.ONE * float(maxi(1, int(round(sprite_scale))) * 2) # inteiro (v1.4)
+	_cutin_sprite.scale = Vector2.ONE * float(maxi(1, int(round(sprite_scale))) * 3) # close-up (v1.6)
 	# Padrao pixel denso (v1.3): sprite grosso suaviza, denso fica nitido.
 	_cutin_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST # v1.4: sem borrao
 	_cutin_sprite.flip_h = flip
@@ -580,6 +582,8 @@ func show_cutin(frames: SpriteFrames, axis: Vector2, sprite_scale: float,
 	if frames != null and frames.has_animation("ultimate"):
 		_cutin_sprite.play("ultimate")
 	_cutin_title.text = technique.to_upper()
+	_cutin_title.add_theme_font_size_override("font_size",
+		32 if technique.length() <= 18 else 24)
 	_cutin_subtitle.text = hero_name
 	_cutin_subtitle.add_theme_color_override("font_color", color)
 	_update_cutin(0.0)
@@ -701,6 +705,16 @@ func float_text(pos: Vector2, text: String, color: Color, font_size: int = 28) -
 	_float_text(pos, text, color, font_size)
 
 
+## Camera da ultimate (v1.6) escala arena+VFX; o cut-in compensa a
+## transformacao p/ continuar em coordenadas de tela (splash legivel).
+func set_camera_counter(zoom: float, parent_pos: Vector2, center: Vector2) -> void:
+	if _cutin_root == null:
+		return
+	_cutin_root.pivot_offset = center
+	_cutin_root.scale = Vector2.ONE / maxf(zoom, 0.01)
+	_cutin_root.position = -parent_pos / maxf(zoom, 0.01)
+
+
 func cutin_active() -> bool:
 	return not _cutin.is_empty()
 
@@ -726,17 +740,17 @@ func _update_cutin(delta: float) -> void:
 	_cutin_dim.position = Vector2.ZERO
 	_cutin_dim.size = view
 	var flip: bool = bool(_cutin["flip"])
-	var sprite_x: float = lerpf(-260.0, view.x * 0.30, k)
+	var sprite_x: float = lerpf(-340.0, view.x * 0.27, k)
 	if flip:
 		sprite_x = view.x - sprite_x
-	_cutin_sprite.position = Vector2(sprite_x, view.y * 0.86)
+	_cutin_sprite.position = Vector2(sprite_x, view.y * 0.94)
 	if _cutin_shadow != null and _cutin_shadow.visible:
 		_cutin_shadow.position = Vector2(sprite_x - 280.0, view.y * 0.86 - 520.0)
-	_cutin_band.position = Vector2(0, view.y * 0.60)
-	_cutin_band.size = Vector2(view.x * k, 128)
-	_cutin_title.position = Vector2(view.x * 0.44, view.y * 0.615)
+	_cutin_band.position = Vector2(0, view.y * 0.68)
+	_cutin_band.size = Vector2(view.x * k, 112)
+	_cutin_title.position = Vector2(view.x * 0.42, view.y * 0.695)
 	_cutin_title.modulate.a = k
-	_cutin_subtitle.position = Vector2(view.x * 0.44 + 4, view.y * 0.615 + 66)
+	_cutin_subtitle.position = Vector2(view.x * 0.42 + 4, view.y * 0.695 + 58)
 	_cutin_subtitle.modulate.a = k
 	_cutin_hint.position = Vector2(view.x - 230.0, view.y - 44.0)
 	_cutin_hint.modulate.a = k * 0.9

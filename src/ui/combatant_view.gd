@@ -12,10 +12,11 @@ const UiKit = preload("res://src/ui/ui_kit.gd")
 const PixelKit = preload("res://src/ui/pixel_kit.gd")
 const PlaceholderScene: PackedScene = preload("res://scenes/hero_placeholder.tscn")
 
-const VIEW_W: float = 252.0
+const VIEW_W: float = 214.0
 const VIEW_H: float = 342.0
 const ARROW_ZONE: float = 34.0
-const PLATE_H: float = 88.0
+const PLATE_H: float = 96.0 # nome+HP+energia inteiros (energia nao fica sob o FRACO)
+const NAME_AVAIL_W: float = 134.0 # largura util do nome na placa de 208
 
 var uid: String = ""
 var hero_id: String = ""
@@ -33,6 +34,11 @@ var _energy_bar: Control
 var _tag_label: Label # "ALVO" / "DEFESA" / "CAÍDO"
 var _status_row: HBoxContainer # chips de status ativo (v0.4)
 var _shield_active: bool = false
+var _is_elite: bool = false # Torre Infinita: mini-elite/chefao de marco
+var _elite_label: Label = null
+var _weak_chip: PanelContainer = null
+var _plate_visible: bool = true
+var _plate_h: float = PLATE_H
 var _hero_home_pos: Vector2 = Vector2.ZERO # posicao original do corpo (v1.1)
 var _approach_tween: Tween = null
 var _moved: bool = false
@@ -48,6 +54,7 @@ func setup(combatant: Dictionary, display_scale: float) -> void:
 	uid = String(combatant["uid"])
 	hero_id = String(combatant["hero_id"])
 	is_enemy = String(combatant["team"]) == "enemy"
+	_is_elite = bool(combatant.get("elite", false))
 	var hero: Dictionary = GameData.get_hero(hero_id)
 	# Sprite grande ancorado nos pés (placeholder aprovado).
 	_hero_node = PlaceholderScene.instantiate()
@@ -62,9 +69,12 @@ func setup(combatant: Dictionary, display_scale: float) -> void:
 	# Placa: nome + classe, HP e energia com número dentro.
 	# Painel de status neo-fantasy: retrato a esquerda, nome + icone de
 	# elemento, HP segmentado inclinado e carga de ultimate.
-	_plate = UiKit.panel(Color(0.02, 0.045, 0.09, 0.92), UiKit.rarity_color(String(hero["rarity"])), 2, 8, 7, 5)
-	_plate.position = Vector2((VIEW_W - 246.0) * 0.5, ARROW_ZONE)
-	_plate.size = Vector2(246, PLATE_H)
+	# Elite: placa mais alta com faixa ELITE dentro dela (reauditoria
+	# v1.6) -- selo flutuante cobria o FRACO do vizinho de tras.
+	_plate_h = PLATE_H + 42.0 if _is_elite else PLATE_H # faixa ELITE + nome + HP + energia
+	_plate = UiKit.panel(Color(0.02, 0.045, 0.09, 0.92), UiKit.rarity_color(String(hero["rarity"])), 2, 8, 6, 5)
+	_plate.position = Vector2((VIEW_W - 208.0) * 0.5, ARROW_ZONE)
+	_plate.size = Vector2(208, _plate_h)
 	_plate.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_plate)
 	var plate_row: HBoxContainer = HBoxContainer.new()
@@ -72,7 +82,7 @@ func setup(combatant: Dictionary, display_scale: float) -> void:
 	plate_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_plate.add_child(plate_row)
 	var plate_portrait: PanelContainer = UiKit.portrait_frame(
-		String(combatant["hero_id"]), 38, is_enemy)
+		String(combatant["hero_id"]), 26, is_enemy)
 	plate_portrait.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	plate_row.add_child(plate_portrait)
 	var box: VBoxContainer = VBoxContainer.new()
@@ -81,13 +91,21 @@ func setup(combatant: Dictionary, display_scale: float) -> void:
 	box.alignment = BoxContainer.ALIGNMENT_CENTER
 	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	plate_row.add_child(box)
+	if _is_elite:
+		_elite_label = UiKit.label("★ ELITE", 15, Color.html("#ffb02e"), 4, true)
+		_elite_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		box.add_child(_elite_label)
 	var name_row: HBoxContainer = HBoxContainer.new()
 	name_row.add_theme_constant_override("separation", 8)
 	name_row.alignment = BoxContainer.ALIGNMENT_CENTER
 	name_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	box.add_child(name_row)
+	# Nome maior a pedido do Felipe (28/12): 15 -> 17 (21 -> 23px).
+	# Nome longo (Gokun Negro/Shinigami) encolhe so o necessario p/
+	# caber inteiro na placa, sem cortar nem empurrar HP/energia.
 	_name_label = UiKit.label("%s · Nv %d" % [GameData.short_name(hero_id),
 		int(combatant.get("level", 1))], 17, Color.WHITE, 3, false)
+	_fit_name_label()
 	_name_label.clip_text = true
 	_name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -98,10 +116,10 @@ func setup(combatant: Dictionary, display_scale: float) -> void:
 		UiKit.element_color(String(combatant.get("element",
 			hero.get("element", "terra")))), 24, 13))
 	_hp_bar = UiKit.stat_bar(int(combatant["hp"]), int(combatant["max_hp"]),
-		UiKit.hp_color(1.0), 20.0, "", 13)
+		UiKit.hp_color(1.0), 22.0, "", 13)
 	box.add_child(_hp_bar)
 	_energy_bar = UiKit.stat_bar(int(combatant["energy"]), 100,
-		Color.html("#3fa7ff"), 16.0, "", 12)
+		Color.html("#3fa7ff"), 20.0, "", 12)
 	box.add_child(_energy_bar)
 	# Fraqueza legivel num relance (v1.4): elemento que bate neste.
 	var my_element: String = String(combatant.get("element",
@@ -111,21 +129,27 @@ func setup(combatant: Dictionary, display_scale: float) -> void:
 		if String(GameData.ELEMENTS[element_id].get("beats", "")) == my_element:
 			weak_to = String(element_id)
 	if weak_to != "":
-		var weak_chip: PanelContainer = UiKit.panel(
+		_weak_chip = UiKit.panel(
 			Color(0.10, 0.03, 0.03, 0.92),
-			UiKit.element_color(weak_to), 2, 0, 6, 2)
-		weak_chip.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		weak_chip.position = Vector2(VIEW_W - 156, ARROW_ZONE + PLATE_H + 3.0)
-		weak_chip.size = Vector2(150, 28)
-		add_child(weak_chip)
+			UiKit.element_color(weak_to), 2, 0, 2, 2)
+		_weak_chip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_weak_chip.position = Vector2((VIEW_W - 174.0) * 0.5,
+			ARROW_ZONE + _plate_h + 2.0)
+		_weak_chip.size = Vector2(174, 24)
+		add_child(_weak_chip)
+		# Piso display 16 (v1.5): sem override de 14px.
 		var weak_label: Label = UiKit.label("FRACO: " + GameData.element_name(weak_to).to_upper(),
-			12, Color.WHITE, 3, true)
+			14, Color.WHITE, 3, true)
 		weak_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		weak_chip.add_child(weak_label)
+		weak_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		weak_label.custom_minimum_size = Vector2(0, 0)
+		_weak_chip.add_child(weak_label)
 	_status_row = HBoxContainer.new()
 	_status_row.alignment = BoxContainer.ALIGNMENT_CENTER
 	_status_row.add_theme_constant_override("separation", 5)
-	_status_row.position = Vector2(0, ARROW_ZONE + PLATE_H + 3.0)
+	# Status ABAIXO do chip FRACO (antes os dois dividiam a mesma
+	# faixa e QUEIMA/ATORDOADO cobriam o FRACO no impacto).
+	_status_row.position = Vector2(0, ARROW_ZONE + _plate_h + 29.0)
 	_status_row.size = Vector2(VIEW_W, 22)
 	_status_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_status_row)
@@ -134,8 +158,40 @@ func setup(combatant: Dictionary, display_scale: float) -> void:
 	_tag_label.size = Vector2(VIEW_W - 12, 24)
 	_tag_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	add_child(_tag_label)
+	# (Faixa ELITE dentro da placa, ver setup acima; anel laranja no
+	# chao e borda laranja completam o destaque do mini-elite.)
 	mouse_filter = Control.MOUSE_FILTER_STOP if is_enemy else Control.MOUSE_FILTER_IGNORE
 	update_state(combatant, false, false, false, "")
+
+
+## Encolhe a fonte do nome (17 -> minimo 12) ate o texto caber
+## inteiro em NAME_AVAIL_W; nome curto fica no tamanho novo maior.
+func _fit_name_label() -> void:
+	var font: Font = _name_label.get_theme_font("font")
+	if font == null:
+		return
+	var req: int = 17
+	while req > 12 and font.get_string_size(_name_label.text,
+			HORIZONTAL_ALIGNMENT_LEFT, -1,
+			UiKit.pixel_size(req, false)).x > NAME_AVAIL_W:
+		req -= 1
+	_name_label.add_theme_font_size_override("font_size",
+		UiKit.pixel_size(req, false))
+
+
+## Cinematografica da ultimate: placa/FRACO/status/tag somem junto
+## com o HUD normal (reauditoria v1.6); corpo e aneis do chao ficam.
+func set_plate_visible(shown: bool) -> void:
+	_plate_visible = shown
+	if _plate != null:
+		_plate.visible = shown
+	if _weak_chip != null:
+		_weak_chip.visible = shown
+	if _status_row != null:
+		_status_row.visible = shown
+	if _tag_label != null:
+		_tag_label.visible = shown
+	queue_redraw()
 
 
 func set_tappable(tappable: bool) -> void:
@@ -159,9 +215,10 @@ func update_state(c: Dictionary, is_current: bool, is_target: bool,
 	var hp: int = int(c["hp"])
 	var max_hp: int = int(c["max_hp"])
 	var energy: int = int(c["energy"])
+	# HP de 4 digitos (elite/chefao) sem o prefixo p/ nao truncar.
 	UiKit.set_stat_bar(_hp_bar, hp, max_hp,
 		UiKit.hp_color(float(hp) / float(maxi(1, max_hp))),
-		"HP %d/%d" % [hp, max_hp])
+		("%d/%d" if max_hp >= 1000 else "HP %d/%d") % [hp, max_hp])
 	# Carga de ultimate rosa -> dourado (referencia), azul enquanto carrega.
 	var energy_fill: Color = UiKit.GOLD if energy >= 100 else \
 		Color.html("#ff4a9a").lerp(Color.html("#3fa7ff"), 1.0 - float(energy) / 100.0)
@@ -169,22 +226,24 @@ func update_state(c: Dictionary, is_current: bool, is_target: bool,
 		"ULT PRONTO!" if energy >= 100 else "%d" % energy)
 	# Placa dourada e maior destaque em quem age agora.
 	var hero: Dictionary = GameData.get_hero(hero_id)
-	var border: Color = UiKit.GOLD if _is_current else UiKit.rarity_color(String(hero["rarity"]))
+	var border: Color = UiKit.GOLD if _is_current else (
+		Color.html("#ff8a2e") if _is_elite
+		else UiKit.rarity_color(String(hero["rarity"])))
 	if _is_target:
 		border = Color.html("#ff4a4a")
 	_plate.add_theme_stylebox_override("panel", UiKit.panel_style(
 		Color(0.16, 0.11, 0.02, 0.94) if _is_current else Color(0.02, 0.045, 0.09, 0.92),
-		border, 3 if (_is_current or _is_target) else 2, 8, 7, 5))
+		border, 3 if (_is_current or _is_target or _is_elite) else 2, 8, 6, 5))
 	_name_label.add_theme_color_override("font_color",
 		UiKit.GOLD if _is_current else (Color(0.65, 0.65, 0.72) if not _alive else Color.WHITE))
 	if not _alive:
 		_tag_label.text = "CAÍDO"
 		_tag_label.add_theme_color_override("font_color", Color(0.75, 0.75, 0.82))
 	elif _is_current:
-		_tag_label.text = "▼ SUA VEZ" if not is_enemy else "▼ AGINDO"
+		_tag_label.text = "SUA VEZ" if not is_enemy else "AGINDO"
 		_tag_label.add_theme_color_override("font_color", UiKit.GOLD)
 	elif _is_target:
-		_tag_label.text = "◎ ALVO"
+		_tag_label.text = "ALVO"
 		_tag_label.add_theme_color_override("font_color", Color.html("#ff5a5a"))
 	elif bool(c["defending"]):
 		_tag_label.text = "⛨ DEFESA"
@@ -200,7 +259,7 @@ func update_state(c: Dictionary, is_current: bool, is_target: bool,
 			_hero_node.play_anim("victory")
 	_refresh_status_chips(c)
 	modulate = Color(0.72, 0.72, 0.8) if not _alive else Color.WHITE
-	set_process(_is_current or _is_target or _shield_active)
+	set_process(_is_current or _is_target or _shield_active or _is_elite)
 	queue_redraw()
 
 
@@ -243,8 +302,39 @@ func _feet() -> Vector2:
 	return Vector2(VIEW_W * (0.40 if is_enemy else 0.5), VIEW_H - 14.0)
 
 
+func _draw_turn_markers(feet: Vector2) -> void:
+	# Seta grande quicando sobre a placa + chevrons laterais.
+	var bounce: float = sin(_t * 5.0) * 5.0
+	var cx: float = VIEW_W - 34.0 # fora da tag SUA VEZ/ALVO (esquerda)
+	var top: float = 2.0 + bounce
+	var arrow: PackedVector2Array = PackedVector2Array([
+		Vector2(cx - 17, top), Vector2(cx + 17, top),
+		Vector2(cx + 17, top + 13), Vector2(cx + 26, top + 13),
+		Vector2(cx, top + 32), Vector2(cx - 26, top + 13),
+		Vector2(cx - 17, top + 13)])
+	PixelKit.px_polygon(self, arrow, UiKit.GOLD)
+	PixelKit.px_polyline(self, arrow + PackedVector2Array([arrow[0]]),
+		Color(0.25, 0.16, 0.0), 4.0)
+	# Chevrons laterais apontando para o corpo (turno ativo).
+	for side in [-1.0, 1.0]:
+		var chev_x: float = feet.x + side * (92.0 + 6.0 * sin(_t * 5.0))
+		var chev_y: float = feet.y - 96.0
+		var chev: PackedVector2Array = PackedVector2Array([
+			Vector2(chev_x, chev_y - 18.0),
+			Vector2(chev_x - side * 16.0, chev_y),
+			Vector2(chev_x, chev_y + 18.0)])
+		PixelKit.px_polyline(self, chev, UiKit.GOLD, 8.0)
+
+
 func _draw() -> void:
 	var feet: Vector2 = _feet()
+	if _is_elite and _alive:
+		# Anel laranja de elite no chao, pulsante devagar.
+		var elite_pulse: float = 1.0 + 0.04 * sin(_t * 3.2)
+		PixelKit.px_ring(self, feet + Vector2(0, 3), 88.0 * elite_pulse,
+			Color.html("#ff8a2e"), 6.0, 0.26)
+		PixelKit.px_ring(self, feet + Vector2(0, 3), 100.0 * elite_pulse,
+			Color(1.0, 0.54, 0.18, 0.45), 4.0, 0.26)
 	if _is_current:
 		# Anel dourado pulsante no chão.
 		var pulse: float = 1.0 + 0.07 * sin(_t * 5.0)
@@ -252,27 +342,10 @@ func _draw() -> void:
 			UiKit.GOLD, 6.0, 0.26)
 		PixelKit.px_ring(self, feet + Vector2(0, 3), 96.0 * pulse,
 			Color(UiKit.GOLD.r, UiKit.GOLD.g, UiKit.GOLD.b, 0.45), 4.0, 0.26)
-		# Seta grande quicando sobre a placa: "é a vez dele".
-		var bounce: float = sin(_t * 5.0) * 5.0
-		var cx: float = VIEW_W * 0.5
-		var top: float = 2.0 + bounce
-		var arrow: PackedVector2Array = PackedVector2Array([
-			Vector2(cx - 17, top), Vector2(cx + 17, top),
-			Vector2(cx + 17, top + 13), Vector2(cx + 26, top + 13),
-			Vector2(cx, top + 32), Vector2(cx - 26, top + 13),
-			Vector2(cx - 17, top + 13)])
-		PixelKit.px_polygon(self, arrow, UiKit.GOLD)
-		PixelKit.px_polyline(self, arrow + PackedVector2Array([arrow[0]]),
-			Color(0.25, 0.16, 0.0), 4.0)
-		# Chevrons laterais apontando para o corpo (turno ativo).
-		for side in [-1.0, 1.0]:
-			var chev_x: float = feet.x + side * (92.0 + 6.0 * sin(_t * 5.0))
-			var chev_y: float = feet.y - 96.0
-			var chev: PackedVector2Array = PackedVector2Array([
-				Vector2(chev_x, chev_y - 18.0),
-				Vector2(chev_x - side * 16.0, chev_y),
-				Vector2(chev_x, chev_y + 18.0)])
-			PixelKit.px_polyline(self, chev, UiKit.GOLD, 8.0)
+		if not _plate_visible:
+			pass # cinematografica: sem seta/chevrons sobre o corpo
+		else:
+			_draw_turn_markers(feet)
 	if _shield_active and _alive:
 		# Bolha do escudo ao redor do corpo (v0.4).
 		var bubble_center: Vector2 = Vector2(feet.x, feet.y - 92.0)
@@ -287,8 +360,10 @@ func _draw() -> void:
 		var pulse2: float = 1.0 + 0.05 * sin(_t * 6.0)
 		PixelKit.px_ring(self, feet + Vector2(0, 3), 78.0 * pulse2,
 			Color.html("#ff4a4a"), 6.0, 0.26)
-		var rect: Rect2 = Rect2(30, ARROW_ZONE + PLATE_H + 16,
-			VIEW_W - 60, VIEW_H - ARROW_ZONE - PLATE_H - 26)
+		if not _plate_visible:
+			return # cinematografica: so o anel do chao fica
+		var rect: Rect2 = Rect2(30, ARROW_ZONE + _plate_h + 16,
+			VIEW_W - 60, VIEW_H - ARROW_ZONE - _plate_h - 26)
 		var grow: float = 3.0 * sin(_t * 6.0)
 		rect = rect.grow(grow)
 		var corner: float = 30.0
@@ -317,8 +392,10 @@ func _draw() -> void:
 ## O CORPO avanca ate perto do alvo (a placa fica na formacao, legivel) e
 ## volta suavemente a posicao original registrada. Posicoes dinamicas:
 ## tudo calculado dos pes atuais de atacante e alvo, sem coordenada fixa.
+## Coordenadas da ARENA (pai), nao da tela: com a camera da ultimate
+## (v1.6) arena+VFX escalam juntos e tudo continua alinhado.
 func hero_home_feet_global() -> Vector2:
-	return global_position + _hero_home_pos + Vector2(
+	return position + _hero_home_pos + Vector2(
 		_hero_node.size.x * (0.40 if is_enemy else 0.5),
 		_hero_node.size.y - 14.0 * _hero_node.display_scale)
 
@@ -379,7 +456,7 @@ func current_frame_texture() -> Texture2D:
 
 
 func axis_global() -> Vector2:
-	return _hero_node.axis_global()
+	return position + _hero_node.axis_local()
 
 
 # ------------------------------------------------- delegação p/ coreografia
@@ -404,11 +481,11 @@ func set_ult_ready(ready: bool) -> void:
 
 
 func feet_global() -> Vector2:
-	return _hero_node.feet_global()
+	return position + _hero_node.feet_local()
 
 
 func center_global() -> Vector2:
-	return _hero_node.center_global()
+	return feet_global() + Vector2(0, -95.0 * _hero_node.display_scale)
 
 
 func sprite_frames() -> SpriteFrames:

@@ -25,6 +25,26 @@ const GOLD: Color = Color(0.961, 0.725, 0.129) # #f5b921
 const CYAN: Color = Color(0.30, 0.85, 1.0)
 const ENERGY_BLUE: Color = Color(0.247, 0.655, 1.0)
 
+## PADDING PADRAO DE BOTAO (v1.6, pedido do Felipe: botoes
+## desproporcionais, principalmente os de batalha). UM padrao para
+## todos os botoes do jogo -- big/gold/tab e o conteudo interno dos
+## botoes de acao: respiro horizontal maior que o vertical, texto
+## nunca encosta na borda nem no acento segmentado da esquerda.
+## Quem montar botao novo usa estas constantes, nao numero solto.
+const BTN_PAD_X: float = 20.0 # respiro lateral do texto
+const BTN_PAD_Y: float = 10.0 # respiro vertical do texto
+const BTN_MIN_H: float = 56.0 # alvo de toque minimo (moto g05)
+const BTN_ACTION_H: float = 140.0 # altura unica dos botoes de batalha (reauditoria v1.6: tipo+tecnica+descricao inteiros, sem corte na base)
+
+
+## Aplica o padding padrao num stylebox de botao (todos os estados).
+static func apply_button_padding(style: StyleBoxFlat) -> StyleBoxFlat:
+	style.content_margin_left = BTN_PAD_X
+	style.content_margin_right = BTN_PAD_X
+	style.content_margin_top = BTN_PAD_Y
+	style.content_margin_bottom = BTN_PAD_Y
+	return style
+
 static var _portrait_cache: Dictionary = {}
 
 
@@ -107,12 +127,8 @@ static func big_button(text: String, base_color: Color, font_size: int = 24,
 	# fina brilhante (na referencia o botao e escuro, a cor mora na borda).
 	var dark_bg: Color = Color(0.020, 0.045, 0.090, 0.94).lerp(
 		Color(base_color.r, base_color.g, base_color.b, 0.94), 0.38)
-	var normal: StyleBoxFlat = panel_style(dark_bg,
-		base_color.lightened(0.30), 2, 10)
-	normal.content_margin_left = 10
-	normal.content_margin_right = 10
-	normal.content_margin_top = 8
-	normal.content_margin_bottom = 8
+	var normal: StyleBoxFlat = apply_button_padding(panel_style(dark_bg,
+		base_color.lightened(0.30), 2, 10))
 	var hover: StyleBoxFlat = normal.duplicate()
 	hover.bg_color = dark_bg.lightened(0.22)
 	hover.border_color = Color(1, 1, 1, 0.85)
@@ -269,7 +285,7 @@ class NeoBar:
 		l.add_theme_font_size_override("font_size", clampi(int(round(float(fs) * 0.90 / 8.0)) * 8, 16, 48))
 		l.add_theme_color_override("font_color", c)
 		l.add_theme_color_override("font_outline_color", Color(0.02, 0.02, 0.08, 0.95))
-		l.add_theme_constant_override("outline_size", 5)
+		l.add_theme_constant_override("outline_size", 3)
 		l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		return l
 
@@ -618,8 +634,8 @@ static func gold_button(text: String, font_size: int = 40,
 	button.add_theme_color_override("font_disabled_color", Color(0.05, 0.07, 0.22, 0.5))
 	button.add_theme_color_override("font_outline_color", Color(1, 0.92, 0.62, 0.9))
 	button.add_theme_constant_override("outline_size", 3)
-	var normal: StyleBoxFlat = panel_style(Color.html("#f2b63c"),
-		Color.html("#ffe9a8"), 3, 14, 18, 8)
+	var normal: StyleBoxFlat = apply_button_padding(panel_style(
+		Color.html("#f2b63c"), Color.html("#ffe9a8"), 3, 14))
 	normal.shadow_color = Color(0, 0, 0, 0.60)
 	normal.shadow_size = 1
 	normal.shadow_offset = Vector2(5, 5)
@@ -669,10 +685,12 @@ static func tab_button(icon: String, text: String, active: bool) -> Button:
 	button.add_theme_color_override("font_outline_color",
 		Color(1, 0.92, 0.62, 0.8) if active else Color(0.02, 0.02, 0.08, 0.9))
 	button.add_theme_constant_override("outline_size", 3)
-	var normal: StyleBoxFlat = panel_style(
+	var normal: StyleBoxFlat = apply_button_padding(panel_style(
 		Color.html("#f2b63c") if active else Color(0.016, 0.035, 0.075, 0.97),
 		Color.html("#ffe9a8") if active else Color(0.21, 0.84, 1.0, 0.45),
-		3 if active else 2, 0, 6, 4)
+		3 if active else 2, 0))
+	normal.content_margin_top = 4.0 # aba: icone desenhado ocupa o topo
+	normal.content_margin_bottom = 4.0
 	normal.shadow_size = 0
 	var hover: StyleBoxFlat = normal.duplicate()
 	hover.bg_color = hover.bg_color.lightened(0.14)
@@ -802,21 +820,31 @@ class HeroCard:
 		l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		return l
 
+	## Altura unica da placa (layout e desenho concordam -- na v1.5
+	## divergiam e o sprite invadia/cortava na placa).
+	func _plate_h() -> float:
+		return clampf(size.y * 0.34, 62.0, 92.0)
+
 	func _layout() -> void:
 		if _sprite == null:
 			return
 		var w: float = size.x
 		var h: float = size.y
-		var plate_h: float = clampf(h * 0.50, 64.0, 100.0)
+		var plate_h: float = _plate_h()
 		_sprite.custom_minimum_size = Vector2.ZERO
-		_sprite.clip_contents = true
-		_sprite.position = Vector2(6, 2)
-		_sprite.size = Vector2(w - 12, h - plate_h - 4)
-		_name_label.position = Vector2(4, h - plate_h + 2)
+		# v1.6: sprite encaixa inteiro na area da carta (fit_to_box),
+		# sem clip cortando cabeca/espada (queixa do Felipe).
+		if "fit_to_box" in _sprite:
+			_sprite.fit_to_box = true
+			_sprite.fit_margin = 5.0
+		_sprite.clip_contents = false
+		_sprite.position = Vector2(6, 4)
+		_sprite.size = Vector2(w - 12, h - plate_h - 8)
+		_name_label.position = Vector2(4, h - plate_h + 4)
 		_name_label.size = Vector2(w - 8, 22)
-		_sub_label.position = Vector2(4, h - plate_h + 24)
+		_sub_label.position = Vector2(4, h - plate_h + 27)
 		_sub_label.size = Vector2(w - 8, 20)
-		_tag_label.position = Vector2(4, h - 22)
+		_tag_label.position = Vector2(4, h - 24)
 		_tag_label.size = Vector2(w - 8, 20)
 		queue_redraw()
 
@@ -860,7 +888,7 @@ class HeroCard:
 			kit.px_diamond(self, Vector2(size.x * 0.5, size.y - 26), 8.0, Color.html("#f5b921"))
 			return
 		# Fundo do retrato: dither na cor da raridade + placa inferior.
-		var plate_h: float = clampf(size.y * 0.40, 48.0, 88.0)
+		var plate_h: float = _plate_h()
 		kit.px_dither(self, Rect2(Vector2(6, 6),
 			Vector2(size.x - 12, size.y - plate_h - 8)),
 			Color(rc.r, rc.g, rc.b, 0.16), 8.0)
