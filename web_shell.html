@@ -6,8 +6,19 @@
 		     tratadas dentro do jogo); sem zoom/scroll acidental no toque. -->
 		<meta name="viewport" content="width=device-width, user-scalable=no, initial-scale=1.0, viewport-fit=cover">
 		<meta name="theme-color" content="#050d1e">
+		<!-- Safari iOS: sem Fullscreen API de elemento no iPhone. Como app
+		     da tela de inicio (Adicionar a Tela de Inicio) roda em tela
+		     cheia de verdade; no navegador vale o pseudo-fullscreen. -->
+		<meta name="mobile-web-app-capable" content="yes">
+		<meta name="apple-mobile-web-app-capable" content="yes">
+		<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 		<title>$GODOT_PROJECT_NAME</title>
 		<style>
+:root {
+	/* Altura real visivel: o JS atualiza com visualViewport.height
+	   (barra do Safari aparece/some sem disparar resize confiavel). */
+	--app-height: 100dvh;
+}
 html, body {
 	margin: 0;
 	padding: 0;
@@ -15,6 +26,7 @@ html, body {
 	width: 100%;
 	height: 100%;
 	height: 100dvh;
+	height: var(--app-height);
 }
 body {
 	color: white;
@@ -25,6 +37,45 @@ body {
 	-webkit-user-select: none;
 	user-select: none;
 	-webkit-tap-highlight-color: transparent;
+	/* Fixo no viewport: sem scroll/bounce cortando o jogo no Safari. */
+	position: fixed;
+	inset: 0;
+}
+/* Pseudo-fullscreen (Safari iPhone, sem Fullscreen API): ocupa o
+   viewport inteiro visivel, sem barra cortando o jogo. */
+html.pseudo-fs, html.pseudo-fs body {
+	height: var(--app-height);
+}
+html.pseudo-fs body {
+	position: fixed;
+	inset: 0;
+	width: 100%;
+}
+/* Botao de tela cheia em DOM real: o clique dele e gesto direto do
+   usuario, entao o webkitRequestFullscreen do Safari (iPad/Mac) nao
+   e recusado como acontecia chamando via Godot/JavaScriptBridge. */
+#fs-btn {
+	position: fixed;
+	top: calc(10px + env(safe-area-inset-top, 0px));
+	right: calc(10px + env(safe-area-inset-right, 0px));
+	width: 52px;
+	height: 52px;
+	z-index: 300;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	font-size: 24px;
+	line-height: 1;
+	color: #f5b921;
+	background: rgba(13, 18, 46, 0.92);
+	border: 2px solid rgba(245, 185, 33, 0.65);
+	border-radius: 10px;
+	cursor: pointer;
+	touch-action: manipulation;
+	-webkit-tap-highlight-color: transparent;
+}
+#fs-btn:active {
+	background: rgba(30, 38, 84, 0.95);
 }
 #canvas {
 	/* v1.2: fixo no viewport sem width/height em % competindo com o
@@ -94,6 +145,8 @@ body {
 			Seu navegador não suporta a tag canvas.
 		</canvas>
 
+		<button id="fs-btn" type="button" aria-label="Tela cheia" title="Tela cheia">&#9974;</button>
+
 		<noscript>
 			Seu navegador não suporta JavaScript.
 		</noscript>
@@ -104,6 +157,149 @@ body {
 			<div id="status-notice"></div>
 		</div>
 
+		<script>
+// ------------------------------------------------- tela cheia (Safari)
+// Android/Chrome: Fullscreen API padrao. iPad/Mac Safari: prefixo
+// webkit, chamado direto no clique do botao DOM (gesto do usuario).
+// iPhone Safari: nao existe Fullscreen API de elemento -> fallback
+// pseudo-fullscreen ocupando o viewport visivel inteiro (100dvh /
+// visualViewport), sem barra cortando o jogo. O Godot chama
+// window.__rpgFs; o botao visivel na web e este, nao o do Godot.
+(function () {
+	var btn = document.getElementById('fs-btn');
+	var docEl = document.documentElement;
+	var pseudo = false;
+
+	function realElement() {
+		return document.fullscreenElement || document.webkitFullscreenElement || null;
+	}
+	function realSupported() {
+		return !!(docEl.requestFullscreen || docEl.webkitRequestFullscreen);
+	}
+	function isActive() {
+		return !!realElement() || pseudo;
+	}
+	function syncButton() {
+		var active = isActive();
+		btn.innerHTML = active ? '&#10005;' : '&#9974;';
+		btn.title = active ? 'Sair da tela cheia' : 'Tela cheia';
+		btn.setAttribute('aria-label', btn.title);
+	}
+	function setPseudo(on) {
+		pseudo = !!on;
+		docEl.classList.toggle('pseudo-fs', pseudo);
+		updateAppHeight();
+		syncButton();
+	}
+	function lockLandscape() {
+		try {
+			if (screen.orientation && screen.orientation.lock) {
+				var p = screen.orientation.lock('landscape');
+				if (p && p.catch) { p.catch(function () {}); }
+			}
+		} catch (e) { /* Safari nao suporta: tela de virar resolve */ }
+	}
+	function enter() {
+		if (realElement()) { return; }
+		if (realSupported()) {
+			try {
+				var req = docEl.requestFullscreen || docEl.webkitRequestFullscreen;
+				var result = req.call(docEl);
+				if (result && result.catch) {
+					result.catch(function () { setPseudo(true); });
+				}
+				// Safari antigo nao devolve Promise nem dispara erro:
+				// se nao entrou, cai para o pseudo-fullscreen.
+				setTimeout(function () {
+					if (!realElement() && !pseudo) { setPseudo(true); }
+					syncButton();
+				}, 350);
+			} catch (e) {
+				setPseudo(true);
+			}
+		} else {
+			setPseudo(true);
+		}
+		lockLandscape();
+		syncButton();
+	}
+	function exit() {
+		if (realElement()) {
+			var ex = document.exitFullscreen || document.webkitExitFullscreen;
+			if (ex) {
+				try {
+					var r = ex.call(document);
+					if (r && r.catch) { r.catch(function () {}); }
+				} catch (e) {}
+			}
+		}
+		if (pseudo) { setPseudo(false); }
+		syncButton();
+	}
+	function toggle() {
+		if (isActive()) { exit(); } else { enter(); }
+	}
+
+	btn.addEventListener('click', function (ev) {
+		ev.preventDefault();
+		ev.stopPropagation();
+		toggle();
+	});
+	// Nao deixar o toque no botao vazar para o jogo (auto-fullscreen
+	// do primeiro toque, botoes embaixo dele etc.).
+	['pointerdown', 'touchstart', 'mousedown'].forEach(function (name) {
+		btn.addEventListener(name, function (ev) { ev.stopPropagation(); }, { passive: true });
+	});
+	document.addEventListener('fullscreenchange', syncButton);
+	document.addEventListener('webkitfullscreenchange', syncButton);
+
+	// Altura visivel real (barra do Safari): mantem --app-height e
+	// avisa o Godot com resize quando muda de verdade.
+	var lastHeight = 0;
+	function updateAppHeight() {
+		var h = (window.visualViewport && window.visualViewport.height)
+			|| window.innerHeight;
+		if (!h) { return; }
+		docEl.style.setProperty('--app-height', h + 'px');
+		if (Math.abs(h - lastHeight) > 1) {
+			var first = lastHeight === 0;
+			lastHeight = h;
+			if (!first) {
+				window.dispatchEvent(new Event('resize'));
+			}
+		}
+	}
+	if (window.visualViewport) {
+		window.visualViewport.addEventListener('resize', updateAppHeight);
+		window.visualViewport.addEventListener('scroll', updateAppHeight);
+	}
+	window.addEventListener('resize', updateAppHeight);
+	window.addEventListener('orientationchange', function () {
+		setTimeout(updateAppHeight, 60);
+		setTimeout(updateAppHeight, 300);
+	});
+	updateAppHeight();
+
+	// Primeiro toque no jogo tenta tela cheia (comportamento que ja
+	// existia no Android), agora com gesto direto no shell.
+	var autoTried = false;
+	document.addEventListener('pointerdown', function (ev) {
+		if (autoTried || ev.target === btn) { return; }
+		autoTried = true;
+		enter();
+	}, { passive: true });
+
+	window.__rpgFs = {
+		enter: enter,
+		exit: exit,
+		toggle: toggle,
+		isActive: isActive,
+		realSupported: realSupported,
+		isPseudo: function () { return pseudo; }
+	};
+	syncButton();
+}());
+		</script>
 		<script src="$GODOT_URL"></script>
 		<script>
 const GODOT_CONFIG = $GODOT_CONFIG;

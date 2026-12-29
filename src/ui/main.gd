@@ -142,6 +142,13 @@ func _ready() -> void:
 	add_child(orientation_overlay)
 	_fs_button = _make_fullscreen_button()
 	add_child(_fs_button)
+	if OS.has_feature("web"):
+		# Na web quem mostra o botao e o shell HTML (botao DOM real):
+		# o clique dele e gesto direto, entao o Safari (iPad) aceita o
+		# webkitRequestFullscreen e o iPhone cai no pseudo-fullscreen
+		# do shell. Via JavaScriptBridge o gesto se perdia e o Safari
+		# recusava/ignorava. O espaco no canto continua reservado.
+		_fs_button.visible = false
 	_wipe = PixelKit.PixelWipe.new()
 	add_child(_wipe)
 	_last_view_size = get_viewport_rect().size
@@ -224,16 +231,8 @@ func _input(event: InputEvent) -> void:
 		_ult_skip = true
 		if vfx != null and vfx.cutin_active():
 			vfx.skip_cutin()
-	if fullscreen_tried or not OS.has_feature("web"):
-		return
-	if (event is InputEventMouseButton and event.pressed) \
-			or (event is InputEventScreenTouch and event.pressed):
-		# Toque no botao de tela cheia nao dispara o auto-fullscreen junto
-		# (senao entra e sai no mesmo toque).
-		if _fs_button != null and _fs_button.get_global_rect().has_point(event.position):
-			return
-		fullscreen_tried = true
-		_request_fullscreen(true)
+	# Auto-fullscreen no primeiro toque: quem faz e o shell HTML, com
+	# gesto direto no navegador (o Safari recusa pedido via Godot).
 
 
 func _make_orientation_overlay() -> Control:
@@ -318,31 +317,27 @@ func _js_bridge() -> Object:
 
 
 func _fullscreen_supported() -> bool:
-	var bridge: Object = _js_bridge()
-	if bridge != null:
-		return bool(bridge.eval(
-			"!!(document.fullscreenEnabled || document.webkitFullscreenEnabled)", true))
-	return true # desktop: modo janela do Godot
+	# Web sempre tem caminho: Fullscreen API (Android/Chrome/iPad) ou
+	# pseudo-fullscreen do shell (Safari iPhone, sem a API).
+	return true
 
 
 func _is_fullscreen() -> bool:
 	var bridge: Object = _js_bridge()
 	if bridge != null:
 		return bool(bridge.eval(
-			"!!(document.fullscreenElement || document.webkitFullscreenElement)", true))
+			"!!(window.__rpgFs && window.__rpgFs.isActive())", true))
 	return DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN
 
 
 func _request_fullscreen(enter: bool) -> void:
 	var bridge: Object = _js_bridge()
-	if bridge != null and _fullscreen_supported():
-		if enter:
-			bridge.eval("(document.documentElement.requestFullscreen"
-				+ " || document.documentElement.webkitRequestFullscreen)"
-				+ ".call(document.documentElement)", true)
-		else:
-			bridge.eval("(document.exitFullscreen"
-				+ " || document.webkitExitFullscreen).call(document)", true)
+	if bridge != null:
+		# Shell decide: API padrao, webkit (Safari iPad/Mac) ou
+		# pseudo-fullscreen (Safari iPhone). Botao DOM do shell e o
+		# caminho com gesto garantido; aqui e so fallback interno.
+		bridge.eval("window.__rpgFs && window.__rpgFs.%s()"
+			% ("enter" if enter else "exit"), true)
 		return
 	DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN
 		if enter else DisplayServer.WINDOW_MODE_WINDOWED)
