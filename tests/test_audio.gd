@@ -116,6 +116,26 @@ func _initialize() -> void:
 	check(info["notes"].size() == 4 and String(info["wave"]) != "",
 		"hero_motif_info descreve o motivo: " + str(info))
 
+	# --------------------------------------- expansao v1.9 + motivos autorais
+	for key in SoundSynth.EXPANSION_SFX_KEYS:
+		check(all.has(key), "SFX de expansao existe: " + String(key))
+	for track in ["torre", "raid", "loja"]:
+		check(SoundSynth.TRACK_KEYS.has(track),
+			"trilha de expansao existe: " + track)
+	var authored_ids: Array = ["hero_escanoro", "hero_sasuken",
+		"hero_meliodo", "hero_aizeno", "hero_acer", "hero_erzana",
+		"hero_killuo", "hero_astaro"]
+	var motif_signatures: Dictionary = {}
+	for hero_id in authored_ids:
+		var minfo: Dictionary = SoundSynth.hero_motif_info(String(hero_id),
+			GameData.element_of(String(hero_id)))
+		check(bool(minfo["authored"]) and String(minfo["texture"]) != "",
+			"motivo autoral: " + String(hero_id))
+		motif_signatures[str(minfo["notes"]) + str(minfo["rhythm_pattern"])
+			+ String(minfo["wave"])] = hero_id
+	check(motif_signatures.size() == authored_ids.size(),
+		"8 motivos autorais distintos (notas+ritmo+timbre)")
+
 	# ------------------------------------------------------------- diretor
 	var audio = AudioDirector.new()
 	root.add_child(audio)
@@ -155,6 +175,10 @@ func _initialize() -> void:
 	await create_timer(0.15).timeout
 
 	# pool: enche as 8 vozes, clique nao entra, ultimate fura roubando
+	# (preload antes: sintese sob demanda nao e o que esta sob teste e,
+	# sob carga, estourava a duracao dos SFX curtos = flake)
+	audio.preload_sfx(["impact", "crit", "explosion", "hurt", "heal",
+		"buff", "debuff", "shield", "click"])
 	for key in ["impact", "crit", "explosion", "hurt", "heal", "buff",
 			"debuff", "shield"]:
 		audio.play_sfx(key)

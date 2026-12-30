@@ -12,11 +12,16 @@ const UiKit = preload("res://src/ui/ui_kit.gd")
 const PixelKit = preload("res://src/ui/pixel_kit.gd")
 const PlaceholderScene: PackedScene = preload("res://scenes/hero_placeholder.tscn")
 
-const VIEW_W: float = 214.0
-const VIEW_H: float = 366.0 # v1.7: respiro placa->cabeca (HUD nao cobre o corpo)
-const ARROW_ZONE: float = 34.0
-const PLATE_H: float = 84.0 # nome+HP+energia inteiros; v1.7: chip FRACO de tras nao encosta na placa da frente em 16:9
-const NAME_AVAIL_W: float = 134.0 # largura util do nome na placa de 208
+const VIEW_W: float = 196.0
+const VIEW_H: float = 352.0 # v1.8: placa compacta, fora do corpo dos vizinhos
+const ARROW_ZONE: float = 28.0
+# Rodada 1 (Game Tester): a placa antiga era montada em containers e
+# a altura minima da VT323 inflava 184x88 p/ ~230x127 -- caixa preta
+# enorme sobre a cabeca de todos. Agora o layout interno e absoluto
+# (sem container), tamanho exato e deterministico: 188x78.
+const PLATE_H: float = 84.0 # nome/nivel + HP + energia/FRACO
+const PLATE_W: float = 188.0 # estreita: nao cai sobre o sprite do vizinho
+const NAME_AVAIL_W: float = 124.0 # nome a esquerda, nivel a direita
 
 var uid: String = ""
 var hero_id: String = ""
@@ -36,7 +41,7 @@ var _status_row: HBoxContainer # chips de status ativo (v0.4)
 var _shield_active: bool = false
 var _is_elite: bool = false # Torre Infinita: mini-elite/chefao de marco
 var _elite_label: Label = null
-var _weak_chip: PanelContainer = null
+var _weak_chip: Panel = null # Panel (nao container): tamanho exato
 var _plate_visible: bool = true
 var _plate_z: int = 10
 var _plate_h: float = PLATE_H
@@ -60,6 +65,11 @@ func setup(combatant: Dictionary, display_scale: float) -> void:
 	is_enemy = String(combatant["team"]) == "enemy"
 	_is_elite = bool(combatant.get("elite", false))
 	var hero: Dictionary = GameData.get_hero(hero_id)
+	# Forma evoluida (50+50+50 cartas): sprite da transformação.
+	var form_base: String = String(combatant.get("form_base", ""))
+	if form_base != "":
+		hero = hero.duplicate(true)
+		hero["sprite_base"] = form_base
 	# Sprite grande ancorado nos pés (placeholder aprovado).
 	# Elite: faixa ELITE sobre a borda da placa, sem crescer a placa
 	# (v1.7: placa mais alta cobria o FRACO dos vizinhos de tras).
@@ -75,16 +85,19 @@ func setup(combatant: Dictionary, display_scale: float) -> void:
 	_hero_home_pos = _hero_node.position
 	add_child(_hero_node)
 	_hero_node.set_hero(hero, is_enemy)
-	# Placa: nome + classe, HP e energia com número dentro.
-	# Painel de status neo-fantasy: retrato a esquerda, nome + icone de
-	# elemento, HP segmentado inclinado e carga de ultimate.
-	# (faixa ELITE dentro da placa: selo flutuante cobria o vizinho)
-	_plate = UiKit.panel(Color(0.02, 0.045, 0.09, 0.92), UiKit.rarity_color(String(hero["rarity"])), 2, 8, 6, 5)
-	_plate.position = Vector2((VIEW_W - 208.0) * 0.5, ARROW_ZONE)
-	_plate.size = Vector2(208, _plate_h)
+	# Placa compacta (Rodada 1): layout ABSOLUTO dentro de um filho
+	# de tamanho exato -- container + altura minima da VT323 inflava
+	# a placa p/ ~127px e cobria cabeca/HP. 188x84 fixos:
+	#   linha 1: nome (esq.) + nivel (dir., ouro)
+	#   linha 2: barra de HP com numero sobre placa escura
+	#   linha 3: energia (esq.) + chip FRACO (dir.)
+	_plate = UiKit.panel(Color(0.02, 0.045, 0.09, 0.90),
+		UiKit.rarity_color(String(hero["rarity"])), 2, 8, 6, 6)
+	_plate.position = Vector2((VIEW_W - PLATE_W) * 0.5, ARROW_ZONE)
+	_plate.size = Vector2(PLATE_W, _plate_h)
 	_plate.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	# Placas/chips sempre acima dos corpos (v1.7): o chip FRACO de
-	# tras nao fica atras da placa da frente nas bordas que se tocam.
+	_plate.clip_contents = true
+	# Placas sempre acima dos corpos (v1.7), frente acima de tras.
 	_plate.z_as_relative = false
 	_plate.z_index = _plate_z
 	add_child(_plate)
@@ -96,47 +109,53 @@ func setup(combatant: Dictionary, display_scale: float) -> void:
 		_elite_label.z_as_relative = false
 		_elite_label.z_index = _plate_z + 2
 		add_child(_elite_label)
-	var plate_row: HBoxContainer = HBoxContainer.new()
-	plate_row.add_theme_constant_override("separation", 7)
-	plate_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_plate.add_child(plate_row)
-	var plate_portrait: PanelContainer = UiKit.portrait_frame(
-		String(combatant["hero_id"]), 26, is_enemy)
-	plate_portrait.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	plate_row.add_child(plate_portrait)
-	var box: VBoxContainer = VBoxContainer.new()
-	box.add_theme_constant_override("separation", 1)
-	box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	box.alignment = BoxContainer.ALIGNMENT_CENTER
-	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	plate_row.add_child(box)
-	var name_row: HBoxContainer = HBoxContainer.new()
-	name_row.add_theme_constant_override("separation", 8)
-	name_row.alignment = BoxContainer.ALIGNMENT_CENTER
-	name_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	box.add_child(name_row)
-	# Nome maior a pedido do Felipe (28/12): 15 -> 17 (21 -> 23px).
-	# Nome longo (Gokun Negro/Shinigami) encolhe so o necessario p/
-	# caber inteiro na placa, sem cortar nem empurrar HP/energia.
-	_name_label = UiKit.label("%s · Nv %d" % [GameData.short_name(hero_id),
-		int(combatant.get("level", 1))], 17, Color.WHITE, 3, false)
+	var inner: Control = Control.new()
+	inner.custom_minimum_size = Vector2(PLATE_W - 12.0, PLATE_H - 12.0)
+	inner.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_plate.add_child(inner)
+	var relic_icon: String = ""
+	var relic_id: String = String(combatant.get("relic_id", ""))
+	if GameData.RELICS.has(relic_id):
+		relic_icon = " " + String(GameData.RELICS[relic_id]["icon"])
+	var evo_tier: int = int(combatant.get("evolution_tier", 0))
+	var form_name: String = String(combatant.get("form_name", ""))
+	# Nome curto da forma p/ caber na placa sem truncar.
+	for pair in [["Super Saiyajin Fúria", "SSJ Fúria"],
+			["Super Saiyajin 3", "SSJ3"], ["Super Saiyajin", "SSJ"],
+			["Azul Evoluído", "Azul Evo"], ["Hollow Supremo", "Hollow"],
+			["Manto Akatsuki", "Akatsuki"], ["Modo Assalto", "Assalto"],
+			["Velocidade Divina", "Vel. Divina"]]:
+		form_name = form_name.replace(String(pair[0]), String(pair[1]))
+	# Sufixo curto (Rodada 2: "Gokun SSJ3 Evo 3" truncava p/
+	# "Gokun SSJ3 Evo :" na placa de 124px).
+	_name_label = UiKit.label("%s%s%s" % [
+		form_name if form_name != "" else GameData.short_name(hero_id),
+		relic_icon, " ★%d" % evo_tier if evo_tier > 0 else ""],
+		16, Color.WHITE, 3, false)
 	_fit_name_label()
 	_name_label.clip_text = true
-	_name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	name_row.add_child(_name_label)
-	name_row.add_child(UiKit.icon_chip(
-		GameData.element_icon(String(combatant.get("element",
-			hero.get("element", "terra")))),
-		UiKit.element_color(String(combatant.get("element",
-			hero.get("element", "terra")))), 24, 13))
+	_name_label.position = Vector2(2, -8)
+	_name_label.size = Vector2(NAME_AVAIL_W, 26)
+	_name_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	inner.add_child(_name_label)
+	var level_label: Label = UiKit.label("Nv %d" % int(combatant.get("level", 1)),
+		15, UiKit.GOLD, 3, false)
+	level_label.position = Vector2(PLATE_W - 64.0, -8)
+	level_label.size = Vector2(50, 26)
+	level_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	level_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	inner.add_child(level_label)
 	_hp_bar = UiKit.stat_bar(int(combatant["hp"]), int(combatant["max_hp"]),
-		UiKit.hp_color(1.0), 22.0, "", 13)
-	box.add_child(_hp_bar)
+		UiKit.hp_color(1.0), 20.0, "", 13)
+	_hp_bar.position = Vector2(0, 24)
+	_hp_bar.size = Vector2(PLATE_W - 12.0, 20)
+	inner.add_child(_hp_bar)
 	_energy_bar = UiKit.stat_bar(int(combatant["energy"]), 100,
-		Color.html("#3fa7ff"), 20.0, "", 12)
-	box.add_child(_energy_bar)
-	# Fraqueza legivel num relance (v1.4): elemento que bate neste.
+		Color.html("#3fa7ff"), 16.0, "", 11)
+	_energy_bar.position = Vector2(0, 48)
+	_energy_bar.size = Vector2(78, 16)
+	inner.add_child(_energy_bar)
+	# Fraqueza legivel num relance: elemento que bate neste.
 	var my_element: String = String(combatant.get("element",
 		hero.get("element", "terra")))
 	var weak_to: String = ""
@@ -144,29 +163,30 @@ func setup(combatant: Dictionary, display_scale: float) -> void:
 		if String(GameData.ELEMENTS[element_id].get("beats", "")) == my_element:
 			weak_to = String(element_id)
 	if weak_to != "":
-		_weak_chip = UiKit.panel(
+		_weak_chip = Panel.new()
+		_weak_chip.add_theme_stylebox_override("panel", UiKit.panel_style(
 			Color(0.10, 0.03, 0.03, 0.92),
-			UiKit.element_color(weak_to), 2, 0, 2, 2)
+			UiKit.element_color(weak_to), 2, 0, 2, 1))
 		_weak_chip.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		_weak_chip.z_as_relative = false
-		_weak_chip.z_index = _plate_z + 1
-		_weak_chip.position = Vector2((VIEW_W - 174.0) * 0.5,
-			ARROW_ZONE + _plate_h + 2.0)
-		_weak_chip.size = Vector2(174, 24)
-		add_child(_weak_chip)
-		# Piso display 16 (v1.5): sem override de 14px.
-		var weak_label: Label = UiKit.label("FRACO: " + GameData.element_name(weak_to).to_upper(),
-			14, Color.WHITE, 3, true)
+		_weak_chip.clip_contents = true
+		_weak_chip.position = Vector2(82, 46)
+		_weak_chip.size = Vector2(94, 20)
+		inner.add_child(_weak_chip)
+		var weak_label: Label = UiKit.label(
+			"FRACO: %s" % GameData.element_name(weak_to).to_upper(),
+			11, Color.WHITE, 2, false)
+		weak_label.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		weak_label.offset_top = -10.0
 		weak_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		weak_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		weak_label.custom_minimum_size = Vector2(0, 0)
+		weak_label.clip_text = true
 		_weak_chip.add_child(weak_label)
 	_status_row = HBoxContainer.new()
 	_status_row.alignment = BoxContainer.ALIGNMENT_CENTER
 	_status_row.add_theme_constant_override("separation", 5)
-	# Status ABAIXO do chip FRACO (antes os dois dividiam a mesma
-	# faixa e QUEIMA/ATORDOADO cobriam o FRACO no impacto).
-	_status_row.position = Vector2(0, ARROW_ZONE + _plate_h + 29.0)
+	# Status junto aos pes, acima da tag (v1.9): no topo cobria
+	# tronco/cabeca; no chao le-se sem esconder o personagem.
+	_status_row.position = Vector2(0, size.y - 74.0)
 	_status_row.size = Vector2(VIEW_W, 22)
 	_status_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_status_row.z_as_relative = false
@@ -187,13 +207,13 @@ func setup(combatant: Dictionary, display_scale: float) -> void:
 	update_state(combatant, false, false, false, "")
 
 
-## Encolhe a fonte do nome (17 -> minimo 12) ate o texto caber
-## inteiro em NAME_AVAIL_W; nome curto fica no tamanho novo maior.
+## Encolhe a fonte do nome (16 -> minimo 12) ate o texto caber
+## inteiro em NAME_AVAIL_W; nome curto fica no tamanho maior.
 func _fit_name_label() -> void:
 	var font: Font = _name_label.get_theme_font("font")
 	if font == null:
 		return
-	var req: int = 17
+	var req: int = 16
 	while req > 12 and font.get_string_size(_name_label.text,
 			HORIZONTAL_ALIGNMENT_LEFT, -1,
 			UiKit.pixel_size(req, false)).x > NAME_AVAIL_W:
@@ -228,6 +248,14 @@ func set_body_visible(shown: bool) -> void:
 		_hero_node.visible = shown
 
 
+## Retangulo global da placa+chip FRACO (teste anti-sobreposicao).
+func plate_global_rect() -> Rect2:
+	var rect: Rect2 = _plate.get_global_rect()
+	if _weak_chip != null:
+		rect = rect.merge(_weak_chip.get_global_rect())
+	return rect
+
+
 func set_tappable(tappable: bool) -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP if tappable else Control.MOUSE_FILTER_IGNORE
 
@@ -257,7 +285,7 @@ func update_state(c: Dictionary, is_current: bool, is_target: bool,
 	var energy_fill: Color = UiKit.GOLD if energy >= 100 else \
 		Color.html("#ff4a9a").lerp(Color.html("#3fa7ff"), 1.0 - float(energy) / 100.0)
 	UiKit.set_stat_bar(_energy_bar, energy, 100, energy_fill,
-		"ULT PRONTO!" if energy >= 100 else "%d" % energy)
+		"ULT!" if energy >= 100 else "%d" % energy)
 	# Placa dourada e maior destaque em quem age agora.
 	var hero: Dictionary = GameData.get_hero(hero_id)
 	var border: Color = UiKit.GOLD if _is_current else (
@@ -266,8 +294,8 @@ func update_state(c: Dictionary, is_current: bool, is_target: bool,
 	if _is_target:
 		border = Color.html("#ff4a4a")
 	_plate.add_theme_stylebox_override("panel", UiKit.panel_style(
-		Color(0.16, 0.11, 0.02, 0.94) if _is_current else Color(0.02, 0.045, 0.09, 0.92),
-		border, 3 if (_is_current or _is_target or _is_elite) else 2, 8, 6, 5))
+		Color(0.16, 0.11, 0.02, 0.94) if _is_current else Color(0.02, 0.045, 0.09, 0.90),
+		border, 3 if (_is_current or _is_target or _is_elite) else 2, 8, 6, 6))
 	_name_label.add_theme_color_override("font_color",
 		UiKit.GOLD if _is_current else (Color(0.65, 0.65, 0.72) if not _alive else Color.WHITE))
 	if not _alive:

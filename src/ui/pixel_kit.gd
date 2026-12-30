@@ -1,5 +1,5 @@
 extends RefCounted
-## Identidade PIXEL do RPG ANIME (v1.4, ordem do Felipe: identidade
+## Identidade PIXEL do MUGEN LENDAS (v1.4, ordem do Felipe: identidade
 ## visual propria, tudo em pixel). Assinatura da casa:
 ## - grade de 4 px: toda forma desenhada cai em blocos de 4x4;
 ## - cantos "escadinha" (stepped corners) em paineis/cartas/botoes;
@@ -53,20 +53,34 @@ static func px_disc(ci: CanvasItem, center: Vector2, radius: float,
 
 
 ## Anel escalonado (blocos ao longo do circulo, sem anti-alias).
+## Rodada 1 (Game Tester): passo denso o bastante p/ o anel ser
+## CONTINUO em qualquer raio -- antes o teto de 72 passos fazia
+## circulo pontilhado de "alvo de debug" nas ultimates grandes.
 static func px_ring(ci: CanvasItem, center: Vector2, radius: float,
 		color: Color, thickness: float = PX, squash_y: float = 1.0,
 		arc_from: float = 0.0, arc_to: float = TAU) -> void:
-	var steps: int = clampi(int(radius * 1.6 / PX), 10, 72)
 	var block: float = maxf(PX, snap(thickness))
-	var seen: Dictionary = {}
-	for i in steps + 1:
+	# Raio efetivo da elipse (squash achata o Y, nao o perimetro):
+	# com squash 0,26 o perimetro real e ~73% do circulo, nao 35% --
+	# subestimar reabriu o pontilhado nos aneis do chao/ultimate.
+	var eff_radius: float = radius \
+		* sqrt((1.0 + squash_y * squash_y) * 0.5)
+	var arc_len: float = absf(arc_to - arc_from) * eff_radius
+	var steps: int = clampi(int(arc_len / (block * 0.72)), 10, 320)
+	# v1.9: sem Dictionary por chamada (alocacao a cada redraw de anel).
+	# Os pontos avancam em ordem ao longo do arco, entao duplicata de
+	# grade so aparece em sequencia; arco fechado nao repete o ponto
+	# inicial no fim. Resultado visual identico ao dedup completo.
+	var full_arc: bool = arc_to - arc_from >= TAU - 0.001
+	var last_key: Vector2 = Vector2.INF
+	for i in steps + (0 if full_arc else 1):
 		var a: float = lerpf(arc_from, arc_to, float(i) / float(steps))
 		var p: Vector2 = center + Vector2(cos(a) * radius,
 			sin(a) * radius * squash_y)
 		var key: Vector2 = snap2(p)
-		if seen.has(key):
+		if key == last_key:
 			continue
-		seen[key] = true
+		last_key = key
 		ci.draw_rect(Rect2(key - Vector2(block, block) * 0.5,
 			Vector2(block, block)), color)
 
@@ -77,13 +91,15 @@ static func px_line(ci: CanvasItem, from_pos: Vector2, to_pos: Vector2,
 	var dist: float = from_pos.distance_to(to_pos)
 	var steps: int = clampi(int(dist / (PX * 0.75)), 1, 160)
 	var block: float = maxf(PX, snap(thickness))
-	var seen: Dictionary = {}
+	# v1.9: idem px_ring -- linha e monotona, duplicata so em
+	# sequencia; sem Dictionary alocando a cada chamada.
+	var last_key: Vector2 = Vector2.INF
 	for i in steps + 1:
 		var p: Vector2 = from_pos.lerp(to_pos, float(i) / float(steps))
 		var key: Vector2 = snap2(p)
-		if seen.has(key):
+		if key == last_key:
 			continue
-		seen[key] = true
+		last_key = key
 		ci.draw_rect(Rect2(key - Vector2(block, block) * 0.5,
 			Vector2(block, block)), color)
 
@@ -175,10 +191,13 @@ static func px_dither(ci: CanvasItem, rect: Rect2, color: Color,
 	var y0: float = snap(rect.position.y)
 	var cols: int = int(rect.size.x / cell)
 	var rows: int = int(rect.size.y / cell)
+	# v1.9: visita so as celulas pintadas (passo 2 com offset por
+	# linha) -- metade das iteracoes, mesmos retangulos desenhados.
 	for cy in rows:
-		for cx in cols:
-			if (cx + cy) % 2 == 0:
-				ci.draw_rect(Rect2(x0 + cx * cell, y0 + cy * cell, cell, cell), color)
+		var cx: int = cy % 2
+		while cx < cols:
+			ci.draw_rect(Rect2(x0 + cx * cell, y0 + cy * cell, cell, cell), color)
+			cx += 2
 
 
 ## Estrela pixel 5 pontas simplificada em blocos (raridade/estrelas).
@@ -235,6 +254,7 @@ class PixelIcon:
 	var icon: String = "diamond"
 	var color: Color = Color.WHITE
 	var icon_size: float = 28.0
+	var _kit: GDScript = null # v1.9: load() uma vez por instancia
 
 	func setup(icon_name: String, c: Color, size_px: float) -> void:
 		icon = icon_name
@@ -245,10 +265,10 @@ class PixelIcon:
 		queue_redraw()
 
 	func _draw() -> void:
-		# PixelKit e a classe externa: chama via constantes duplicadas nao;
-		# usa a funcao estatica pelo nome do script carregado.
-		var kit: GDScript = load("res://src/ui/pixel_kit.gd")
-		kit.px_icon(self, icon, size * 0.5, icon_size, color)
+		# PixelKit e a classe externa (inner nao enxerga estatica dela).
+		if _kit == null:
+			_kit = load("res://src/ui/pixel_kit.gd")
+		_kit.px_icon(self, icon, size * 0.5, icon_size, color)
 
 
 ## Transicao de tela pixel wipe (v1.4): colunas de blocos varrem a tela
@@ -258,25 +278,30 @@ class PixelWipe:
 	var progress: float = 0.0 # 0..1 varredura de entrada/saida
 	var _t: float = 0.0
 	var _active: bool = false
+	var _kit: GDScript = null
 
 	func _ready() -> void:
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
 		set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		visible = false
+		set_process(false) # v1.9: parado nao gasta _process por frame
 
 	func play() -> void:
 		_t = 0.0
 		_active = true
 		visible = true
+		set_process(true)
 		queue_redraw()
 
 	func _process(delta: float) -> void:
 		if not _active:
+			set_process(false)
 			return
 		_t += delta / 0.38
 		if _t >= 1.0:
 			_active = false
 			visible = false
+			set_process(false)
 			return
 		progress = _t
 		queue_redraw()
@@ -284,7 +309,9 @@ class PixelWipe:
 	func _draw() -> void:
 		if not _active:
 			return
-		var kit: GDScript = load("res://src/ui/pixel_kit.gd")
+		if _kit == null:
+			_kit = load("res://src/ui/pixel_kit.gd")
+		var kit: GDScript = _kit
 		var cols: int = 24
 		var col_w: float = size.x / float(cols)
 		for i in cols:
@@ -309,6 +336,7 @@ class PixelRing:
 	var thickness: float = 6.0
 	var squash_y: float = 1.0
 	var fill_alpha: float = 0.10
+	var _kit: GDScript = null
 
 	func setup(c: Color, thick: float = 6.0, squash: float = 1.0) -> void:
 		color = c
@@ -318,7 +346,9 @@ class PixelRing:
 		queue_redraw()
 
 	func _draw() -> void:
-		var kit: GDScript = load("res://src/ui/pixel_kit.gd")
+		if _kit == null:
+			_kit = load("res://src/ui/pixel_kit.gd")
+		var kit: GDScript = _kit
 		var center: Vector2 = size * 0.5
 		var radius: float = minf(size.x, size.y / maxf(0.1, squash_y)) * 0.48
 		if fill_alpha > 0.0:

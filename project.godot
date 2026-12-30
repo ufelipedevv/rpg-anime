@@ -1,16 +1,23 @@
 ; Engine configuration file.
-; RPG ANIME - Lendas em Turnos (v1.6)
+; MUGEN LENDAS (v2.2) - nome escolhido pelo gerente Stanley em 29/12/2026
 ; Godot 4.3.stable - nao usar sintaxe/API de versoes mais novas (skills miram 4.7/4.8).
 
 config_version=5
 
 [application]
 
-config/name="RPG ANIME - Lendas em Turnos"
+config/name="MUGEN LENDAS"
+; Pasta do save (user://) mantida com o nome antigo p/ nao orfanar
+; o save de quem ja jogava apos a troca de nome p/ MUGEN LENDAS.
+config/use_custom_user_dir=true
+config/custom_user_dir_name="RPG ANIME - Lendas em Turnos"
 config/description="Jogo de fa gratuito. RPG de turnos 3x3 com invocacao na sorte (5 classes, pity 10/30/80), 28 herois invocaveis com sprite proprio, 3 capitulos, Torre infinita, itens, estrelas, status/elementos e nivel ate 20. v1.6: selecao com roster rolavel + preview grande sem corte, Torre infinita com elite/marcos, padding padrao de botoes, ultimate cinematografica com dano no impacto e audio chiptune completo."
 run/main_scene="res://scenes/main.tscn"
 config/features=PackedStringArray("4.3", "GL Compatibility")
 config/icon="res://icon.svg"
+; v1.9: splash na cor do shell web (#050d1e) -- sem flash cinza
+; entre o carregamento e a primeira tela.
+boot_splash/bg_color=Color(0.02, 0.051, 0.118, 1)
 
 [display]
 
@@ -20,6 +27,14 @@ window/stretch/mode="canvas_items"
 window/stretch/aspect="expand"
 window/handheld/orientation="landscape"
 
+[physics]
+
+; v1.9: o jogo nao tem corpo fisico nem _physics_process (conferido:
+; zero Area2D/PhysicsBody nos scripts e cenas). 30 Hz corta metade
+; do custo do passo de fisica vazio no moto g05/Safari sem tocar em
+; animacao, tween ou _process, que rodam no idle.
+common/physics_ticks_per_second=30
+
 [rendering]
 
 renderer/rendering_method="gl_compatibility"
@@ -27,4 +42,8 @@ renderer/rendering_method.mobile="gl_compatibility"
 textures/vram_compression/import_etc2_astc=true
 environment/defaults/default_clear_color=Color(0.10, 0.12, 0.30, 1)
 textures/canvas_textures/default_texture_filter=0
+; v1.9: pixel art nao usa MSAA; explicito para nenhuma plataforma
+; ligar anti-aliasing por padrao e borrar/custar fill-rate.
+anti_aliasing/quality/msaa_2d=0
+anti_aliasing/quality/msaa_3d=0
 

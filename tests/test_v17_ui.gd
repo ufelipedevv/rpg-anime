@@ -27,6 +27,9 @@ func check(cond: bool, label: String) -> void:
 
 
 func _initialize() -> void:
+	root.size = Vector2i(1280, 720) # deterministico (headless varia)
+	root.content_scale_size = Vector2i(1280, 720)
+	root.content_scale_aspect = Window.CONTENT_SCALE_ASPECT_KEEP
 	await process_frame
 	var scene: PackedScene = load("res://scenes/main.tscn")
 	var main: Control = scene.instantiate()
@@ -46,6 +49,7 @@ func _initialize() -> void:
 
 	_test_kit_textures()
 	await _test_battle_layout(main)
+	await _test_v18_audit(main)
 	await _test_settings_back(main)
 	await _test_cutin(main)
 
@@ -153,6 +157,93 @@ func _test_battle_layout(main: Control) -> void:
 	# Registro dentro do painel (nao flutua sobre os pes).
 	check(main._log_panel.get_global_rect().position.y >= panel_top,
 		"registro dentro do painel de acoes")
+
+
+## Auditoria v1.8 (Silva): hub sem nome cortado, creditos sem
+## VOLTAR sobre o texto, invocacao sem citar Zara/Niko, batalha
+## sem cartao sobre sprite alheio.
+func _all_labels(node: Node, out: Array) -> void:
+	if node is Label:
+		out.append(node)
+	for child in node.get_children():
+		_all_labels(child, out)
+
+
+func _test_v18_audit(main: Control) -> void:
+	root.size = Vector2i(1280, 720)
+	await process_frame
+	main.save.data["team"] = ["hero_escanoro", "hero_sasuken", "hero_killuo"]
+	main.show_hub()
+	await process_frame
+	await process_frame
+	var labels: Array = []
+	_all_labels(main.screen_root, labels)
+	var escanoro_ok: bool = false
+	for label in labels:
+		if label.text == "Escanoro":
+			var font: Font = label.get_theme_font("font")
+			var size_px: int = label.get_theme_font_size("font_size")
+			var text_w: float = font.get_string_size(label.text,
+				HORIZONTAL_ALIGNMENT_LEFT, -1, size_px).x
+			escanoro_ok = text_w <= label.size.x + 1.0
+			print("    hub Escanoro texto=", text_w, " label=", label.size.x)
+	check(escanoro_ok, "hub: nome Escanoro inteiro no card, sem corte")
+	main.show_summon()
+	await process_frame
+	await process_frame
+	labels.clear()
+	_all_labels(main.screen_root, labels)
+	var cites: bool = false
+	for label in labels:
+		if "Zara" in label.text or "Niko" in label.text:
+			cites = true
+	check(not cites, "invocacao: painel de chances nao cita Zara/Niko")
+	main.show_credits()
+	await process_frame
+	await process_frame
+	var panel_rect := Rect2()
+	var back_rect := Rect2()
+	var stack: Array = [main.screen_root]
+	while not stack.is_empty():
+		var node: Node = stack.pop_back()
+		if node is PanelContainer and node.size.x > 1000.0:
+			panel_rect = node.get_global_rect()
+		if node is TextureButton and node.tooltip_text == "Voltar":
+			back_rect = node.get_global_rect()
+		for child in node.get_children():
+			stack.append(child)
+	var outro_rect := Rect2()
+	labels.clear()
+	_all_labels(main.screen_root, labels)
+	for label in labels:
+		if label.text.begins_with("Cenários MUGEN"):
+			outro_rect = label.get_global_rect()
+	check(panel_rect.encloses(back_rect)
+		and outro_rect.size != Vector2.ZERO
+		and not outro_rect.intersects(back_rect),
+		"creditos: VOLTAR em fluxo, sem sobrepor o texto (%s x %s)"
+		% [str(back_rect), str(outro_rect)])
+	main.show_battle()
+	await process_frame
+	await create_timer(0.3).timeout
+	var overlap_ok: bool = true
+	for uid in main.card_nodes:
+		var node: Control = main.card_nodes[uid]
+		var plate: Rect2 = node.plate_global_rect()
+		for other_uid in main.card_nodes:
+			if other_uid == uid:
+				continue
+			var other: Control = main.card_nodes[other_uid]
+			var hero: Control = other.hero_node()
+			var rect: Rect2 = hero.drawn_idle_rect()
+			var sprite_rect: Rect2 = Rect2(
+				hero.global_position + rect.position, rect.size)
+			if plate.intersects(sprite_rect):
+				overlap_ok = false
+				print("    cartao sobre sprite: ", uid, " ", plate,
+					" x ", other_uid, " ", sprite_rect)
+	check(overlap_ok, "batalha: nenhum cartao sobre sprite alheio")
+	main.save.data["team"] = ["hero_gokun", "hero_naruko", "hero_ichiro"]
 
 
 func _find_meta(node: Node, meta: String) -> Node:

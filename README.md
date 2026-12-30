@@ -1,4 +1,146 @@
-# RPG ANIME — Lendas em Turnos (v1.7 local, nao publicada)
+# MUGEN LENDAS (v2.2 publicada em 29/12/2026)
+
+Nome do jogo escolhido pelo gerente Stanley em 29/12/2026:
+**MUGEN LENDAS** (antes RPG ANIME — Lendas em Turnos). Repo e link
+continuam os mesmos.
+
+Publicada em 29/12/2026 por ordem do gerente Stanley:
+https://ufelipedevv.github.io/rpg-anime/?v=2.2 — expansao completa
+(135 invocaveis/154 personagens, viloes por arcos, capitulos 4-9,
+Torre em 9 arcos, evolucao 50+50+50, 50 obrigatorios com forma
+evoluida, busca/filtro no elenco, conta de teste dos donos e os
+ajustes v2.2 abaixo).
+
+## Pendencias v2.2 (29/12/2026 — publicado em 29/12/2026)
+
+- **Yamaro duplicado resolvido**: o antigo (hero_guerreiro_ki, sprite
+  Yamcha JUS) virou **Kairo, o Guerreiro de Ki**; o Yamaro do catalogo
+  100 (hero_yamaro) fica. ID/slug/save intactos, sem migracao.
+- **Grind**: pity mitico 30->25, lendario 80->60, colecao 40->30;
+  **poeira de evolucao** por duplicata (1/2/3/5/10 por raridade,
+  10 = 1 carta coringa p/ qualquer heroi; campo aditivo no save).
+  Tier 3 de lendario especifico: mediana ~2.269 -> ~984 invocacoes
+  (simulado no balance_table). Stats/poder nao mudaram.
+- **Parede cap5**: chefao mult 1.56->1.47, fases 1/3 2.35/2.45 ->
+  2.30/2.38 (trio inicial nv14 0/3 estrelas: 5,0/26,7% -> 10,8/37,5%).
+- Publicacao: os 3 cenarios que eram fundo.jpg (escola-jujutsu,
+  cidade-do-exame, ilha-da-baleia) viraram fundo.png (paleta 256)
+  porque o workflow do Pages so decodifica assets/**/*.png.b64;
+  JPG original guardado fora do projeto. Caminhos ajustados em
+  battle_scenarios.gd.
+- Formas de evolucao: 51/135 com design proprio; 84 so titulo/aura
+  (auditoria e lista em ../v2.2-pendencias/RELATORIO-CODIGO.md).
+
+## 50 obrigatorios com evolucao (aprovado por Felipe, 29/12/2026 — publicado na v2.2 em 29/12/2026)
+
+Piramide 35/25/20/10/10 (18 comum, 12 incomum, 10 raro, 5 mitico,
+5 lendario) dentro do elenco de 135 invocaveis. Todos os 50 tem
+forma evoluida com mudanca de design (EVOLUTION_FORMS tier 1, sprite
+MUGEN real da transformacao, 7 animacoes): 7 ja existiam (Gokun SSJ,
+Vejiro SSJ, Ichiro Bankai, Sasuken Akatsuki, Meliodo Assalto, Killuo
+Velocidade Divina, Toran SSJ Furia) e 43 entraram agora como
+assets/heroes/<slug>-evo. Stats do catalogo aprovado; Ichiro
+ajustado p/ faixa raro (355/63/27/107, forca 705). Autores das
+formas creditados em EVOLUTION_FORMS e na tela de creditos; fontes
+completas em catalogo-50-obrigatorios/INDICE.md. Fallbacks honestos
+de animacao (forma so existe num sprite do pack) documentados em
+v2.1-50/relatorio-extracao-*.json.
+
+## Catalogo 20 por raridade (100 novos aprovados pelo Felipe, 29/12/2026 — publicado na v2.2 em 29/12/2026)
+
+20 por raridade integrados aos dados/tecnicas/VFX: elenco **135
+invocaveis / 154 personagens** (pools 27/28/30/27/23). Stats do
+catalogo aprovado (forca = HP + ATK*3 + DEF*2 + VEL, na faixa da
+raridade), elemento/status/papel do catalogo, tecnicas tematicas por
+inspiracao com nome ficticio, VFX em estilo existente com cor/modo
+proprios. **Obitaro PROVISORIO** (slot do Madaro ate a cota do Drive
+resetar; marcado na descricao e nos creditos). Sprites/manifest sao
+da frente sprites (base = slug do catalogo).
+
+Economia com 135 (custo 20 e chances/pity de raridade inalterados):
+campanha 5.040 cristais = 252 invocacoes, mediana 88/135 (medida, 40 contas). Completar
+sem ajuste levaria ~4.300 invocacoes em media, entao entrou o **pity
+de colecao**: heroi novo garantido em no maximo 40 invocacoes sem
+novo (completar ~1.265 em media (mediana 1.324, 12 contas) em media, p90 ~1.390, simulado). Duplicata
+reescalada pela diluicao do pool (fragmentos/cartas 12/18/24/46/112)
+p/ evolucao 50+50+50 seguir no esperado da Rodada 2 (tier 3
+~643-1.571 invocacoes).
+
+Creditos dos 100 (packs MUGEN de fa, agrupados por autor; tambem na
+tela de creditos do jogo, com rolagem):
+
+- Stardust Style — Alibaro, Erisa, Ranmaro, Rubina, Anina, Hassano, Juzoro, Shuno, Tapiono, Akamena, Bakio, Metaro, Suiryo, Inuyasho, Leviro, Yatoro, Garoro, Rimuro, Tatsuyo, Zenono
+- Planeptune — Jaburo, Lenali, Aijis, Kulana, Greninjo, Hamana, Maskaro, Aiorio, Kamuso, Merlina, Shikiro, Adamo, Palutina, Reimuna, Sagaro, Vergilo
+- Ozaler27 — Inumaro, Armostrong, Escaro, Krorio, Hakuryo, Riasa
+- Xyubo — Hinara, Mistaro, Rohano, Hiruzeno, Reilei
+- Micheal22 — Biruso, Champao, Gogeto, Vejito
+- Petamynx — Kazukio, Serpiko, Renjio, Toumaro
+- Rivelio — Ayatoro, Nomuro, Kanekio, Pikolo
+- Dry-Mugen — Ushiwaka, Emirio, Joniro
+- Kimisei — Maia das Chamas, Miutu, Obitaro (provisório)
+- Kennedy Mugen — Apuru, Bartolo
+- Lucas — Dezessete, Mobu
+- SILLY_DEV — Kurino, Yamaro
+- TrafalgarLawzz — Ryukona, Sebastiano
+- Xenodar123 — Blastuga, Yujin
+- Arxhie_V3noct — Gengaro
+- BloodBathAnim — Miwana
+- Burako — Ryogina
+- Burako, Edited By Kuro — Eujio
+- ChargesCode — Kloe
+- Dano — Jairo
+- ElHuesos Locos — Lukario
+- Entah99 — Toruna
+- FISHY,繁,Ice-Bear — Ringoro
+- Ismael005 Ortiz — Rafaelo
+- JOAN QUIONES — Kaitero
+- Justin kaiser — Baioneta
+- Martix720 — Kujoro
+- MisterJao (2015) — Natsuro
+- mysh_2002 — Muijiro
+- NmMugen(Z,S) — Mitsura
+- PackManMUGEN — Shishiro
+- RyoumenS — Kino
+- sakuraka (2006) — Mercuria
+- SILLYDEV — Videla
+- Tyler — Yusukio
+- VegettoMods — Gyomeio
+- Viblank — Artura
+- Yugen — Acelerato
+- 刃下心 — Arimaro
+
+## Expansao do catalogo aprovado (29/12/2026 — aguardando auditoria do Silva e aviso ao gerente Stanley)
+
+Catalogo aprovado pelo Felipe e pelo gerente Stanley integrado na
+atualizacao grande local (NAO publicada): elenco 35 invocaveis /
+54 personagens (13 viloes novos por arcos), 9 capitulos (4-9 por
+anime), Torre em 9 arcos em ciclo de 90 andares (tenente elite no
+andar 5, chefao do arco no 10), evolucao por cartas 50+50+50 com
+mudanca de design (11 formas MUGEN da transformacao em 8 herois;
+nos demais, aura/titulo/carta ate haver pack aprovado — nunca
+personagem desenhado por codigo) e 9 cenarios MUGEN proporcionais
+com pes ancorados (incl. Jujutsu Kaisen e Hunter x Hunter).
+Relatorio: `../v1.9/integracao-expansao/RELATORIO.md`.
+
+## 8 novos herois (v1.8 — aguardando auditoria do Silva e aviso ao gerente)
+
+Catalogo aprovado pelo Felipe em 29/12/2026 (ordem do gerente Stanley:
+MUGEN amados e fortes, equipe balanceada). Elenco: 35 invocaveis /
+41 personagens. Stats dentro da faixa da raridade.
+
+- Escanoro, o Sol do Meio-Dia (Lendario) — Stardust Style
+- Sasuken, o Vingador (Mitico) — Normandor, Sonikku, Roronoa
+- Meliodo, o Pecado da Ira (Mitico) — Salah, TPHD
+- Aizeno, o Capitao Traidor (Mitico) — Akashi Mugen
+- Acer das Chamas (Raro) — Yugen
+- Erzana, a Rainha das Fadas (Raro) — Stardust Style / PackManMUGEN
+- Killuo, o Assassino Eletrico (Raro) — Petamynx
+- Astaro, o Anti-Magia (Incomum) — Stardust Style
+
+Fontes/acoes em `../v1.8/packs-src/INDICE.md`. Packs de fa gratuitos sem
+licenca declarada; jogo de fa sem monetizacao, nomes ficticios, autores
+creditados aqui e na tela de creditos.
+
 
 Jogo de fã **gratuito, sem monetização**, nomes fictícios. Godot **4.3.stable**
 (as skills instaladas miram 4.7/4.8 — aqui não se usa sintaxe/API mais nova).

@@ -32,6 +32,7 @@ func _initialize() -> void:
 		"test_status_battle_rules",
 		"test_xp_curve_and_levels",
 		"test_save_v2_migration_v04",
+		"test_v22_pendencias",
 	]
 	for test_name in tests:
 		if call(String(test_name)) != true:
@@ -199,19 +200,19 @@ func test_battle_serialization_roundtrip() -> bool:
 func test_summon_pity() -> bool:
 	var summoner: RefCounted = SummonCore.new()
 	summoner.setup(1234)
-	# Pity lendario: 79 sem lendario -> a 80a e lendario garantido.
+	# Pity lendario (v2.2: 60): 59 sem lendario -> a 60a e garantido.
 	var state: Dictionary = SummonCore.default_pity_state()
-	state["pity_lendario"] = 79
+	state["pity_lendario"] = int(GameData.PITY_LIMITS["lendario"]) - 1
 	var result: Dictionary = summoner.summon(state)
-	check(String(result["rarity"]) == "lendario", "pity 80 garante Lendário")
+	check(String(result["rarity"]) == "lendario", "pity 60 garante Lendário")
 	check(String(result["pity_triggered"]) == "lendario", "pity_triggered marca lendario")
 	check(int(result["state"]["pity_lendario"]) == 0, "contador de pity zera apos lendario")
-	# Pity mitico: 29 sem mitico+ -> a 30a e mitico ou lendario.
+	# Pity mitico (v2.2: 25): 24 sem mitico+ -> a 25a e mitico+.
 	state = SummonCore.default_pity_state()
-	state["pity_mitico"] = 29
+	state["pity_mitico"] = int(GameData.PITY_LIMITS["mitico"]) - 1
 	result = summoner.summon(state)
 	check(GameData.rarity_index(String(result["rarity"])) >= GameData.rarity_index("mitico"),
-		"pity 30 garante Mítico+ (veio %s)" % String(result["rarity"]))
+		"pity 25 garante Mítico+ (veio %s)" % String(result["rarity"]))
 	# Pity raro: 9 sem raro+ -> a 10a e raro ou melhor.
 	state = SummonCore.default_pity_state()
 	state["pity_raro"] = 9
@@ -220,6 +221,22 @@ func test_summon_pity() -> bool:
 		"pity 10 garante Raro+ (veio %s)" % String(result["rarity"]))
 	check(GameData.get_hero(String(result["hero_id"]))["rarity"] == result["rarity"],
 		"herói sorteado pertence a classe sorteada")
+	# Pity de colecao (135 invocaveis, v2.2: 30): 29 sem novo -> a 30a garante
+	# um faltante (aqui so falta hero_kurino no elenco passado).
+	var roster: Array = []
+	for rarity in GameData.RARITY_ORDER:
+		for hero_id in GameData.summon_pool(String(rarity)):
+			if String(hero_id) != "hero_kurino":
+				roster.append(String(hero_id))
+	state = SummonCore.default_pity_state()
+	state["pity_novo"] = GameData.PITY_NOVO_LIMIT - 1
+	result = summoner.summon(state, roster)
+	check(String(result["hero_id"]) == "hero_kurino",
+		"pity de colecao garante o faltante")
+	check(String(result["pity_triggered"]) == "novo",
+		"pity_triggered marca novo")
+	check(int(result["state"]["pity_novo"]) == 0,
+		"contador de colecao zera apos heroi novo")
 	return true
 
 
@@ -262,8 +279,8 @@ func test_save_roundtrip() -> bool:
 
 
 func test_chapters_and_tower_data() -> bool:
-	check(GameData.CHAPTERS.size() == 3, "3 capitulos")
-	check(GameData.all_node_ids().size() == 12, "12 batalhas no mapa de nos")
+	check(GameData.CHAPTERS.size() == 9, "9 capitulos (4-9 por anime, catalogo aprovado)")
+	check(GameData.all_node_ids().size() == 36, "36 batalhas no mapa de nos (9 capitulos)")
 	for chapter in GameData.CHAPTERS:
 		check((chapter["nodes"] as Array).size() == 4,
 			String(chapter["id"]) + " tem 4 nos")
@@ -370,14 +387,55 @@ func test_save_v1_migration() -> bool:
 func test_elements_and_status_data() -> bool:
 	check(GameData.ELEMENT_ORDER.size() == 4, "4 elementos")
 	check(GameData.STATUS_DEFS.size() == 4, "exatamente 4 status (plano)")
-	check(GameData.element_multiplier("fogo", "vento") == 2.0, "fogo bate em vento x2")
-	check(GameData.element_multiplier("vento", "fogo") == 0.5, "vento apanha de fogo x0,5")
+	check(GameData.element_multiplier("fogo", "vento") == 1.5, "fogo bate em vento x1,5 (Rodada 4)")
+	check(GameData.element_multiplier("vento", "fogo") == 0.8, "vento apanha de fogo x0,8 (Rodada 4)")
 	check(GameData.element_multiplier("fogo", "terra") == 1.0, "fogo x terra neutro")
-	check(GameData.element_multiplier("agua", "fogo") == 2.0, "agua bate em fogo x2")
+	check(GameData.element_multiplier("agua", "fogo") == 1.5, "agua bate em fogo x1,5 (Rodada 4)")
 	check(BattleCore.calculate_damage(100, 1.0, 100, 1.0, false, false, 2.0) == 100,
 		"vantagem elemental dobra o dano")
 	check(BattleCore.calculate_damage(100, 1.0, 100, 1.0, false, false, 0.5) == 25,
 		"desvantagem elemental corta o dano")
+	# Rodada 4: rotulo honesto do multiplicador adaptado.
+	check(GameData.element_mult_label(1.5) == "x1,5", "label vantagem x1,5")
+	check(GameData.element_mult_label(0.8) == "x0,8", "label desvantagem x0,8")
+	check(GameData.element_mult_label(1.25) == "x1,25", "label adaptado x1,25")
+	check(GameData.element_mult_label(0.9) == "x0,9", "label adaptado x0,9")
+	check(GameData.element_mult_label(1.0) == "", "label neutro vazio")
+	# Rodada 4: adaptacao na rodada (bonus rende metade a cada golpe
+	# de matchup no mesmo alvo) + heroi que apanha na fraqueza desperta.
+	var adapt: RefCounted = BattleCore.new()
+	adapt.setup(["hero_gokun"], ["enemy_veloz"], 7) # fogo > vento
+	var gokun: Dictionary = adapt.get_combatant("player_0:hero_gokun")
+	var veloz: Dictionary = adapt.get_combatant("enemy_0:enemy_veloz")
+	check(absf(adapt._adapted_element_mult(gokun, veloz) - 1.5) < 0.001,
+		"adaptacao: 1o golpe na fraqueza x1,5 cheio")
+	check(absf(adapt._adapted_element_mult(gokun, veloz) - 1.25) < 0.001,
+		"adaptacao: 2o golpe na mesma rodada x1,25")
+	check(absf(adapt._adapted_element_mult(gokun, veloz) - 1.125) < 0.001,
+		"adaptacao: 3o golpe na mesma rodada x1,125")
+	adapt.round_number += 1
+	check(absf(adapt._adapted_element_mult(gokun, veloz) - 1.5) < 0.001,
+		"adaptacao: rodada nova reseta o bonus")
+	var wake: RefCounted = BattleCore.new()
+	wake.setup(["hero_naruko"], ["enemy_brutamontes"], 11) # terra > agua? naruko vento; brutamontes terra: vento > terra
+	var naruko_w: Dictionary = wake.get_combatant("player_0:hero_naruko")
+	var atk_before: int = int(naruko_w["atk"])
+	# Forca o turno do inimigo com vantagem: troca elementos no estado.
+	naruko_w["element"] = "agua"
+	var brut: Dictionary = wake.get_combatant("enemy_0:enemy_brutamontes")
+	wake.current_uid = String(brut["uid"])
+	wake.queue = []
+	var wake_result: Dictionary = wake.apply_action(String(brut["uid"]),
+		"basic", String(naruko_w["uid"]))
+	var adaptation_seen: bool = false
+	for event in wake_result["events"]:
+		if String(event.get("type", "")) == "adaptation":
+			adaptation_seen = true
+	check(adaptation_seen, "adaptacao: evento ao apanhar na fraqueza")
+	check(int(naruko_w["atk"]) > atk_before,
+		"adaptacao: ATK do heroi sobe ao apanhar na fraqueza")
+	check(int(naruko_w.get("adaptation_stacks", 0)) == 1,
+		"adaptacao: pilha registrada no combatente")
 	for hero_id in GameData.HEROES.keys():
 		check(GameData.ELEMENTS.has(GameData.element_of(String(hero_id))),
 			String(hero_id) + " tem elemento valido")
@@ -428,8 +486,9 @@ func test_status_battle_rules() -> bool:
 	for event in result3["events"]:
 		if String(event.get("type", "")) == "status_tick":
 			poison_tick = int(event["amount"])
-	check(poison_tick == maxi(1, int(round(float(brute3["max_hp"]) * 0.08))),
-		"veneno x2 da 8%% do HP maximo (%d)" % poison_tick)
+	# Rodada 4: veneno 5%/turno (era 4%); x2 = 10% do HP maximo.
+	check(poison_tick == maxi(1, int(round(float(brute3["max_hp"]) * 0.10))),
+		"veneno x2 da 10%% do HP maximo (%d)" % poison_tick)
 	# Escudo: especial do Edu levanta bolha e absorve o proximo golpe.
 	var battle4: RefCounted = BattleCore.new()
 	battle4.setup(["hero_edu"], ["enemy_veloz"], 9)
@@ -483,7 +542,7 @@ func test_xp_curve_and_levels() -> bool:
 		campaign_xp += int(node["xp"]) + int(node["objective_xp"])
 	var campaign_level: int = GameData.level_for_xp(campaign_xp)
 	print("  campanha sem farm: %d XP -> nivel %d" % [campaign_xp, campaign_level])
-	check(campaign_level >= 8 and campaign_level <= 11,
+	check(campaign_level >= 14 and campaign_level <= 20,
 		"campanha leva ao nivel %d sem farm obrigatorio" % campaign_level)
 	return true
 
@@ -515,4 +574,87 @@ func test_save_v2_migration_v04() -> bool:
 	var restored: RefCounted = SaveData.new()
 	check(restored.from_dict(parsed), "save v3 faz roundtrip")
 	check(int(restored.data["hero_xp"]["hero_gokun"]) == 500, "XP preservado no roundtrip")
+	return true
+
+
+## v2.2 pendencias: Yamaro duplicado, grind (pity/poeira/cap5).
+func test_v22_pendencias() -> bool:
+	# Yamaro duplicado resolvido renomeando o antigo; ID estavel.
+	check(String(GameData.get_hero("hero_guerreiro_ki")["name"]) \
+		== "Kairo, o Guerreiro de Ki", "antigo Yamaro virou Kairo (ID intacto)")
+	check(String(GameData.get_hero("hero_yamaro")["name"]) \
+		== "Yamaro, o Lobo do Deserto", "Yamaro do catalogo 100 fica")
+	var short_names: Dictionary = {}
+	var dup_short: String = ""
+	for hero_id in GameData.HEROES.keys():
+		if bool(GameData.HEROES[hero_id].get("summonable", false)):
+			var sn: String = GameData.short_name(String(hero_id))
+			if short_names.has(sn):
+				dup_short = sn
+			short_names[sn] = hero_id
+	check(dup_short == "", "nenhum nome curto duplicado no elenco (%s)" % dup_short)
+	check(short_names.size() == 135, "135 invocaveis com nome curto unico")
+	# Save de quem tinha o antigo: roster/equipe/cartas/XP preservados.
+	var save: RefCounted = SaveData.new()
+	check(save.from_dict({"version": 4,
+		"roster": ["hero_guerreiro_ki", "hero_yamaro"],
+		"team": ["hero_guerreiro_ki"],
+		"hero_copies": {"hero_guerreiro_ki": 34},
+		"hero_xp": {"hero_guerreiro_ki": 900},
+		"fragments": {"hero_guerreiro_ki": 24}}),
+		"save com os dois Yamaro antigos carrega")
+	check((save.data["roster"] as Array).size() == 2
+		and String((save.data["team"] as Array)[0]) == "hero_guerreiro_ki"
+		and int(save.data["hero_copies"]["hero_guerreiro_ki"]) == 34
+		and int(save.data["hero_xp"]["hero_guerreiro_ki"]) == 900,
+		"renomear nao perde progresso de ninguem")
+	check(int(save.data.get("evolution_dust", -1)) == 0,
+		"save antigo nasce com poeira 0 (campo aditivo)")
+	# Pity novo do grind.
+	check(int(GameData.PITY_LIMITS["lendario"]) == 60
+		and int(GameData.PITY_LIMITS["mitico"]) == 25
+		and int(GameData.PITY_LIMITS["raro"]) == 10
+		and GameData.PITY_NOVO_LIMIT == 30,
+		"pity v2.2: raro 10 / mitico 25 / lendario 60 / novo 30")
+	# Poeira: 10 = 1 coringa, cartas do heroi primeiro.
+	check(GameData.dust_cards(0) == 0 and GameData.dust_cards(9) == 0
+		and GameData.dust_cards(10) == 1 and GameData.dust_cards(259) == 25,
+		"poeira converte 10:1 em carta coringa")
+	var evo_save: Dictionary = {"hero_copies": {"hero_biruso": 49},
+		"hero_evolution": {}, "evolution_dust": 10}
+	var res: Dictionary = GameData.apply_evolution(evo_save, "hero_biruso", 20)
+	check(bool(res["ok"]) and int(res["dust_spent"]) == 10
+		and int(evo_save["evolution_dust"]) == 0
+		and int(evo_save["hero_copies"]["hero_biruso"]) == 0,
+		"49 cartas + 10 poeira evolui (poeira so completa)")
+	evo_save = {"hero_copies": {"hero_biruso": 80},
+		"hero_evolution": {}, "evolution_dust": 500}
+	res = GameData.apply_evolution(evo_save, "hero_biruso", 20)
+	check(bool(res["ok"]) and int(res["dust_spent"]) == 0
+		and int(evo_save["hero_copies"]["hero_biruso"]) == 30
+		and int(evo_save["evolution_dust"]) == 500,
+		"com cartas de sobra a poeira nao e tocada")
+	evo_save = {"hero_copies": {}, "hero_evolution": {},
+		"evolution_dust": 499}
+	res = GameData.apply_evolution(evo_save, "hero_biruso", 20)
+	check(not bool(res["ok"]) and int(evo_save["evolution_dust"]) == 499,
+		"poeira insuficiente recusa sem consumir nada")
+	evo_save = {"hero_copies": {}, "hero_evolution": {},
+		"evolution_dust": 500}
+	res = GameData.apply_evolution(evo_save, "hero_biruso", 20)
+	check(bool(res["ok"]) and int(evo_save["evolution_dust"]) == 0,
+		"500 poeira = 50 coringa evolui sem duplicata do heroi")
+	# Poeira saneia no save (tipo errado/negativo nao aborta).
+	var save2: RefCounted = SaveData.new()
+	check(save2.from_dict({"version": 4, "evolution_dust": -50})
+		and int(save2.data["evolution_dust"]) == 0,
+		"poeira negativa saneia p/ 0")
+	check(save2.from_dict({"version": 4, "evolution_dust": "muita"})
+		and int(save2.data["evolution_dust"]) == 0,
+		"poeira tipo errado saneia p/ 0")
+	# Parede cap5 suavizada sem inflar poder do jogador.
+	check(float(GameData.chapter_node("cap5_boss")["mult"]) <= 1.47
+		and float(GameData.chapter_node("cap5_3")["mult"]) < 2.45
+		and float(GameData.chapter_node("cap5_1")["mult"]) < 2.35,
+		"cap5: mults abaixo dos da parede (chefao/fases 1 e 3)")
 	return true

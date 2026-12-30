@@ -1,5 +1,7 @@
 extends Node
-## Diretor de audio da v1.6: musica com crossfade + pool de SFX com
+## Diretor de audio da v1.9: musica com crossfade equal-power e duracao
+## por transicao, duck suave, limiter no Master + compressor no bus SFX,
+## pool de SFX com prioridade/cap por familia/variacao de pitch.
 ## prioridade, sobre o catalogo procedural do SoundSynth.
 ##
 ## Integracao na UI (main.gd):
@@ -31,6 +33,7 @@ signal unlocked
 signal track_changed(track: String)
 signal settings_changed(settings: Dictionary)
 signal sfx_played(key: String, priority: int)
+signal music_finished(track: String)  # stinger acabou (main volta ao menu)
 
 const SoundSynth = preload("res://src/ui/sound_synth.gd")
 
@@ -54,7 +57,25 @@ const PRIORITIES: Dictionary = {
 	"special_agua": 4, "levelup": 4, "summon": 4,
 	"ultimate": 5, "ultimate_fogo": 5, "ultimate_vento": 5,
 	"ultimate_terra": 5, "ultimate_agua": 5, "victory": 5, "defeat": 5,
+	# expansao v1.9
+	"impact_leve": 3, "resistencia": 3, "escudo_hit": 3, "dash": 3,
+	"moeda": 1, "carta_virar": 1, "cristal": 2, "compra": 2,
+	"impact_medio": 4, "impact_fogo": 4, "impact_vento": 4,
+	"impact_terra": 4, "impact_agua": 4, "fraqueza": 4, "parry": 4,
+	"contra_ataque": 4, "escudo_quebra": 4, "combo_10": 4,
+	"combo_20": 4, "combo_30": 4, "cura_area": 4, "buff_area": 4,
+	"teleporte": 4, "portal_abrir": 4, "invocacao_raro": 4,
+	"invocacao_mitico": 4, "bau_abrir": 4, "forja": 3, "evoluir": 4,
+	"torre_andar": 4, "morte": 4, "reviver": 4,
+	"impact_pesado": 5, "invocacao_lendario": 5, "fanfarra_lendaria": 5,
+	"sino_chefao": 5, "raid_alerta": 5,
 }
+
+## Cap de vozes simultaneas por familia: 4 impactos identicos em fase
+## somavam +9,9 dBFS (clip). Familia = prefixo antes de "_".
+const FAMILY_CAPS: Dictionary = {"impact": 2, "basic": 3, "hero": 4}
+## Variacao de pitch em rajada (anti metralhadora/fase coerente).
+const PITCH_STEPS: Array = [1.0, 0.97, 1.03, 0.94, 1.06]
 
 var _music_volume: float = 0.7
 var _sfx_volume: float = 0.9
@@ -67,8 +88,10 @@ var _music_idx: int = 0              # player da trilha atual
 var _track: String = ""              # trilha atual/desejada
 var _fade_t: float = 1.0             # 1 = sem fade em andamento
 var _fade_dur: float = DEFAULT_CROSSFADE
-var _duck_db: float = 0.0
+var _duck_db: float = 0.0        # alvo do duck
+var _duck_current_db: float = 0.0  # valor suavizado (attack/release)
 var _duck_timer: float = 0.0
+var _pitch_counter: Dictionary = {}  # familia -> proximo passo de pitch
 
 var _voices: Array = []              # [{player, key, priority, started_ms}]
 
@@ -83,10 +106,12 @@ func _ensure_setup() -> void:
 	_setup_done = true
 	_ensure_bus(MUSIC_BUS)
 	_ensure_bus(SFX_BUS)
+	_ensure_mix_safety()
 	for i in 2:
 		var player := AudioStreamPlayer.new()
 		player.bus = MUSIC_BUS
 		add_child(player)
+		player.finished.connect(_on_music_finished.bind(player))
 		_music_players.append(player)
 	for i in MAX_VOICES:
 		var player := AudioStreamPlayer.new()
@@ -95,6 +120,37 @@ func _ensure_setup() -> void:
 		_voices.append({"player": player, "key": "", "priority": -1,
 			"started_ms": 0})
 	_apply_buses()
+
+
+## Rede de seguranca do mix: limiter no Master (teto -1 dB, nada clipa
+## mesmo com 8 vozes + musica) e compressor leve no bus SFX (rajada de
+## impactos em area nao estoura). Idempotente: nao duplica efeito.
+static func _ensure_mix_safety() -> void:
+	var master_idx: int = AudioServer.get_bus_index("Master")
+	if master_idx >= 0:
+		var has_limiter: bool = false
+		for i in AudioServer.get_bus_effect_count(master_idx):
+			if AudioServer.get_bus_effect(master_idx, i) is AudioEffectLimiter:
+				has_limiter = true
+		if not has_limiter:
+			var limiter := AudioEffectLimiter.new()
+			limiter.ceiling_db = -1.0
+			limiter.threshold_db = -3.0
+			AudioServer.add_bus_effect(master_idx, limiter)
+	var sfx_idx: int = AudioServer.get_bus_index(SFX_BUS)
+	if sfx_idx >= 0:
+		var has_comp: bool = false
+		for i in AudioServer.get_bus_effect_count(sfx_idx):
+			if AudioServer.get_bus_effect(sfx_idx, i) is AudioEffectCompressor:
+				has_comp = true
+		if not has_comp:
+			var comp := AudioEffectCompressor.new()
+			comp.threshold = -14.0
+			comp.ratio = 4.0
+			comp.attack_us = 2000.0
+			comp.release_ms = 120.0
+			comp.gain = 0.0
+			AudioServer.add_bus_effect(sfx_idx, comp)
 
 
 static func _ensure_bus(bus_name: String) -> void:
@@ -128,7 +184,10 @@ func is_unlocked() -> bool:
 # ------------------------------------------------------------------- musica
 ## Troca de trilha com crossfade suave. Antes do unlock, so registra a
 ## desejada. Mesma trilha tocando = no-op. Retorna se comecou a tocar.
-func play_music(track: String, crossfade: float = DEFAULT_CROSSFADE) -> bool:
+## crossfade < 0 (padrao) = duracao automatica pela transicao:
+## chefao/raid entra rapido, stinger de vitoria/derrota nao borra o
+## ataque da fanfarra, voltar ao menu/explorar respira.
+func play_music(track: String, crossfade: float = -1.0) -> bool:
 	_ensure_setup()
 	if track == "":
 		stop_music(crossfade)
@@ -140,6 +199,8 @@ func play_music(track: String, crossfade: float = DEFAULT_CROSSFADE) -> bool:
 	if track == _track and current.playing:
 		return true
 	var stream: AudioStreamWAV = SoundSynth.make_track(track)
+	if crossfade < 0.0:
+		crossfade = _auto_crossfade(_track, track)
 	_track = track
 	_music_idx = 1 - _music_idx
 	var next: AudioStreamPlayer = _music_players[_music_idx]
@@ -152,6 +213,24 @@ func play_music(track: String, crossfade: float = DEFAULT_CROSSFADE) -> bool:
 	_apply_music_volumes()
 	track_changed.emit(track)
 	return true
+
+
+static func _auto_crossfade(from_track: String, to_track: String) -> float:
+	if to_track in ["victory", "defeat"]:
+		return 0.25
+	if to_track in ["boss", "raid"]:
+		return 0.35
+	if to_track in ["battle", "torre"]:
+		return 0.5
+	if from_track in ["battle", "boss", "torre", "raid"]:
+		return 1.0
+	return DEFAULT_CROSSFADE
+
+
+func _on_music_finished(player: AudioStreamPlayer) -> void:
+	if _music_players.size() == 2 \
+			and player == _music_players[_music_idx] and _track != "":
+		music_finished.emit(_track)
 
 
 func stop_music(fade: float = 0.5) -> void:
@@ -177,10 +256,9 @@ func is_music_playing() -> bool:
 
 
 ## Abaixa a musica por alguns instantes (ultimate cinematografica).
-func duck_music(db: float = -7.0, seconds: float = 1.2) -> void:
-	_duck_db = db
-	_duck_timer = seconds
-	_apply_music_volumes()
+func duck_music(db: float = -7.0, seconds: float = 1.4) -> void:
+	_duck_db = minf(_duck_db, db) if _duck_timer > 0.0 else db
+	_duck_timer = maxf(_duck_timer, seconds)
 
 
 func _process(delta: float) -> void:
@@ -194,15 +272,23 @@ func _process(delta: float) -> void:
 		_duck_timer -= delta
 		if _duck_timer <= 0.0:
 			_duck_db = 0.0
-			_apply_music_volumes()
+	# Duck com attack/release suaves (antes: degrau instantaneo = clique/
+	# pumping audivel na volta da musica).
+	var duck_target: float = _duck_db if _duck_timer > 0.0 else 0.0
+	if not is_equal_approx(_duck_current_db, duck_target):
+		var rate: float = 60.0 if duck_target < _duck_current_db else 14.0
+		_duck_current_db = move_toward(_duck_current_db, duck_target,
+			rate * delta)
+		_apply_music_volumes()
 
 
 func _apply_music_volumes() -> void:
 	if _music_players.size() < 2:
 		return
-	var duck_linear: float = db_to_linear(_duck_db)
-	var new_linear: float = _fade_t * duck_linear
-	var old_linear: float = (1.0 - _fade_t) * duck_linear
+	var duck_linear: float = db_to_linear(_duck_current_db)
+	# Equal-power: crossfade linear tinha buraco de ~3 dB no meio.
+	var new_linear: float = sqrt(_fade_t) * duck_linear
+	var old_linear: float = sqrt(1.0 - _fade_t) * duck_linear
 	var current: AudioStreamPlayer = _music_players[_music_idx]
 	var old: AudioStreamPlayer = _music_players[1 - _music_idx]
 	current.volume_db = linear_to_db(maxf(new_linear, 0.0001))
@@ -219,7 +305,10 @@ func play_sfx(key: String, priority: int = -1, volume_db: float = 0.0,
 	if stream == null:
 		return false
 	var prio: int = int(PRIORITIES.get(key, 3)) if priority < 0 else priority
-	return _play_stream(stream, key, prio, volume_db, pitch_scale)
+	var played: bool = _play_stream(stream, key, prio, volume_db, pitch_scale)
+	if played and key in ["explosion", "impact_pesado", "sino_chefao"]:
+		duck_music(-4.0, 0.6)
+	return played
 
 
 ## Som com identidade do personagem: basic/special/ultimate proprios.
@@ -250,6 +339,21 @@ func _play_stream(stream: AudioStreamWAV, key: String, priority: int,
 				return false
 			if priority < 5 and now - int(voice["started_ms"]) < ANTISTACK_MS:
 				return false
+	# Cap por familia: impacto em area nao empilha 4+ copias em fase;
+	# o excedente rouba a voz mais antiga da mesma familia.
+	var family: String = key.split(":")[0].split("_")[0]
+	if FAMILY_CAPS.has(family):
+		var family_voices: Array = []
+		for voice in _voices:
+			var player: AudioStreamPlayer = voice["player"]
+			if player.playing and String(voice["key"]).split(":")[0] \
+					.split("_")[0] == family:
+				family_voices.append(voice)
+		if family_voices.size() >= int(FAMILY_CAPS[family]):
+			family_voices.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+				return int(a["started_ms"]) < int(b["started_ms"]))
+			var oldest: Dictionary = family_voices[0]
+			(oldest["player"] as AudioStreamPlayer).stop()
 	var slot: Dictionary = {}
 	var weakest: Dictionary = {}
 	for voice in _voices:
@@ -257,16 +361,33 @@ func _play_stream(stream: AudioStreamWAV, key: String, priority: int,
 		if not player.playing:
 			slot = voice
 			break
-		if weakest.is_empty() or int(voice["priority"]) < int(weakest["priority"]):
+		if weakest.is_empty() or int(voice["priority"]) < int(weakest["priority"]) \
+				or (int(voice["priority"]) == int(weakest["priority"])
+					and int(voice["started_ms"])
+						< int(weakest["started_ms"])):
 			weakest = voice
 	if slot.is_empty():
-		if weakest.is_empty() or priority <= int(weakest["priority"]):
+		if weakest.is_empty() or priority < int(weakest["priority"]):
 			return false
-		slot = weakest  # fura: rouba a voz menos importante
+		# Igual prioridade so rouba se a voz ja teve seu momento (>500 ms):
+		# ultimate nao fica bloqueada por outra ultimate velha.
+		if priority == int(weakest["priority"]) \
+				and now - int(weakest["started_ms"]) < 500:
+			return false
+		slot = weakest  # fura: rouba a voz menos importante/mais antiga
 	var target: AudioStreamPlayer = slot["player"]
 	target.stop()
 	target.stream = stream
-	target.volume_db = volume_db
+	# Trim por densidade: quanto mais vozes, cada nova entra um pouco
+	# mais baixa (cinematografico quase nao perde).
+	var active: int = active_voice_count()
+	var trim_db: float = -maxf(0.0, float(active - 2)) \
+		* (0.75 if priority >= 5 else 2.0)
+	target.volume_db = volume_db + trim_db
+	if is_equal_approx(pitch_scale, 1.0) and priority >= 3 and priority < 5:
+		var step_i: int = int(_pitch_counter.get(family, 0))
+		_pitch_counter[family] = step_i + 1
+		pitch_scale = float(PITCH_STEPS[step_i % PITCH_STEPS.size()])
 	target.pitch_scale = pitch_scale
 	if is_inside_tree():
 		target.play()
@@ -299,6 +420,11 @@ func active_voice_keys() -> Array:
 ## Pre-gera sons/trilha num quadro livre para nao travar no primeiro uso.
 func preload_sfx(keys: Array) -> void:
 	SoundSynth.warmup(keys)
+
+
+## Chaves do pack de expansao p/ o main enfileirar 1 sintese por quadro.
+func expansion_sfx_keys() -> Array:
+	return SoundSynth.EXPANSION_SFX_KEYS.duplicate()
 
 
 func preload_track(track: String) -> void:

@@ -18,7 +18,12 @@ const MAX_ENERGY: int = 100
 # dano por stack com teto, marcos devolvem energia e apanhar quebra o
 # combo do time atingido. Deterministico e serializavel (online futuro).
 const COMBO_MAX_PER_ACTION: int = 6
-const ADVANTAGE_ENERGY: int = 6 # v1.3 (licao Persona): fraqueza gera vantagem
+# Rodada 5 (ALTO/MEDIO da Rodada 4): era 6 e o contra elemental
+# perdeu o premio (Torre 65: contra miticos 38,5% ~= lendarios
+# neutros 40,5% IA x IA). 12 devolve o premio a quem monta o contra
+# sem voltar ao binario (o x1,5/x0,8 nao muda; quem apanha na
+# fraqueza continua despertando). Medido no probe_rodada5.
+const ADVANTAGE_ENERGY: int = 16 # v1.3 (licao Persona): fraqueza gera vantagem
 const DUO_ALLY_ENERGY: int = 80 # v1.3 (licao Chrono Trigger): tecnica em dupla
 const DUO_COST: int = 25
 const DUO_POWER: float = 0.35
@@ -28,6 +33,39 @@ const COMBO_ENEMY_BONUS_PER_STACK: float = 0.01
 const COMBO_ENEMY_BONUS_CAP: float = 0.15
 const COMBO_MILESTONES: Array = [10, 20, 30]
 const COMBO_MILESTONE_ENERGY: int = 10
+# Expansão v1.9 (design em v1.9/EXPANSAO-MECANICAS.md):
+const HIT_ENERGY: int = 7 # apanhar gera energia (ultimate aparece na luta)
+# Rodada 4 (contra elemental binario: Torre 65 contra 63,8% vs
+# desfavorecida 0,0% IA x IA): apanhar NA FRAQUEZA elemental carrega
+# energia extra p/ o heroi do jogador revidar de ultimate -- errar o
+# elemento vira desvantagem de dano, nao parede. So jogador, como o
+# HIT_ENERGY e a dupla (PvE: o show e do jogador; chefao ja ganha
+# energia nas fases). Medido no probe_rodada4_balance.
+# Rodada 5: testado cortar p/ 10 + adaptacao 0,11 e a equipe
+# desfavorecida voltou a ser parede (Torre 65: 0,8% IA x IA). Os
+# buffs sao estruturais p/ o contra nao-binario; a calibragem da
+# Rodada 5 mexe no lado inimigo (curva/slots/mult), nao aqui.
+const WEAKNESS_HIT_ENERGY_BONUS: int = 16
+# Rodada 4: teto de dano por golpe (% do HP maximo do alvo) -- nenhum
+# golpe apaga um heroi de uma vez; o teto so morde no dano escalado
+# da Torre/capitulo tardio acertando na fraqueza elemental.
+const MAX_HIT_HP_PERCENT: float = 0.30 # Rodada 5: 0,35 -> 0,30 (desfavorecida nao apaga num golpe)
+# Rodada 4: adaptacao do heroi -- apanhar na fraqueza elemental
+# desperta o heroi do jogador: +ATK permanente na batalha por golpe
+# de fraqueza tomado (teto de pilhas). Equipe desfavorecida revida
+# cada vez mais forte; equipe contra nao apanha na fraqueza e nao
+# ganha nada. So jogador, como energia ao apanhar e tecnica em dupla.
+const ADAPTATION_ATK_PER_STACK: float = 0.14
+const ADAPTATION_MAX_STACKS: int = 10 # Rodada 5: desfavorecida desperta ate o fim (era 6)
+const DUO_COMBO: int = 2 # técnica em dupla soma combo
+const RELIC_ATK_BONUS: float = 0.08
+const RELIC_HP_BONUS: float = 0.12
+const RELIC_SPEED_BONUS: int = 12
+const RELIC_AMULET_ENERGY: int = 24 # Rodada 5: base subiu p/ 16, amuleto acompanha
+const RELIC_ELO_POWER: float = 0.55
+const RELIC_ELO_COST: int = 15
+const RELIC_FENIX_HP_PERCENT: float = 0.25
+const BOSS_PHASE3_HP_PERCENT: float = 0.25
 
 var combatants: Array = [] # Array de Dictionary (serializável)
 var queue: Array = [] # uids que ainda agem nesta rodada, em ordem
@@ -44,6 +82,8 @@ var combo_player: int = 0
 var combo_enemy: int = 0
 var combo_best_player: int = 0
 var combo_best_enemy: int = 0
+var synergy: Dictionary = {} # v1.9: sinergia elemental da equipe (UI mostra)
+var floor_event: String = "" # v1.9: evento da Torre ("" = nenhum)
 
 
 ## Formula pura (testavel com numero exato):
@@ -100,6 +140,8 @@ func setup(player_hero_ids: Array, enemy_hero_ids: Array, battle_seed: int,
 	combo_best_player = 0
 	combo_best_enemy = 0
 	round_number = 1
+	floor_event = String(options.get("floor_event", ""))
+	synergy = {}
 	enemy_mult = float(options.get("enemy_mult", 1.0))
 	enemy_mults = (options.get("enemy_mults", []) as Array).duplicate()
 	var enemy_elites: Array = options.get("enemy_elites", [])
@@ -127,8 +169,81 @@ func setup(player_hero_ids: Array, enemy_hero_ids: Array, battle_seed: int,
 			String(enemy_hero_ids[i]), slot_mult, enemy_level)
 		enemy["elite"] = i < enemy_elites.size() and bool(enemy_elites[i])
 		combatants.append(enemy)
+	_apply_expansion_setup(player_hero_ids, options)
 	queue = _sorted_alive_uids()
 	_advance_to_next()
+
+
+## Expansão v1.9: sinergia elemental, relíquias, evento da Torre e HP
+## inicial fracionário (Sobrevivência). Tudo determinístico e serializável
+## nos próprios combatentes; option ausente = comportamento antigo.
+func _apply_expansion_setup(player_hero_ids: Array, options: Dictionary) -> void:
+	var player_relics: Dictionary = options.get("player_relics", {})
+	for c in combatants:
+		if String(c["team"]) == "player":
+			var relic_id: String = String(player_relics.get(String(c["hero_id"]), ""))
+			if GameData.RELICS.has(relic_id):
+				c["relic_id"] = relic_id
+				match relic_id:
+					"relic_furia":
+						c["atk"] = int(round(float(c["atk"]) * (1.0 + RELIC_ATK_BONUS)))
+					"relic_pedra":
+						c["max_hp"] = int(round(float(c["max_hp"]) * (1.0 + RELIC_HP_BONUS)))
+						c["hp"] = int(c["max_hp"])
+					"relic_vento":
+						c["speed"] = int(c["speed"]) + RELIC_SPEED_BONUS
+	if bool(options.get("synergy", false)): # opt-in da UI (padrao das options)
+		synergy = GameData.team_synergy(player_hero_ids)
+		if not synergy.is_empty():
+			var kind: String = String(synergy["kind"])
+			if kind == "harmonia":
+				for c in combatants:
+					if String(c["team"]) == "player":
+						c["energy"] = clampi(int(c["energy"])
+							+ int(GameData.SYNERGY_DEFS["harmonia"]["energy_bonus"]),
+							0, MAX_ENERGY)
+			else:
+				var bonus: float = float(GameData.SYNERGY_DEFS[kind]["stat_bonus"])
+				for c in combatants:
+					if String(c["team"]) == "player" \
+							and String(c["element"]) == String(synergy["element"]):
+						c["max_hp"] = int(round(float(c["max_hp"]) * (1.0 + bonus)))
+						c["hp"] = int(c["max_hp"])
+						c["atk"] = int(round(float(c["atk"]) * (1.0 + bonus)))
+	# Evento da Torre: modifica os inimigos do andar.
+	if floor_event in ["evento_furia", "evento_muralha"]:
+		var hp_factor: float = 0.90 if floor_event == "evento_furia" else 1.20
+		var atk_factor: float = 1.15 if floor_event == "evento_furia" else 0.85
+		for c in combatants:
+			if String(c["team"]) == "enemy":
+				c["max_hp"] = int(round(float(c["max_hp"]) * hp_factor))
+				c["hp"] = int(c["max_hp"])
+				c["atk"] = int(round(float(c["atk"]) * atk_factor))
+	# Evolução por cartas 50+50+50 (gerente Stanley): +5% HP/ATK por
+	# tier e o DESIGN MUDA -- forma MUGEN da transformação quando o
+	# catalogo aprovado tem o sprite; nome da forma na placa.
+	var evolutions: Dictionary = options.get("player_evolutions", {})
+	for c in combatants:
+		if String(c["team"]) == "player":
+			var tier: int = int(evolutions.get(String(c["hero_id"]), 0))
+			if tier > 0:
+				var evo_mult: float = GameData.evolution_multiplier(tier)
+				c["max_hp"] = int(round(float(c["max_hp"]) * evo_mult))
+				c["hp"] = int(c["max_hp"])
+				c["atk"] = int(round(float(c["atk"]) * evo_mult))
+				c["evolution_tier"] = clampi(tier, 0, GameData.EVOLUTION_MAX_TIER)
+				var form: Dictionary = GameData.form_for_tier(
+					String(c["hero_id"]), int(c["evolution_tier"]))
+				if not form.is_empty():
+					c["form_base"] = String(form["base"])
+					c["form_name"] = String(form["name"])
+					c["name"] = String(form["name"])
+	# Sobrevivência: equipe entra com o HP que sobrou da onda anterior.
+	var hp_fracs: Dictionary = options.get("player_hp_frac", {})
+	for c in combatants:
+		if String(c["team"]) == "player" and hp_fracs.has(String(c["hero_id"])):
+			var frac: float = clampf(float(hp_fracs[String(c["hero_id"])]), 0.05, 1.0)
+			c["hp"] = maxi(1, int(round(float(c["max_hp"]) * frac)))
 
 
 func _make_combatant(team: String, slot: int, hero_id: String,
@@ -136,10 +251,12 @@ func _make_combatant(team: String, slot: int, hero_id: String,
 	var hero: Dictionary = GameData.get_hero(hero_id)
 	var lvl: int = clampi(level, 1, GameData.MAX_LEVEL)
 	var level_mult: float = GameData.level_multiplier(lvl)
-	# Balanceamento v0.3 (tabela automatica): inimigo com +35% HP e -30% ATK
-	# para a batalha durar 2-4 min sem apagar a equipe. Nivel (v0.4) escala
-	# HP/ATK dos dois lados pela mesma curva.
-	var hp_factor: float = stat_mult * level_mult * (1.35 if team == "enemy" else 1.0)
+	# Balanceamento: inimigo com +5% HP e -12% ATK. Era +35%/-30%
+	# (v0.3, batalha de 2-4 min); o veredito Rodada 1 mediu campanha
+	# 88-100% sem tensao e 2-2,5 min por batalha -- longa p/ grind.
+	# Menos HP + mais ATK = luta mais curta E mais tensa. Nivel (v0.4)
+	# escala HP/ATK dos dois lados pela mesma curva.
+	var hp_factor: float = stat_mult * level_mult * (1.05 if team == "enemy" else 1.0)
 	var hp: int = int(round(float(hero.get("hp", 100)) * hp_factor))
 	return {
 		"uid": "%s_%d:%s" % [team, slot, hero_id],
@@ -156,7 +273,7 @@ func _make_combatant(team: String, slot: int, hero_id: String,
 		"max_hp": hp,
 		"atk": int(round(float(hero.get("atk", 10))
 			* (1.0 + (stat_mult * level_mult - 1.0) * 0.55)
-			* (0.70 if team == "enemy" else 1.0))),
+			* (0.88 if team == "enemy" else 1.0))),
 		"def": int(hero.get("def", 0)),
 		"speed": int(hero.get("speed", 50)),
 		"energy": STARTING_ENERGY,
@@ -166,6 +283,18 @@ func _make_combatant(team: String, slot: int, hero_id: String,
 		"elite": false, # Torre Infinita: mini-elite/chefão de marco
 		"scale": float(hero.get("scale", 1.0)),
 		"phase2": false,
+		"phase3": false, # v1.9: chefão a 25% do HP
+		"relic_id": "", # v1.9: relíquia equipada (só jogador)
+		"fenix_used": false,
+		"trait": String(GameData.boss_trait(hero_id).get("id", "")),
+		"evolution_tier": 0,
+		"form_base": "", # sprite da forma evoluida (50+50+50 cartas)
+		"form_name": "",
+		"trait_round_used": -1, # intangivel/muro: 1x por rodada
+		"element_adapted_round": -1, "element_adapted_count": 0, # Rodada 4
+		"adaptation_stacks": 0,
+		"imortal_used": false,
+		"troca_pele_used": false,
 	}
 
 
@@ -262,6 +391,17 @@ func _advance_to_next() -> Array:
 			c["stun_immune"] = int(c["stun_immune"]) - 1
 		_expire_shield(c, events)
 		_tick_damage_over_time(c, events)
+		var regen_trait: String = String(c.get("trait", ""))
+		if bool(c["alive"]) and bool(c.get("phase2", false)) \
+				and regen_trait in ["absorcao", "regeneracao"] \
+				and int(c["hp"]) < int(c["max_hp"]):
+			var regen_rate: float = 0.04 if regen_trait == "regeneracao" else 0.03
+			var regen: int = maxi(1, int(round(float(c["max_hp"]) * regen_rate)))
+			regen = mini(regen, int(c["max_hp"]) - int(c["hp"]))
+			c["hp"] = int(c["hp"]) + regen
+			events.append({"type": "boss_regen", "target_uid": uid,
+				"target_name": String(c["name"]), "amount": regen,
+				"target_hp": int(c["hp"]), "target_max_hp": int(c["max_hp"])})
 		if not bool(c["alive"]):
 			_check_winner()
 			if is_finished():
@@ -308,8 +448,9 @@ func _tick_damage_over_time(c: Dictionary, events: Array) -> void:
 			"target_max_hp": int(c["max_hp"])})
 		if int(c["hp"]) <= 0:
 			c["alive"] = false
-			events.append({"type": "defeated", "target_uid": String(c["uid"]),
-				"target_name": String(c["name"])})
+			if not _maybe_fenix(c, events):
+				events.append({"type": "defeated", "target_uid": String(c["uid"]),
+					"target_name": String(c["name"])})
 
 
 ## Aplica o status de assinatura do ator num alvo (ou escudo em si mesmo).
@@ -329,8 +470,19 @@ func _apply_status(actor: Dictionary, target: Dictionary, kind: String,
 			"amount": shield_hp}
 	var chance_key: String = kind + ("_area" if is_area else "")
 	var chance: float = float(GameData.STATUS_CHANCE.get(chance_key, 0.0))
+	# Fios do Marionetista: especial do Don Flamingo elite atordoa
+	# quase sempre (simplificacao do "prende o mais rapido").
+	if kind == "special" and String(actor.get("trait", "")) == "fios" \
+			and _trait_active(actor):
+		chance = maxf(chance, 0.85)
 	if chance <= 0.0 or rng.randf() >= chance:
 		return {}
+	# Restricao Celestial: Tojin nao tem energia, nao atordoa.
+	if status_id == "atordoamento" \
+			and String(target.get("trait", "")) == "sem_energia":
+		return {"type": "status_resisted", "status": status_id,
+			"target_uid": String(target["uid"]),
+			"target_name": String(target["name"])}
 	if status_id == "atordoamento":
 		if int(target.get("stun_immune", 0)) > 0 or has_status(target, "atordoamento"):
 			return {"type": "status_resisted", "status": status_id,
@@ -369,6 +521,103 @@ func _check_winner() -> void:
 		winner = "enemy" # empate conta como derrota (nao deve acontecer: sem dano em area aliado)
 
 
+## Soma combo fora do golpe principal (vantagem/dupla), com marcos.
+func _add_combo(team: String, add: int, actor_uid: String,
+		target_uid: String, events: Array) -> void:
+	if add <= 0:
+		return
+	var before: int = combo_of(team)
+	_set_combo(team, before + add)
+	events.append({"type": "combo", "team": team, "count": combo_of(team),
+		"bonus_percent": int(round(combo_bonus(team) * 100.0)),
+		"actor_uid": actor_uid, "target_uid": target_uid})
+	for milestone in COMBO_MILESTONES:
+		if before < int(milestone) and combo_of(team) >= int(milestone):
+			for ally in combatants:
+				if String(ally["team"]) == team and bool(ally["alive"]):
+					ally["energy"] = clampi(int(ally["energy"])
+						+ COMBO_MILESTONE_ENERGY, 0, MAX_ENERGY)
+			events.append({"type": "combo_milestone", "team": team,
+				"count": int(milestone), "energy_gain": COMBO_MILESTONE_ENERGY,
+				"actor_uid": actor_uid, "target_uid": target_uid})
+
+
+## Trait ativo: chefão na fase 2 ou tenente marcado elite (catalogo).
+func _trait_active(c: Dictionary) -> bool:
+	return bool(c.get("phase2", false)) or bool(c.get("elite", false))
+
+
+## Pena da Fênix Menor / Imortal (Zamasun): levanta 1x com 25% do HP.
+func _maybe_fenix(c: Dictionary, events: Array) -> bool:
+	var is_imortal: bool = String(c.get("trait", "")) == "imortal" \
+		and bool(c.get("phase2", false)) \
+		and not bool(c.get("imortal_used", false))
+	if is_imortal:
+		c["imortal_used"] = true
+	elif String(c.get("relic_id", "")) == "relic_fenix" \
+			and not bool(c.get("fenix_used", false)):
+		c["fenix_used"] = true
+	else:
+		return false
+	c["alive"] = true
+	c["hp"] = maxi(1, int(round(float(c["max_hp"]) * RELIC_FENIX_HP_PERCENT)))
+	c["statuses"] = {}
+	events.append({"type": "imortal_revive" if is_imortal else "fenix_revive",
+		"target_uid": String(c["uid"]),
+		"target_name": String(c["name"]), "amount": int(c["hp"]),
+		"target_hp": int(c["hp"]), "target_max_hp": int(c["max_hp"])})
+	return true
+
+
+## Fases do chefão: 50% (fase 2, trait acorda) e 25% (fase 3, fúria).
+func _check_boss_phases(target: Dictionary, events: Array) -> void:
+	if not bool(target["alive"]):
+		return
+	# Troca de Pele (Orochin): abaixo de 50%, limpa status 1 vez.
+	if String(target.get("trait", "")) == "troca_pele" \
+			and not bool(target.get("troca_pele_used", false)) \
+			and int(target["hp"]) * 2 <= int(target["max_hp"]):
+		target["troca_pele_used"] = true
+		target["statuses"] = {}
+		events.append({"type": "trait_trigger", "trait": "troca_pele",
+			"target_uid": String(target["uid"]),
+			"target_name": String(target["name"])})
+	if not bool(target.get("boss", false)):
+		return
+	if not bool(target.get("phase2", false)) \
+			and int(target["hp"]) * 2 <= int(target["max_hp"]):
+		target["phase2"] = true
+		target["atk"] = int(round(float(target["atk"]) * 1.25))
+		target["energy"] = clampi(int(target["energy"]) + 40, 0, MAX_ENERGY)
+		# Escamas de Dragao (Kaidon): escudo de 12% do HP maximo.
+		if String(target.get("trait", "")) == "escamas":
+			var shield_hp: int = int(round(float(target["max_hp"]) * 0.12))
+			target["statuses"]["escudo"] = {"turns": 99, "stacks": 1,
+				"shield_hp": shield_hp}
+			events.append({"type": "status_applied", "status": "escudo",
+				"actor_uid": String(target["uid"]),
+				"actor_name": String(target["name"]),
+				"target_uid": String(target["uid"]),
+				"target_name": String(target["name"]),
+				"amount": shield_hp})
+		events.append({"type": "boss_phase", "phase": 2,
+			"trait": String(target.get("trait", "")),
+			"target_uid": String(target["uid"]),
+			"target_name": String(target["name"])})
+	if not bool(target.get("phase3", false)) \
+			and float(target["hp"]) <= float(target["max_hp"]) * BOSS_PHASE3_HP_PERCENT:
+		target["phase3"] = true
+		target["atk"] = int(round(float(target["atk"]) * 1.10))
+		target["speed"] = int(target["speed"]) + 10
+		target["statuses"] = {}
+		target["stun_immune"] = 2
+		target["energy"] = clampi(int(target["energy"]) + 30, 0, MAX_ENERGY)
+		events.append({"type": "boss_phase", "phase": 3,
+			"trait": String(target.get("trait", "")),
+			"target_uid": String(target["uid"]),
+			"target_name": String(target["name"])})
+
+
 func can_use(actor_uid: String, kind: String) -> Dictionary:
 	if is_finished():
 		return {"ok": false, "error": "batalha_encerrada"}
@@ -395,8 +644,18 @@ func apply_action(actor_uid: String, kind: String, target_uid: String = "") -> D
 	var actor: Dictionary = get_combatant(actor_uid)
 	var hero_id: String = String(actor["hero_id"])
 	var ability: Dictionary = GameData.ability_for_kind(hero_id, kind)
+	# Hardening (PR #2): acao sem alvo e rejeitada SEM gastar energia
+	# nem avancar action_count -- resolve os alvos antes de consumir.
+	var pre_targets: Array = []
+	if kind != "defend":
+		pre_targets = _resolve_targets(actor, ability, target_uid)
+		if pre_targets.is_empty():
+			return {"ok": false, "error": "sem_alvo", "events": [], "winner": winner}
 	var events: Array = []
-	actor["energy"] = clampi(int(actor["energy"]) - int(ability["energy_cost"]) + int(ability["energy_gain"]), 0, MAX_ENERGY)
+	var energy_gain: int = int(ability["energy_gain"])
+	if kind == "basic" and floor_event == "evento_energia":
+		energy_gain += 10
+	actor["energy"] = clampi(int(actor["energy"]) - int(ability["energy_cost"]) + energy_gain, 0, MAX_ENERGY)
 	action_count += 1
 
 	if kind == "defend":
@@ -406,9 +665,7 @@ func apply_action(actor_uid: String, kind: String, target_uid: String = "") -> D
 			"technique": GameData.technique_name(hero_id, kind),
 		})
 	else:
-		var targets: Array = _resolve_targets(actor, ability, target_uid)
-		if targets.is_empty():
-			return {"ok": false, "error": "sem_alvo", "events": [], "winner": winner}
+		var targets: Array = pre_targets
 		var is_area: bool = String(ability["target"]) == "all_enemies"
 		var actor_team: String = String(actor["team"])
 		var foe_team: String = "enemy" if actor_team == "player" else "player"
@@ -418,15 +675,47 @@ func apply_action(actor_uid: String, kind: String, target_uid: String = "") -> D
 		var advantage_done: bool = false
 		for target in targets:
 			var variance: float = rng.randf_range(VARIANCE_MIN, VARIANCE_MAX)
-			var is_crit: bool = rng.randf() < CRIT_CHANCE
-			var element_mult: float = GameData.element_multiplier(
-				String(actor.get("element", "terra")),
-				String(target.get("element", "terra")))
+			var crit_chance: float = CRIT_CHANCE
+			if floor_event == "evento_nevoa":
+				crit_chance = 0.0
+			elif _trait_active(actor) and String(actor.get("trait", "")) \
+					in ["furia_negra", "ressurreicao"]:
+				crit_chance += 0.10
+			var is_crit: bool = rng.randf() < crit_chance
+			var element_mult: float = _adapted_element_mult(actor, target)
 			var combo_mult: float = 1.0 + combo_bonus(actor_team)
 			var raw_amount: int = calculate_damage(
 				int(actor["atk"]), float(ability["power"]), int(target["def"]),
 				variance, is_crit, bool(target["defending"]), element_mult,
 				combo_mult)
+			# Traits do catalogo + forma Suprema (tier 3: ultimate +10%).
+			if kind == "ultimate" and int(actor.get("evolution_tier", 0)) >= 3:
+				raw_amount = int(round(float(raw_amount) * 1.10))
+			var target_trait: String = String(target.get("trait", ""))
+			if _trait_active(target):
+				if target_trait == "intangivel" \
+						and int(target.get("trait_round_used", -1)) != round_number:
+					target["trait_round_used"] = round_number
+					raw_amount = 0
+					events.append({"type": "trait_trigger",
+						"trait": "intangivel",
+						"target_uid": String(target["uid"]),
+						"target_name": String(target["name"])})
+				elif target_trait == "muro" \
+						and int(target.get("trait_round_used", -1)) != round_number:
+					target["trait_round_used"] = round_number
+					raw_amount = int(round(float(raw_amount) * 0.60))
+					events.append({"type": "trait_trigger", "trait": "muro",
+						"target_uid": String(target["uid"]),
+						"target_name": String(target["name"])})
+				elif target_trait == "previsao" and kind == "ultimate":
+					raw_amount = int(round(float(raw_amount) * 0.70))
+			if String(actor.get("trait", "")) == "execucao" \
+					and _trait_active(actor) \
+					and int(target["hp"]) * 2 < int(target["max_hp"]):
+				raw_amount = int(round(float(raw_amount) * 1.20))
+			raw_amount = mini(raw_amount,
+				int(round(float(target["max_hp"]) * MAX_HIT_HP_PERCENT)))
 			# Escudo absorve primeiro (v0.4).
 			var absorbed: int = mini(shield_hp_of(target), raw_amount)
 			if absorbed > 0:
@@ -436,6 +725,26 @@ func apply_action(actor_uid: String, kind: String, target_uid: String = "") -> D
 					(target["statuses"] as Dictionary).erase("escudo")
 			var amount: int = raw_amount - absorbed
 			target["hp"] = maxi(0, int(target["hp"]) - amount)
+			# So a equipe do jogador: heroi apanha e revida de ultimate;
+			# chefao ja ganha energia nas fases (senao a Torre vira parede).
+			var hit_energy: int = 0
+			if raw_amount > 0 and String(target["team"]) == "player":
+				hit_energy = HIT_ENERGY + (WEAKNESS_HIT_ENERGY_BONUS
+					if element_mult > 1.0 else 0)
+			if hit_energy > 0:
+				target["energy"] = clampi(int(target["energy"]) + hit_energy,
+					0, MAX_ENERGY)
+			if element_mult > 1.0 and raw_amount > 0 \
+					and String(target["team"]) == "player" \
+					and int(target.get("adaptation_stacks", 0)) < ADAPTATION_MAX_STACKS:
+				target["adaptation_stacks"] = int(target.get("adaptation_stacks", 0)) + 1
+				target["atk"] = int(round(float(target["atk"])
+					* (1.0 + ADAPTATION_ATK_PER_STACK)))
+				events.append({"type": "adaptation",
+					"target_uid": String(target["uid"]),
+					"target_name": String(target["name"]),
+					"stacks": int(target["adaptation_stacks"]),
+					"atk_percent": int(round(ADAPTATION_ATK_PER_STACK * 100.0))})
 			if int(target["hp"]) <= 0:
 				target["alive"] = false
 			events.append({
@@ -447,10 +756,12 @@ func apply_action(actor_uid: String, kind: String, target_uid: String = "") -> D
 				"combo_bonus_percent": int(round((combo_mult - 1.0) * 100.0)),
 				"technique": GameData.technique_name(hero_id, kind),
 				"target_hp": int(target["hp"]), "target_max_hp": int(target["max_hp"]),
+				"target_energy_gain": hit_energy,
 			})
 			# Combo (v1.2): acertou = soma pro time e quebra o do outro.
 			if raw_amount > 0:
-				if not combo_broken_done and combo_of(foe_team) > 0:
+				if not combo_broken_done and combo_of(foe_team) > 0 \
+						and floor_event != "evento_combo":
 					events.append({"type": "combo_broken", "team": foe_team,
 						"lost": combo_of(foe_team),
 						"actor_uid": actor_uid,
@@ -484,33 +795,100 @@ func apply_action(actor_uid: String, kind: String, target_uid: String = "") -> D
 								"target_uid": String(target["uid"])})
 			# Vantagem (v1.3): acertar a fraqueza elemental rende energia
 			# extra ao atacante, 1x por acao -- mirar o elemento certo paga.
-			if element_mult > 1.0 and raw_amount > 0 and not advantage_done:
+			# Rodada 4: so a equipe do jogador (era os dois lados: equipe
+			# desfavorecida ainda alimentava o ultimate inimigo a cada
+			# golpe, snowball duplo do contra elemental binario).
+			if element_mult > 1.0 and raw_amount > 0 and not advantage_done \
+					and actor_team == "player":
 				advantage_done = true
-				actor["energy"] = clampi(int(actor["energy"]) + ADVANTAGE_ENERGY, 0, MAX_ENERGY)
+				var advantage_energy: int = RELIC_AMULET_ENERGY \
+					if String(actor.get("relic_id", "")) == "relic_amuleto" \
+					else ADVANTAGE_ENERGY
+				actor["energy"] = clampi(int(actor["energy"]) + advantage_energy, 0, MAX_ENERGY)
 				events.append({"type": "advantage", "team": actor_team,
 					"actor_uid": actor_uid, "actor_name": String(actor["name"]),
 					"target_uid": String(target["uid"]),
-					"energy_gain": ADVANTAGE_ENERGY})
+					"energy_gain": advantage_energy})
 			if not bool(target["alive"]):
-				events.append({
-					"type": "defeated", "target_uid": String(target["uid"]),
-					"target_name": String(target["name"]),
-				})
+				if not _maybe_fenix(target, events):
+					events.append({
+						"type": "defeated", "target_uid": String(target["uid"]),
+						"target_name": String(target["name"]),
+					})
 			else:
 				if String(actor.get("status_signature", "")) != "escudo":
 					var status_event: Dictionary = _apply_status(actor, target, kind, is_area)
 					if not status_event.is_empty():
 						events.append(status_event)
-				if bool(target.get("boss", false)) and not bool(target.get("phase2", false)) \
-						and int(target["hp"]) * 2 <= int(target["max_hp"]):
-					# Chefao muda na metade da vida (meta do plano): +25% ATK, aura nova.
-					target["phase2"] = true
-					target["atk"] = int(round(float(target["atk"]) * 1.25))
-					target["energy"] = clampi(int(target["energy"]) + 40, 0, MAX_ENERGY)
-					events.append({
-						"type": "boss_phase", "target_uid": String(target["uid"]),
-						"target_name": String(target["name"]),
-					})
+				_check_boss_phases(target, events)
+				# Santuário Malevolente: acertar Sukun na fase 2 envenena.
+				if bool(target.get("phase2", false)) \
+						and String(target.get("trait", "")) == "santuario" \
+						and bool(actor["alive"]) and rng.randf() < 0.35:
+					var a_statuses: Dictionary = actor["statuses"]
+					if not a_statuses.has("veneno"):
+						a_statuses["veneno"] = {"turns": 3, "stacks": 1}
+						actor["statuses"] = a_statuses
+						events.append({"type": "status_applied",
+							"status": "veneno",
+							"actor_uid": String(target["uid"]),
+							"actor_name": String(target["name"]),
+							"target_uid": String(actor["uid"]),
+							"target_name": String(actor["name"]), "amount": 0})
+				# Mandamento do Amor: acertar Estaroso fase 2 pode
+				# custar o turno (atordoamento curto, com imunidade).
+				if bool(target.get("phase2", false)) \
+						and String(target.get("trait", "")) == "amor" \
+						and bool(actor["alive"]) \
+						and int(actor.get("stun_immune", 0)) <= 0 \
+						and rng.randf() < 0.25:
+					actor["statuses"]["atordoamento"] = {"turns": 1, "stacks": 1}
+					events.append({"type": "status_applied",
+						"status": "atordoamento",
+						"actor_uid": String(target["uid"]),
+						"actor_name": String(target["name"]),
+						"target_uid": String(actor["uid"]),
+						"target_name": String(actor["name"]), "amount": 0})
+		# Temari Ricochete: especial da Susamara elite rebate num
+		# segundo alvo com metade do dano.
+		if kind == "special" and not is_area and bool(actor["alive"]) \
+				and String(actor.get("trait", "")) == "temari" \
+				and _trait_active(actor):
+			for other in combatants:
+				if bool(other["alive"]) \
+						and String(other["team"]) != actor_team \
+						and String(other["uid"]) != String(targets[0]["uid"]):
+					var bounce: int = maxi(1, int(round(
+						float(calculate_damage(int(actor["atk"]),
+							float(ability["power"]) * 0.5,
+							int(other["def"]),
+							rng.randf_range(VARIANCE_MIN, VARIANCE_MAX),
+							false, bool(other["defending"]), 1.0,
+							1.0 + combo_bonus(actor_team))))))
+					other["hp"] = maxi(0, int(other["hp"]) - bounce)
+					if int(other["hp"]) <= 0:
+						other["alive"] = false
+					events.append({"type": "damage",
+						"actor_uid": actor_uid,
+						"actor_name": String(actor["name"]),
+						"target_uid": String(other["uid"]),
+						"target_name": String(other["name"]),
+						"amount": bounce, "absorbed": 0, "crit": false,
+						"kind": kind, "element_mult": 1.0,
+						"combo": combo_of(actor_team),
+						"combo_bonus_percent": 0,
+						"technique": "Temari Ricochete",
+						"target_hp": int(other["hp"]),
+						"target_max_hp": int(other["max_hp"]),
+						"target_energy_gain": 0})
+					if not bool(other["alive"]):
+						if not _maybe_fenix(other, events):
+							events.append({"type": "defeated",
+								"target_uid": String(other["uid"]),
+								"target_name": String(other["name"])})
+					else:
+						_check_boss_phases(other, events)
+					break
 		# Assinatura escudo: especial/ultimate levantam a bolha em si mesmo.
 		if kind in ["special", "ultimate"] \
 				and String(actor.get("status_signature", "")) == "escudo" \
@@ -530,15 +908,24 @@ func apply_action(actor_uid: String, kind: String, target_uid: String = "") -> D
 		var duo_targets: Array = _resolve_targets(actor, ability, target_uid)
 		if not partner.is_empty() and not duo_targets.is_empty():
 			var duo_target: Dictionary = duo_targets[0]
-			partner["energy"] = clampi(int(partner["energy"]) - DUO_COST, 0, MAX_ENERGY)
-			var duo_mult: float = GameData.element_multiplier(
-				String(partner.get("element", "terra")),
-				String(duo_target.get("element", "terra")))
+			var has_elo: bool = String(partner.get("relic_id", "")) == "relic_elo" \
+				or String(actor.get("relic_id", "")) == "relic_elo"
+			partner["energy"] = clampi(int(partner["energy"])
+				- (RELIC_ELO_COST if has_elo else DUO_COST), 0, MAX_ENERGY)
+			var duo_mult: float = _adapted_element_mult(partner, duo_target)
 			var duo_amount: int = calculate_damage(int(partner["atk"]),
-				float(ability["power"]) * DUO_POWER, int(duo_target["def"]),
+				float(ability["power"]) * (RELIC_ELO_POWER if has_elo else DUO_POWER),
+				int(duo_target["def"]),
 				rng.randf_range(VARIANCE_MIN, VARIANCE_MAX), false,
 				bool(duo_target["defending"]), duo_mult,
 				1.0 + combo_bonus(String(actor["team"])))
+			var duo_absorbed: int = mini(shield_hp_of(duo_target), duo_amount)
+			if duo_absorbed > 0:
+				var duo_shield: Dictionary = duo_target["statuses"]["escudo"]
+				duo_shield["shield_hp"] = int(duo_shield["shield_hp"]) - duo_absorbed
+				if int(duo_shield["shield_hp"]) <= 0:
+					(duo_target["statuses"] as Dictionary).erase("escudo")
+			duo_amount -= duo_absorbed
 			duo_target["hp"] = maxi(0, int(duo_target["hp"]) - duo_amount)
 			if int(duo_target["hp"]) <= 0:
 				duo_target["alive"] = false
@@ -548,12 +935,18 @@ func apply_action(actor_uid: String, kind: String, target_uid: String = "") -> D
 				"partner_name": String(partner["name"]),
 				"target_uid": String(duo_target["uid"]),
 				"target_name": String(duo_target["name"]),
-				"amount": duo_amount, "element_mult": duo_mult,
+				"amount": duo_amount, "absorbed": duo_absorbed,
+				"element_mult": duo_mult,
 				"technique": "Técnica em Dupla"})
+			_add_combo(String(actor["team"]), DUO_COMBO, actor_uid,
+				String(duo_target["uid"]), events)
 			if not bool(duo_target["alive"]):
-				events.append({"type": "defeated",
-					"target_uid": String(duo_target["uid"]),
-					"target_name": String(duo_target["name"])})
+				if not _maybe_fenix(duo_target, events):
+					events.append({"type": "defeated",
+						"target_uid": String(duo_target["uid"]),
+						"target_name": String(duo_target["name"])})
+			else:
+				_check_boss_phases(duo_target, events)
 	_check_winner()
 	if not is_finished():
 		events.append_array(_advance_to_next())
@@ -561,6 +954,27 @@ func apply_action(actor_uid: String, kind: String, target_uid: String = "") -> D
 	else:
 		current_uid = ""
 	return {"ok": true, "error": "", "events": events, "winner": winner}
+
+
+## Adaptacao elemental (Rodada 4, contra binario medido IA x IA:
+## Torre 65 contra 63,8% vs desfavorecida 0,0%): o matchup elemental
+## (vantagem OU desvantagem) vale no 1o golpe da rodada em cada alvo;
+## depois o alvo se adapta e o resto da rodada e neutro (x1). Espalhar
+## os alvos mantem a vantagem nos tres -- mirar vira decisao, e focar
+## um heroi na fraqueza dele nao apaga a luta. Simetrico pros dois
+## lados, deterministico e serializavel (campo no combatente).
+func _adapted_element_mult(actor: Dictionary, target: Dictionary) -> float:
+	var mult: float = GameData.element_multiplier(
+		String(actor.get("element", "terra")),
+		String(target.get("element", "terra")))
+	if mult == 1.0:
+		return 1.0
+	if int(target.get("element_adapted_round", -1)) != round_number:
+		target["element_adapted_round"] = round_number
+		target["element_adapted_count"] = 0
+	var taken: int = int(target.get("element_adapted_count", 0))
+	target["element_adapted_count"] = taken + 1
+	return 1.0 + (mult - 1.0) * pow(0.5, float(taken))
 
 
 func _resolve_targets(actor: Dictionary, ability: Dictionary, target_uid: String) -> Array:
@@ -697,6 +1111,11 @@ func choose_ai_action(actor_uid: String) -> Dictionary:
 		if GameData.element_multiplier(String(actor.get("element", "terra")),
 				String(target.get("element", "terra"))) > 1.0:
 			special_chance += 0.15
+		# v1.9: perto do ultimate, guarda a energia (ultimate é o show).
+		if energy >= 85:
+			special_chance = 0.0
+		elif energy >= 65:
+			special_chance *= 0.30
 		if rng.randf() < special_chance:
 			kind = "special"
 	if kind == "basic" and hp_frac < 0.30 and rng.randf() < 0.30:
@@ -751,6 +1170,8 @@ func to_dict() -> Dictionary:
 		"combo_enemy": combo_enemy,
 		"combo_best_player": combo_best_player,
 		"combo_best_enemy": combo_best_enemy,
+		"synergy": synergy.duplicate(true),
+		"floor_event": floor_event,
 	}
 
 
@@ -786,4 +1207,30 @@ func from_dict(data: Dictionary) -> bool:
 	combo_enemy = int(data.get("combo_enemy", 0))
 	combo_best_player = int(data.get("combo_best_player", combo_player))
 	combo_best_enemy = int(data.get("combo_best_enemy", combo_enemy))
+	synergy = (data.get("synergy", {}) as Dictionary).duplicate(true)
+	floor_event = String(data.get("floor_event", ""))
+	for c in combatants: # estado antigo ganha campos da expansão
+		if not c.has("phase3"):
+			c["phase3"] = false
+		if not c.has("relic_id"):
+			c["relic_id"] = ""
+		if not c.has("fenix_used"):
+			c["fenix_used"] = false
+		if not c.has("trait"):
+			c["trait"] = String(GameData.boss_trait(
+				String(c.get("hero_id", ""))).get("id", ""))
+		for field in ["form_base", "form_name"]:
+			if not c.has(field):
+				c[field] = ""
+		if not c.has("trait_round_used"):
+			c["trait_round_used"] = -1
+		if not c.has("element_adapted_round"):
+			c["element_adapted_round"] = -1
+		if not c.has("element_adapted_count"):
+			c["element_adapted_count"] = 0
+		if not c.has("adaptation_stacks"):
+			c["adaptation_stacks"] = 0
+		for field2 in ["imortal_used", "troca_pele_used"]:
+			if not c.has(field2):
+				c[field2] = false
 	return true

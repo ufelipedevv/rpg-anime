@@ -179,8 +179,11 @@ html.pseudo-fs body {
 	function isActive() {
 		return !!realElement() || pseudo;
 	}
+	var lastBtnActive = null;
 	function syncButton() {
 		var active = isActive();
+		if (active === lastBtnActive) { return; } // sem escrita DOM repetida
+		lastBtnActive = active;
 		btn.innerHTML = active ? '&#10005;' : '&#9974;';
 		btn.title = active ? 'Sair da tela cheia' : 'Tela cheia';
 		btn.setAttribute('aria-label', btn.title);
@@ -260,8 +263,11 @@ html.pseudo-fs body {
 		var h = (window.visualViewport && window.visualViewport.height)
 			|| window.innerHeight;
 		if (!h) { return; }
-		docEl.style.setProperty('--app-height', h + 'px');
+		// v1.9: visualViewport dispara scroll/resize em rajada no
+		// Safari; so escreve a variavel (recalc de estilo) quando a
+		// altura muda de verdade.
 		if (Math.abs(h - lastHeight) > 1) {
+			docEl.style.setProperty('--app-height', h + 'px');
 			var first = lastHeight === 0;
 			lastHeight = h;
 			if (!first) {

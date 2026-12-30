@@ -32,7 +32,7 @@ func _initialize() -> void:
 			and String(entry.get("desc", "")) != "",
 			"cenario %s catalogado" % scenario_id)
 
-	# Capitulos: as 12 fases caem no cenario do capitulo/chefao.
+	# Capitulos: as 36 fases caem no cenario do capitulo/chefao.
 	var expected_nodes: Dictionary = {
 		"cap1_1": "cap1_portao", "cap1_2": "cap1_portao",
 		"cap1_3": "cap1_portao", "cap1_boss": "chefao_celus",
@@ -40,6 +40,18 @@ func _initialize() -> void:
 		"cap2_3": "cap2_eclipse", "cap2_boss": "chefao_gokun_negro",
 		"cap3_1": "cap3_santuario", "cap3_2": "cap3_santuario",
 		"cap3_3": "cap3_santuario", "cap3_boss": "chefao_sukun",
+		"cap4_1": "mugen_vila_folha", "cap4_2": "mugen_vila_folha",
+		"cap4_3": "mugen_vila_folha", "cap4_boss": "mugen_camara_pilares",
+		"cap5_1": "torre_elite", "cap5_2": "torre_elite",
+		"cap5_3": "torre_elite", "cap5_boss": "torre_chefao",
+		"cap6_1": "torre_elite", "cap6_2": "torre_elite",
+		"cap6_3": "torre_elite", "cap6_boss": "torre_chefao",
+		"cap7_1": "torre_elite", "cap7_2": "torre_elite",
+		"cap7_3": "torre_elite", "cap7_boss": "torre_chefao",
+		"cap8_1": "mugen_floresta_profunda", "cap8_2": "mugen_floresta_profunda",
+		"cap8_3": "mugen_floresta_profunda", "cap8_boss": "mugen_floresta_profunda",
+		"cap9_1": "mugen_arena_celus", "cap9_2": "mugen_arena_celus",
+		"cap9_3": "mugen_arena_celus", "cap9_boss": "mugen_arena_celus",
 	}
 	for node_id in GameData.all_node_ids():
 		var node: Dictionary = GameData.chapter_node(String(node_id))
@@ -96,7 +108,7 @@ func _initialize() -> void:
 	_check(BattleScenarios.for_context({}) == "arena_classica",
 		"contexto vazio -> arena classica")
 	_check(BattleScenarios.for_context({"mode": "chapter",
-		"node_id": "cap9_1", "enemies": []}) == "arena_classica",
+		"node_id": "cap99_1", "enemies": []}) == "arena_classica",
 		"capitulo desconhecido -> arena classica")
 
 	# Arena aceita cada cenario do catalogo; id invalido volta p/ classica.

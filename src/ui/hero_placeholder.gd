@@ -25,6 +25,8 @@ var silhouette: bool = false # colecao: heroi que o jogador ainda nao tem
 ## (roster + preview grande), cartas e miniaturas. Batalha nao usa:
 ## la o corpo pode passar da caixa (golpe) sem clip.
 var fit_to_box: bool = false
+var idle_only: bool = false # menu/card: so idle (VRAM 72,9->11 MiB, perf v1.9)
+var static_idle: bool = false # Rodada 6: thumb de lista, 1 frame, sem aura/animacao
 var fit_margin: float = 6.0
 var _current_scale: float = 3.0 # escala real aplicada no slot
 var _lunge_offset: float = 0.0:
@@ -63,10 +65,23 @@ func _apply() -> void:
 	if _hero.is_empty():
 		return
 	var hero_id: String = String(_hero.get("id", ""))
-	_base = HeroSprites.base_for(hero_id)
+	# Forma evoluida (50+50+50 cartas): sprite_base troca o design.
+	_base = String(_hero.get("sprite_base", ""))
+	if _base == "":
+		_base = HeroSprites.base_for(hero_id)
 	_tint = HeroSprites.tint_for(hero_id)
 	_info = HeroSprites.hero_info(_base)
-	var frames: SpriteFrames = HeroSprites.sprite_frames(_base) if _base != "" else null
+	var frames: SpriteFrames = null
+	if _base != "" and static_idle:
+		var thumb_tex: Texture2D = HeroSprites.idle_first_texture(_base)
+		if thumb_tex != null:
+			frames = SpriteFrames.new()
+			frames.remove_animation("default")
+			frames.add_animation("idle")
+			frames.add_frame("idle", thumb_tex)
+	elif _base != "":
+		frames = HeroSprites.idle_frames(_base) if idle_only \
+			else HeroSprites.sprite_frames(_base)
 	if frames == null:
 		# Fallback defensivo (na v1.0 todos tem sprite): forma sombra
 		# própria, nunca corpo repetido de outro herói.
@@ -101,9 +116,13 @@ func _apply() -> void:
 	var axis: Array = _info.get("axis", [0, 0])
 	animation_slot.offset = -Vector2(float(axis[0]), float(axis[1]))
 	aura.color = HeroSprites.energy_color(hero_id)
+	if static_idle:
+		aura.emitting = false
+		aura.visible = false
 	_layout()
 	queue_redraw()
-	play_anim("idle")
+	if not static_idle:
+		play_anim("idle")
 
 
 func _layout() -> void:
@@ -137,14 +156,13 @@ func _layout() -> void:
 ## margem de baixo. O eixo MUGEN dentro do retângulo do idle decide a
 ## posição do slot; espelhado, o eixo espelha junto.
 func _layout_fit() -> void:
-	var hero_id: String = String(_hero.get("id", ""))
-	var bounds: Rect2 = HeroSprites.idle_bounds(hero_id)
+	var bounds: Rect2 = HeroSprites.idle_bounds_base(_base)
 	if bounds.size.x <= 0.0:
 		return
-	var s: float = HeroSprites.fit_scale(hero_id, size, fit_margin)
+	var s: float = HeroSprites.fit_scale_base(_base, size, fit_margin)
 	_current_scale = s
 	animation_slot.scale = Vector2.ONE * s
-	var rect: Rect2 = HeroSprites.fit_rect(hero_id, size, fit_margin)
+	var rect: Rect2 = HeroSprites.fit_rect_base(_base, size, fit_margin)
 	var axis_arr: Array = _info.get("axis", [0, 0])
 	var axis_in_bounds: Vector2 = Vector2(float(axis_arr[0]),
 		float(axis_arr[1])) - bounds.position
@@ -158,9 +176,8 @@ func _layout_fit() -> void:
 ## Retângulo do idle desenhado (prova de não-corte para teste/captura).
 func drawn_idle_rect() -> Rect2:
 	if fit_to_box:
-		return HeroSprites.fit_rect(String(_hero.get("id", "")), size,
-			fit_margin)
-	var bounds: Rect2 = HeroSprites.idle_bounds(String(_hero.get("id", "")))
+		return HeroSprites.fit_rect_base(_base, size, fit_margin)
+	var bounds: Rect2 = HeroSprites.idle_bounds_base(_base)
 	var axis_arr: Array = _info.get("axis", [0, 0])
 	var axis_in_bounds: Vector2 = Vector2(float(axis_arr[0]),
 		float(axis_arr[1])) - bounds.position

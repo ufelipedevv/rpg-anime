@@ -56,13 +56,14 @@ func test_floors_generate_forever() -> bool:
 			"andar %d chefao=%s" % [f, str(info["boss"])])
 		check(String(info["difficulty_name"]) != "",
 			"andar %d tem faixa nomeada (%s)" % [f, String(info["difficulty_name"])])
-	# Andares iniciais intactos (balanceamento da v1.5 nao muda):
+	# Curva Rodada 5 (ALTO da Rodada 4: meio da Torre abaixo das
+	# metas): inclinacao maior ate o 80, achatada no topo 80-110.
 	check(absf(float(GameData.tower_floor(1)["mult"]) - 0.82) < 0.0001,
 		"andar 1 mult 0,82 (igual v1.5)")
-	check(absf(float(GameData.tower_floor(10)["mult"]) - 1.048) < 0.0001,
-		"andar 10 mult 1,048 (passo permanente de 0,03 por chefao)")
-	check(absf(float(GameData.tower_floor(20)["mult"]) - 1.298) < 0.0001,
-		"andar 20 mult 1,298 (igual v1.5, balanceamento preservado)")
+	check(absf(float(GameData.tower_floor(10)["mult"]) - 1.065) < 0.0001,
+		"andar 10 mult 1,065 (curva Rodada 5: 0,025/andar + 0,02/chefao)")
+	check(absf(float(GameData.tower_floor(20)["mult"]) - 1.335) < 0.0001,
+		"andar 20 mult 1,335 (curva Rodada 5, sem serrote)")
 	print("  mult: andar 1 x%.3f | 10 x%.3f | 50 x%.3f | 100 x%.3f | 500 x%.3f" % [
 		float(GameData.tower_floor(1)["mult"]),
 		float(GameData.tower_floor(10)["mult"]),
@@ -92,8 +93,10 @@ func test_difficulty_monotonic_no_cap() -> bool:
 		"nivel do inimigo trava no cap (%d)" % GameData.MAX_LEVEL)
 	check(bool(GameData.tower_floor(500)["level_capped"]),
 		"andar 500 marca level_capped")
+	# Rodada 5: topo achatado de proposito (penhasco pos-100); a
+	# rampa segue sem teto, so mais suave no endgame.
 	check(float(GameData.tower_floor(500)["mult"])
-			> float(GameData.tower_floor(100)["mult"]) * 3.0,
+			> float(GameData.tower_floor(100)["mult"]) * 1.8,
 		"mult continua escalando muito alem do cap (500 >> 100)")
 	check(int(GameData.tower_floor(500)["difficulty_tier"])
 			> int(GameData.tower_floor(100)["difficulty_tier"]),
@@ -123,7 +126,12 @@ func test_elite_boss_milestone_cadence() -> bool:
 			float(elite_info["enemy_mults"][0]), float(elite_info["mult"])])
 	check(bool(elite_info["enemy_elites"][0]), "elite marcado p/ UI")
 	var marco_info: Dictionary = GameData.tower_floor(50)
-	check(float(marco_info["enemy_mults"][0]) > float(marco_info["mult"]),
+	# Forca efetiva = mult individual x poder bruto do chefão do arco
+	# (vilão novo mais forte entra com mult compensado, catalogo).
+	var marco_power: float = float(marco_info["enemy_mults"][0]) \
+		* GameData.power_of(String(marco_info["enemies"][0]))
+	check(bool(marco_info["enemy_elites"][0])
+		and marco_power > float(marco_info["mult"]) * 900.0,
 		"chefao de marco do andar 50 e mais forte que o andar")
 	# Proximos marcos/chefao para a UI mostrar a subida.
 	check(int(GameData.tower_floor(1)["next_milestone"]) == 10,
@@ -216,8 +224,8 @@ func test_milestone_paid_once() -> bool:
 	var total: int = 0
 	for entry in unclaimed:
 		total += int(entry["crystals"])
-	check(total == 40 + 100 + 200,
-		"retroativo soma 340 cristais (40+100+200)")
+	check(total == 80 + 200 + 400,
+		"retroativo soma 680 cristais (80+200+400, Rodada 2)")
 	check(GameData.tower_unclaimed_milestones(60,
 		{"10": true, "25": true, "50": true}).is_empty(),
 		"marcos marcados nao voltam no retroativo")

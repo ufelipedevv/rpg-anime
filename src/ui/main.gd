@@ -24,6 +24,7 @@ const GameData = preload("res://src/data/game_data.gd")
 const BattleCore = preload("res://src/core/battle_core.gd")
 const SummonCore = preload("res://src/core/summon_core.gd")
 const SaveData = preload("res://src/core/save_data.gd")
+const AccountManager = preload("res://src/core/account_manager.gd")
 const PlaceholderScene: PackedScene = preload("res://scenes/hero_placeholder.tscn")
 const HeroSprites = preload("res://src/ui/hero_sprites.gd")
 const VfxScript = preload("res://src/ui/vfx.gd")
@@ -35,7 +36,12 @@ const CombatantView = preload("res://src/ui/combatant_view.gd")
 const PixelKit = preload("res://src/ui/pixel_kit.gd")
 const AudioDirector = preload("res://src/ui/audio_director.gd")
 
-const VERSION_TEXT: String = "v1.7 — elenco padronizado, cenários, equipe e arrastar lista"
+const VERSION_TEXT: String = "v2.2 — 135 invocáveis · 9 capítulos · Torre em 9 arcos · evolução 50+50+50"
+## Versao grande unica (decisao do gerente Stanley): v1.8 +
+## expansao juntas. Flag mantida p/ desligar a expansao inteira
+## se o gerente pedir; viloes/cenarios MUGEN novos so apos o
+## catalogo em imagem aprovado (nao integrados aqui).
+const EXPANSION_UI_ENABLED: bool = true
 const TAB_BAR_H: float = 72.0 # barra de abas fixa (v1.3)
 # Formacao na arena: [x dos pes (fracao), fileira (0=frente, 1=tras),
 # escala]. v1.7 (queixa do Felipe: Gokun escondido atras do painel):
@@ -44,17 +50,22 @@ const TAB_BAR_H: float = 72.0 # barra de abas fixa (v1.3)
 # personagem fica cortado/escondido pela UI de baixo. X escalonado
 # p/ a placa da frente nao cobrir o corpo de tras (HUD fora do corpo).
 const PLAYER_FORMATION: Array = [
-	[0.225, 0, 1.06], [0.088, 1, 0.94], [0.352, 1, 0.94],
+	[0.210, 0, 1.06], [0.075, 1, 0.94], [0.370, 1, 0.94],
 ]
 const ENEMY_FORMATION: Array = [
-	[0.775, 0, 1.06], [0.912, 1, 0.94], [0.648, 1, 0.94],
+	[0.790, 0, 1.06], [0.925, 1, 0.94], [0.630, 1, 0.94],
 ]
 # Painel de acoes v1.7: registro (26) + botoes do kit em tamanho
 # normal com tecnica/descricao (100) + margens. Registro DENTRO do
 # painel -- a faixa flutuante antiga passava sobre os pes da frente.
 const BATTLE_ACTION_H: float = 172.0
 
+## Conta ativa (normal x teste dos donos): o AccountManager e dono
+## dos arquivos; `save` aponta sempre para o save da conta ativa e
+## _persist() grava so no arquivo dela. Trocar: Configuracoes.
+var accounts: RefCounted = AccountManager.new()
 var save: RefCounted = SaveData.new()
+var _account_reset_armed: bool = false # reset da teste pede 2 toques
 var summon_core: RefCounted = SummonCore.new()
 var battle: RefCounted = null
 var screen_root: Control
@@ -100,12 +111,14 @@ var _actions_box: HBoxContainer = null
 var _finish_overlay: Control = null
 var _boss_bar: Control = null
 var _boss_label: Label = null
+var _boss_box: VBoxContainer = null # barra do chefao dentro da barra superior (v1.9)
 var _speed_button: TextureButton = null
 var _tutorial_step: int = -1
 var _tutorial_panel: PanelContainer = null
 var _tutorial_label: Label = null
 var _fs_button: TextureButton = null
 var _fs_poll_acc: float = 0.0
+var _fs_last_view: Vector2 = Vector2.ZERO
 var _action_signature: String = ""
 var _queue_signature: String = ""
 var _camera_tween: Tween = null
@@ -119,6 +132,7 @@ var _combo_bonus_label: Label = null
 var _enemy_combo_label: Label = null
 var _wipe: Control = null
 var _summon_animating: bool = false
+var _summon_overlay: Control = null # cerimonia viva (relayout no resize)
 # Ultimate cinematografica (v1.6): trava de reentrada + estado p/ teste.
 var _ult_active: bool = false
 var _ult_skip: bool = false
@@ -133,11 +147,14 @@ var _battle_hud: Array = [] # todo o HUD normal (some na cinematografica)
 var _cinematic_hidden: Dictionary = {} # node -> visibilidade anterior
 var _last_turn_uid: String = ""
 var _tower_notice: String = "" # aviso de retroativo de marcos
+var _relics_before: Array = [] # p/ toast de reliquia conquistada (v1.9)
+var _battle_banner: PanelContainer = null # sinergia/evento no inicio
 
 
 func _ready() -> void:
 	summon_core.setup(int(Time.get_unix_time_from_system()) % 100000000)
-	save.load_from_file()
+	accounts.load_active() # normal por padrao; teste so se foi a ultima
+	save = accounts.save
 	screen_root = Control.new()
 	screen_root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(screen_root)
@@ -180,21 +197,38 @@ func _process(delta: float) -> void:
 	# no meio de uma animacao, espera ela terminar).
 	if _resize_pending and view_size != _last_view_size \
 			and view_size.x > 0.0 and view_size.y > 0.0:
-		if not battle_busy and not _ult_active and _dialogue_overlay == null:
+		if _current_screen == "battle" and battle != null \
+				and (battle_busy or _ult_active):
+			# Rodada 2: esperar a animacao acabar deixava a batalha no
+			# tamanho velho (4:3 com ~25% de vazio preto embaixo).
+			# Relayout leve reposiciona formacao/HUD sem matar nos nem
+			# coreografia; o cut-in se relayouta sozinho no VFX.
+			_relayout_battle(view_size)
+			_resize_pending = false
+			_last_view_size = view_size
+		elif _summon_animating and _summon_overlay != null \
+				and is_instance_valid(_summon_overlay):
+			_layout_summon_ceremony(view_size)
+			_resize_pending = false
+			_last_view_size = view_size
+		elif not battle_busy and not _ult_active and _dialogue_overlay == null:
 			_resize_pending = false
 			_last_view_size = view_size
 			_rebuild_current_screen()
 	elif view_size == _last_view_size:
 		_resize_pending = false
 	if _fs_button != null:
-		var inset: Vector4 = _safe_insets()
-		_fs_button.offset_left = -76.0 - inset.z
-		_fs_button.offset_right = -10.0 - inset.z
-		_fs_button.offset_top = 10.0 + inset.y
-		_fs_button.offset_bottom = 62.0 + inset.y
+		# Perf v1.9: offsets/safe-area so quando o tamanho muda ou
+		# no poll de 0,6s -- nao escrever no layout todo frame.
 		_fs_poll_acc += delta
-		if _fs_poll_acc >= 0.6:
+		if view_size != _fs_last_view or _fs_poll_acc >= 0.6:
+			_fs_last_view = view_size
 			_fs_poll_acc = 0.0
+			var inset: Vector4 = _safe_insets()
+			_fs_button.offset_left = -76.0 - inset.z
+			_fs_button.offset_right = -10.0 - inset.z
+			_fs_button.offset_top = 10.0 + inset.y
+			_fs_button.offset_bottom = 62.0 + inset.y
 			_refresh_fullscreen_label()
 
 
@@ -212,6 +246,10 @@ func _rebuild_current_screen() -> void:
 			show_chapters()
 		"tower":
 			show_tower()
+		"relics":
+			show_relics()
+		"survival":
+			show_survival()
 		"summon":
 			show_summon()
 		"collection":
@@ -225,6 +263,99 @@ func _rebuild_current_screen() -> void:
 				show_hub()
 		_:
 			show_hub()
+
+
+## Resize no meio da batalha (Rodada 2): reposiciona formacao e HUD
+## no tamanho novo SEM reconstruir a tela (reconstruir matava o ator
+## no meio da coreografia). O corpo deslocado mantem o deslocamento
+## relativo a casa; placas/HUD voltam a ancorar nas bordas certas.
+func _relayout_battle(view: Vector2) -> void:
+	if battle == null or _battle_root == null \
+			or not is_instance_valid(_battle_root):
+		return
+	var inset: Vector4 = _safe_insets()
+	var panel_top: float = view.y - BATTLE_ACTION_H - inset.w
+	var front_feet_y: float = panel_top - 14.0
+	var back_feet_y: float = _battle_back_feet_y(front_feet_y, panel_top)
+	for c in battle.combatants:
+		var node: Control = card_nodes.get(String(c["uid"]))
+		if node == null or not is_instance_valid(node):
+			continue
+		var formation: Array = PLAYER_FORMATION \
+			if String(c["team"]) == "player" else ENEMY_FORMATION
+		var spot: Array = formation[mini(int(c["slot"]), 2)]
+		var feet: Vector2 = Vector2(float(spot[0]) * view.x,
+			front_feet_y if int(spot[1]) == 0 else back_feet_y)
+		node.position = feet - Vector2(CombatantView.VIEW_W * 0.5,
+			node.size.y - 14.0)
+		node.position.x = clampf(node.position.x, 4.0,
+			view.x - CombatantView.VIEW_W - 4.0)
+	if _top_bar != null and is_instance_valid(_top_bar):
+		_top_bar.position = Vector2(8 + inset.x, 6 + inset.y)
+		# Reserva o canto do botao de tela cheia (Rodada 2: o FUGIR
+		# ficava embaixo do icone).
+		_top_bar.size = Vector2(view.x - 88 - inset.x - inset.z, 72)
+	if _action_panel != null and is_instance_valid(_action_panel):
+		_action_panel.position = Vector2(0, panel_top)
+		_action_panel.size = Vector2(view.x, BATTLE_ACTION_H + inset.w)
+	if _combo_panel != null and is_instance_valid(_combo_panel):
+		_combo_panel.position = Vector2(view.x * 0.5 - 150, panel_top - 68)
+	if _enemy_combo_label != null and is_instance_valid(_enemy_combo_label):
+		_enemy_combo_label.position = Vector2(view.x * 0.5 - 150,
+			panel_top - 100)
+	if _tutorial_panel != null and is_instance_valid(_tutorial_panel):
+		var tutorial_w: float = minf(780.0, view.x - 32.0)
+		_tutorial_panel.position = Vector2(view.x * 0.5 - tutorial_w * 0.5,
+			panel_top - 182)
+		_tutorial_panel.size = Vector2(tutorial_w, 72)
+	if _battle_banner != null and is_instance_valid(_battle_banner):
+		_battle_banner.position.x = view.x * 0.5 - _battle_banner.size.x * 0.5
+		# Rodada 4: banner acima do combo/ALVO (era sobre os dois).
+		_battle_banner.position.y = panel_top - _battle_banner.size.y - 118.0
+	if _letterbox != null and is_instance_valid(_letterbox):
+		for bar in _letterbox.get_children():
+			var is_top: bool = String(bar.get_meta("edge")) == "top"
+			bar.size.x = view.x
+			bar.position = Vector2(0, 0 if is_top else view.y - bar.size.y)
+
+
+## Y dos pes da fileira de tras: em tela alta (4:3) a formacao abre
+## mais (palco profundo), sem a placa encostar na barra superior.
+func _battle_back_feet_y(front_feet_y: float, panel_top: float) -> float:
+	var spread: float = clampf((panel_top - 120.0) * 0.34, 112.0, 235.0)
+	return maxf(430.0, front_feet_y - spread)
+
+
+## Resize no meio da cerimonia de invocacao: recentra titulo/cartas/
+## PULAR no tamanho novo (o fundo opaco ja e full-rect ancorado).
+func _layout_summon_ceremony(view: Vector2) -> void:
+	var overlay: Control = _summon_overlay
+	if overlay == null or not is_instance_valid(overlay):
+		return
+	var title: Label = overlay.get_meta("ceremony_title")
+	if title != null and is_instance_valid(title):
+		title.position = Vector2(view.x * 0.5 - 300, 36)
+	var cards: Array = overlay.get_meta("ceremony_cards")
+	var batch_size: int = int(overlay.get_meta("ceremony_batch"))
+	for i in cards.size():
+		var card: Control = cards[i]
+		if card == null or not is_instance_valid(card):
+			continue
+		var card_w: float = card.size.x
+		var card_h: float = card.size.y
+		if batch_size == 1:
+			card.position = Vector2(view.x * 0.5 - card_w * 0.5,
+				view.y * 0.5 - card_h * 0.5)
+		else:
+			card.position = Vector2(
+				view.x * 0.5 + (float(i % 5) - 2.0) * (card_w + 14.0)
+					- card_w * 0.5,
+				view.y * 0.5 + (float(i / 5) - 0.5) * (card_h + 16.0)
+					- card_h * 0.5)
+	var skip: TextureButton = overlay.get_meta("ceremony_skip")
+	if skip != null and is_instance_valid(skip):
+		skip.position = Vector2(
+			view.x - 24 - UiKit.kit_width("botao-pular", 54), view.y - 78)
 
 
 func _input(event: InputEvent) -> void:
@@ -263,12 +394,23 @@ func _input(event: InputEvent) -> void:
 
 func _make_orientation_overlay() -> Control:
 	var overlay: ColorRect = ColorRect.new()
-	overlay.color = Color.html("#141c4a")
+	overlay.color = Color.html("#0a1030")
 	overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	overlay.mouse_filter = Control.MOUSE_FILTER_STOP
+	# Acima de placas/HUD da batalha (z 10-40): em pe nada da tela
+	# deitada vaza atras do aviso (Rodada 1). Abaixo do botao de
+	# tela cheia (z 200), que continua tocavel.
+	overlay.z_as_relative = false
+	overlay.z_index = 150
 	var bg: Control = ArenaBackground.new()
 	bg.set_variant("hub")
+	bg.modulate = Color(0.45, 0.48, 0.70, 1.0) # cenario apagado atras
 	overlay.add_child(bg)
+	var dim: ColorRect = ColorRect.new()
+	dim.color = Color(0.02, 0.03, 0.10, 0.55)
+	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	overlay.add_child(dim)
 	var center: CenterContainer = CenterContainer.new()
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	overlay.add_child(center)
@@ -279,29 +421,36 @@ func _make_orientation_overlay() -> Control:
 	var phone: PanelContainer = UiKit.panel(Color(0.10, 0.12, 0.28, 0.92),
 		UiKit.GOLD, 3, 18)
 	phone.custom_minimum_size = Vector2(210, 112)
-	phone.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	var phone_label: Label = UiKit.label("⛶ ARENA", 26, UiKit.GOLD, 4, true)
+	var phone_label: Label = UiKit.label("ARENA", 26, UiKit.GOLD, 4, true)
 	phone_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	phone_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	phone.add_child(phone_label)
-	box.add_child(phone)
+	# Rodada 4: painel sempre deitado (como o jogo pede), sem girar --
+	# o giro deixava uma caixa vertical com ARENA de lado no portrait
+	# (Game Tester Rodada 3). Pulso leve de escala no lugar do giro.
+	var phone_holder: Control = Control.new()
+	phone_holder.custom_minimum_size = Vector2(240, 140)
+	phone_holder.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	phone_holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	phone.position = Vector2(15, 14)
+	phone.size = Vector2(210, 112)
+	phone_holder.add_child(phone)
+	box.add_child(phone_holder)
 	var title: Label = UiKit.label("VIRE O CELULAR", 48, Color.WHITE, 8, true)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	box.add_child(title)
-	var sub: Label = UiKit.label("O jogo é jogado deitado, em tela cheia.\nToque em ⛶ no canto para tela cheia.", 24, Color.WHITE, 4)
+	var sub: Label = UiKit.label("O jogo é jogado deitado, em tela cheia.\nVire o aparelho para entrar na arena.", 24, Color.WHITE, 4)
 	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	box.add_child(sub)
 	overlay.visible = false
-	# Celular girando em loop (apresentacao; sem animacao de personagem).
+	# Pulso leve (apresentacao; sem animacao de personagem).
 	phone.pivot_offset = Vector2(105, 56)
 	var spin: Tween = phone.create_tween()
 	spin.set_loops()
-	spin.tween_property(phone, "rotation", -PI * 0.5, 0.9) \
+	spin.tween_property(phone, "scale", Vector2(1.06, 1.06), 0.9) \
 		.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN_OUT)
-	spin.tween_interval(0.55)
-	spin.tween_property(phone, "rotation", 0.0, 0.9) \
+	spin.tween_property(phone, "scale", Vector2.ONE, 0.9) \
 		.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN_OUT)
-	spin.tween_interval(0.55)
 	return overlay
 
 
@@ -450,7 +599,7 @@ func _new_screen(variant: String, music_track: String = "menu",
 	# Transicao pixel wipe (v1.4): blocos varrem, conteudo entra em
 	# degraus curtos. Nao bloqueia toque nem atrasa regra.
 	root.modulate.a = 0.0
-	var tween: Tween = create_tween()
+	var tween: Tween = root.create_tween() # morre com a tela no rebuild
 	tween.tween_property(root, "modulate:a", 1.0, 0.18) \
 		.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	if _wipe != null and is_instance_valid(_wipe):
@@ -472,24 +621,80 @@ func _title(text: String, font_size: int = 44, color: Color = Color.WHITE) -> La
 ## inteiro cabe na caixa com margem, nada cortado em card/preview/
 ## miniatura. display_scale vira so referencia de sombra/aura.
 func _hero_view(hero_id: String, w: float, h: float, flip: bool = false,
-		display_scale: float = 1.0, silhouette: bool = false) -> Control:
+		display_scale: float = 1.0, silhouette: bool = false,
+		static_thumb: bool = false) -> Control:
 	var node: Control = PlaceholderScene.instantiate()
 	node.display_scale = display_scale
+	node.idle_only = true # menu so anima idle (perf v1.9)
+	node.static_idle = static_thumb # lista de 135: 1 frame, sem aura
 	node.fit_to_box = true
 	node.fit_margin = 5.0
 	node.set_anchors_preset(Control.PRESET_TOP_LEFT)
 	node.custom_minimum_size = Vector2(w, h)
 	node.size = Vector2(w, h)
 	node.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	node.set_hero(GameData.get_hero(hero_id), flip, silhouette)
+	var hero: Dictionary = GameData.get_hero(hero_id)
+	if not silhouette and save != null:
+		var tier: int = int((save.data.get("hero_evolution", {}) as Dictionary).get(hero_id, 0))
+		var form: Dictionary = GameData.form_for_tier(hero_id, tier)
+		if not form.is_empty():
+			hero = hero.duplicate(true)
+			hero["sprite_base"] = String(form["base"])
+	node.set_hero(hero, flip, silhouette)
 	return node
 
 
+## 999999 -> "999.999" (saldo da conta de teste legivel de relance).
+static func _format_crystals(value: int) -> String:
+	var digits: String = str(absi(value))
+	var out: String = ""
+	while digits.length() > 3:
+		out = "." + digits.right(3) + out
+		digits = digits.left(digits.length() - 3)
+	return ("-" if value < 0 else "") + digits + out
+
+
+## Chance em pt-BR com 2 casas: 1.96 -> "1,96%" (taxa real da sorte).
+static func _chance_label(value: float) -> String:
+	return ("%.2f%%" % value).replace(".", ",")
+
+
+## Multiplicador com 2 casas e virgula: 2.3 -> "x2,30" (forca inimiga).
+static func _mult2_label(value: float) -> String:
+	return ("x%.2f" % value).replace(".", ",")
+
+
+func _is_test_account() -> bool:
+	return accounts != null and accounts.is_test_account()
+
+
+## Selo da conta ativa: magenta chamativo na de teste (ninguem confunde
+## com progresso real), discreto na normal. Meta "account_tag" p/ teste.
+func _account_tag() -> PanelContainer:
+	var test: bool = _is_test_account()
+	var pill: PanelContainer = UiKit.panel(
+		Color(0.30, 0.04, 0.22, 0.95) if test else UiKit.PANEL_BG,
+		Color.html("#ff4fd8") if test else Color(1, 1, 1, 0.30), 2, 999, 12, 4)
+	pill.set_meta("account_tag", accounts.account_id)
+	var tag_label: Label = UiKit.label(
+		"★ TESTE DOS DONOS" if test else "● CONTA NORMAL", 15,
+		Color.html("#ffd7f4") if test else Color(1, 1, 1, 0.85), 3, true)
+	tag_label.custom_minimum_size.x = 0.0
+	tag_label.clip_text = true
+	tag_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	pill.add_child(tag_label)
+	return pill
+
+
 func _crystals_pill() -> PanelContainer:
-	var pill: PanelContainer = UiKit.panel(Color(0.16, 0.12, 0.04, 0.92),
-		UiKit.GOLD, 2, 999, 16, 7)
-	var pill_label: Label = UiKit.label("◆ %d cristais" % int(save.data["crystals"]),
-		21, Color.html("#ffd98a"), 4, true)
+	var test: bool = _is_test_account()
+	var pill: PanelContainer = UiKit.panel(
+		Color(0.30, 0.04, 0.22, 0.92) if test else Color(0.16, 0.12, 0.04, 0.92),
+		Color.html("#ff4fd8") if test else UiKit.GOLD, 2, 999, 16, 7)
+	pill.set_meta("crystals_pill", int(save.data["crystals"]))
+	var pill_label: Label = UiKit.label("◆ %s cristais" %
+		_format_crystals(int(save.data["crystals"])), 21,
+		Color.html("#ffd7f4") if test else Color.html("#ffd98a"), 4, true)
 	pill_label.custom_minimum_size.x = 0.0 # nao forca a pilula alem do layout
 	pill_label.clip_text = true
 	pill_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -509,7 +714,7 @@ func _summonable_total() -> int:
 
 
 func _persist() -> void:
-	save.save_to_file()
+	accounts.persist() # arquivo da conta ativa, nunca o da outra
 
 
 func _fragments_of(hero_id: String) -> int:
@@ -604,15 +809,19 @@ func _screen_header(root: Control, title_text: String, subtitle: String,
 	# sobre titulo/subtitulo) e subtitulo com faixa propria ate y=102.
 	# Conteudo das telas com header comeca em y >= 108.
 	var view: Vector2 = get_viewport_rect().size
-	root.add_child(_place(_title(title_text, 46, title_color), 88, 6, 760, 50))
-	root.add_child(_place(UiKit.accent_bar(UiKit.GOLD, 170.0), 92, 60, 170, 6))
-	root.add_child(_place(UiKit.chevron("◆ ARENA", UiKit.NEO_BLUE, true, 14),
-		286, 50, 140, 26))
+	root.add_child(_place(_title(title_text, 46, title_color), 88, 4, 760, 50))
+	root.add_child(_place(UiKit.accent_bar(UiKit.GOLD, 260.0), 92, 60, 260, 6))
+	# Rodada 4: chip ARENA removido do header -- sentava sobre a base
+	# do titulo/barra em toda tela (Game Tester Rodada 3). A barra de
+	# destaque sozinha marca a tela; subtitulo em faixa propria.
 	var sub: Label = UiKit.label(subtitle, 19, Color(1, 1, 1, 0.95), 5)
 	sub.clip_text = true
-	root.add_child(_place(sub, 90, 78, view.x - 478, 26))
+	root.add_child(_place(sub, 90, 80, view.x - 478, 24))
 	var crystals: PanelContainer = _crystals_pill()
-	root.add_child(_place(crystals, view.x - 368, 16, 270, 46))
+	root.add_child(_place(crystals, view.x - 416, 16, 318, 46))
+	# Conta ativa visivel em toda tela com header (invocacao inclusa):
+	# na de teste, impossivel gastar achando que e a normal.
+	root.add_child(_place(_account_tag(), view.x - 416, 66, 318, 30))
 
 
 # -------------------------------------------------------------------- áudio
@@ -626,6 +835,13 @@ func _setup_audio() -> void:
 	audio = AudioDirector.new()
 	add_child(audio)
 	audio.apply_settings(save.data) # aceita legado 70/90 e novo 0..1
+	if audio.has_signal("music_finished"):
+		audio.music_finished.connect(func(track: String) -> void:
+			if track in ["victory", "defeat"] and _current_screen == "battle":
+				_play_music("menu"))
+	if audio.has_method("expansion_sfx_keys"):
+		for key in audio.expansion_sfx_keys():
+			_queue_preload(["sfx", [String(key)]])
 	# Normaliza o save para o formato novo (0..1 + muted) sem perder valor.
 	save.data.merge(audio.get_settings(), true)
 
@@ -757,7 +973,9 @@ func _next_dialogue_line() -> void:
 	overlay.add_child(dim)
 	var panel: PanelContainer = UiKit.panel(Color(0.05, 0.06, 0.16, 0.96),
 		UiKit.GOLD, 2, 18, 18, 12)
-	overlay.add_child(_place(panel, view.x * 0.5 - 470, view.y - 196, 940, 150))
+	var dialogue_w: float = minf(940.0, view.x - 32.0)
+	overlay.add_child(_place(panel, view.x * 0.5 - dialogue_w * 0.5,
+		view.y - 196, dialogue_w, 150))
 	var row: HBoxContainer = HBoxContainer.new()
 	row.add_theme_constant_override("separation", 16)
 	panel.add_child(row)
@@ -780,7 +998,7 @@ func _next_dialogue_line() -> void:
 	body.visible_ratio = 0.0
 	if _dialogue_tween != null and _dialogue_tween.is_valid():
 		_dialogue_tween.kill()
-	_dialogue_tween = create_tween()
+	_dialogue_tween = body.create_tween()
 	_dialogue_tween.tween_property(body, "visible_ratio", 1.0,
 		maxf(0.35, float(_dialogue_full_text.length()) * 0.018))
 	var hint: Label = UiKit.label("toque para continuar ▶", 18, UiKit.MUTED, 3)
@@ -837,16 +1055,21 @@ func show_choice() -> void:
 	battle_generation += 1
 	var root: Control = _new_screen("escolha", "select")
 	var view: Vector2 = get_viewport_rect().size
-	var title: Label = _title("RPG ANIME — Lendas em Turnos", 48)
+	# Topo em tres zonas sem sobreposicao: selo da conta | titulo |
+	# saldo (conta de teste recem-nascida cai aqui com 999.999).
+	root.add_child(_place(_account_tag(), 16, 16, 290, 34))
+	var choice_crystals: PanelContainer = _crystals_pill()
+	root.add_child(_place(choice_crystals, view.x - 410, 12, 318, 42))
+	var title: Label = _title("MUGEN LENDAS", 44)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	root.add_child(_place(title, 0, 12, view.x, 60))
+	root.add_child(_place(title, view.x * 0.5 - 210, 10, 420, 56))
 	var sub: Label = UiKit.label(
 		"Heróis de vários mundos reunidos numa arena contra chefões cada vez mais fortes.\nEscolha seu primeiro herói — os outros dois podem vir depois na invocação.",
 		20, Color(1, 1, 1, 0.96), 5)
 	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	root.add_child(_place(sub, view.x * 0.5 - 560, 74, 1120, 56))
 	var card_w: float = 378.0
-	var card_h: float = 492.0
+	var card_h: float = 516.0
 	var gap: float = 22.0
 	var x0: float = (view.x - (card_w * 3.0 + gap * 2.0)) * 0.5
 	var styles: Dictionary = {
@@ -876,7 +1099,7 @@ func show_choice() -> void:
 		box.add_child(role)
 		# Palco com halo na cor do herói atrás do sprite.
 		var stage: Control = Control.new()
-		stage.custom_minimum_size = Vector2(card_w - 32, 138)
+		stage.custom_minimum_size = Vector2(card_w - 32, 162)
 		stage.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		stage.clip_contents = false # sprite fit: nada p/ cortar
 		box.add_child(stage)
@@ -888,9 +1111,9 @@ func show_choice() -> void:
 		halo_style.set_border_width_all(2)
 		halo.add_theme_stylebox_override("panel", halo_style)
 		halo.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		stage.add_child(_place(halo, (card_w - 32) * 0.5 - 69, 0, 138, 138))
-		var sprite: Control = _hero_view(hero_id, card_w - 32, 138, false, 0.72)
-		stage.add_child(_place(sprite, 0, 0, card_w - 32, 138))
+		stage.add_child(_place(halo, (card_w - 32) * 0.5 - 81, 0, 162, 162))
+		var sprite: Control = _hero_view(hero_id, card_w - 32, 162, false, 0.72)
+		stage.add_child(_place(sprite, 0, 0, card_w - 32, 162))
 		var style: Label = UiKit.label(String(styles[hero_id][1]), 17, UiKit.MUTED, 3)
 		style.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		box.add_child(style)
@@ -951,52 +1174,84 @@ func show_hub() -> void:
 	_current_screen = "hub"
 	battle_generation += 1
 	battle = null
+	_account_reset_armed = false
 	var root: Control = _new_screen("hub")
 	var view: Vector2 = get_viewport_rect().size
 	var inset: Vector4 = _safe_insets()
 	var content_h: float = view.y - TAB_BAR_H - 14
-	# ---- Logo (previa): RPG ANIME / LENDAS EM TURNOS, ouro + ciano.
+	# ---- Logo: MUGEN LENDAS / RPG DE TURNOS, ouro + ciano.
 	var logo_x: float = 88 + inset.x # margem segura (glifo comeca ~12px antes do x)
 	var logo_w: float = view.x * 0.52
-	var logo: Label = _title("RPG ANIME", 44) # cabe ao lado das pilulas de recurso
+	var logo: Label = _title("MUGEN LENDAS", 44) # cabe ao lado das pilulas de recurso
 	root.add_child(_place(logo, logo_x, 18, logo_w, 56))
 	root.add_child(_place(UiKit.accent_bar(UiKit.GOLD, 250.0), logo_x + 4, 80, 250, 6))
-	var logo_sub: Label = UiKit.label("◆  LENDAS EM TURNOS  ◆", 24, UiKit.GOLD, 5, true)
+	var logo_sub: Label = UiKit.label("◆  RPG DE TURNOS  ◆", 24, UiKit.GOLD, 5, true)
 	root.add_child(_place(logo_sub, logo_x + 2, 92, logo_w, 32))
+	# Conta ativa (toque abre Configuracoes p/ trocar): na de teste
+	# ela grita magenta em largura total; na normal e um selo
+	# discreto sob o logo, sem dominar o hub (Rodada 1).
+	var test_account: bool = _is_test_account()
+	var account_banner: Button = UiKit.big_button(
+		"★ CONTA DE TESTE DOS DONOS — save separado · trocar" \
+			if test_account else
+		"● Conta normal · trocar conta",
+		Color.html("#ff4fd8") if test_account else Color.html("#3fa7ff"),
+		16, 34)
+	account_banner.set_meta("account_banner", accounts.account_id)
+	account_banner.pressed.connect(func() -> void:
+		_play_sound("nav", -8.0)
+		show_settings())
+	root.add_child(_place(account_banner, logo_x + 2, 124,
+		logo_w if test_account else 420.0, 34))
 	# ---- Recursos no topo a direita (sem cara de compra: sem "+").
-	var status: HBoxContainer = HBoxContainer.new()
-	status.add_theme_constant_override("separation", 10)
-	status.alignment = BoxContainer.ALIGNMENT_END
-	root.add_child(_place(status, view.x - 812 - inset.z, 18, 728, 46))
-	# Pilulas no tamanho do conteudo (sem esticar ate o logo/botao fs).
+	# Rodada 2: numa linha so, a pilula de cristais (262px) cortava
+	# "898.459 crista" e o bloco comecava sobre o "E" do logo. Agora
+	# duas linhas alinhadas a direita: cristais inteiros em cima,
+	# recorde + herois embaixo, longe do logo e do botao de tela cheia.
+	var status: VBoxContainer = VBoxContainer.new()
+	status.add_theme_constant_override("separation", 8)
+	status.alignment = BoxContainer.ALIGNMENT_BEGIN
+	# Rodada 7: 482px nao cabia recorde (252) + herois (248) + respiro
+	# e a pilula "Heróis 135/135" cortava o H. Bloco alargado p/ 530
+	# (logo termina bem antes; banner da conta fica abaixo, sem cruzar).
+	root.add_child(_place(status, view.x - 614 - inset.z, 16, 530, 96))
+	var status_top: HBoxContainer = HBoxContainer.new()
+	status_top.alignment = BoxContainer.ALIGNMENT_END
+	status.add_child(status_top)
 	var crystals_pill: PanelContainer = _crystals_pill()
 	crystals_pill.size_flags_horizontal = Control.SIZE_SHRINK_END
-	crystals_pill.custom_minimum_size = Vector2(270, 46)
+	crystals_pill.custom_minimum_size = Vector2(322, 46)
 	crystals_pill.clip_contents = true
-	status.add_child(crystals_pill)
+	status_top.add_child(crystals_pill)
+	var status_bottom: HBoxContainer = HBoxContainer.new()
+	status_bottom.add_theme_constant_override("separation", 10)
+	status_bottom.alignment = BoxContainer.ALIGNMENT_END
+	status.add_child(status_bottom)
 	var record: PanelContainer = UiKit.panel(UiKit.PANEL_BG, Color(1, 1, 1, 0.25), 2, 999, 16, 7)
-	var record_label: Label = UiKit.label("V%d • D%d" % [
-		int(save.data["wins"]), int(save.data["losses"])], 19, Color.WHITE, 3, true)
+	# Por extenso (Rodada 1: "V14 • D2" era criptico).
+	var record_label: Label = UiKit.label("%d vitórias · %d derrotas" % [
+		int(save.data["wins"]), int(save.data["losses"])], 16, Color.WHITE, 3, false)
 	record_label.custom_minimum_size.x = 0.0
 	record_label.clip_text = true
 	record_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	record_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	record.add_child(record_label)
 	record.size_flags_horizontal = Control.SIZE_SHRINK_END
-	record.custom_minimum_size = Vector2(202, 46)
+	record.custom_minimum_size = Vector2(252, 42)
 	record.clip_contents = true
-	status.add_child(record)
+	status_bottom.add_child(record)
 	var roster_pill: PanelContainer = UiKit.panel(UiKit.PANEL_BG,
 		Color.html("#3fa7ff"), 2, 999, 16, 7)
 	var roster_label: Label = UiKit.label("Heróis %d/%d" % [
-		_roster_count(), _summonable_total()], 19, Color.WHITE, 3, true)
+		_roster_count(), _summonable_total()], 17, Color.WHITE, 3, true)
 	roster_label.custom_minimum_size.x = 0.0
 	roster_label.clip_text = true
 	roster_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	roster_pill.add_child(roster_label)
 	roster_pill.size_flags_horizontal = Control.SIZE_SHRINK_END
-	roster_pill.custom_minimum_size = Vector2(236, 46)
+	roster_pill.custom_minimum_size = Vector2(264, 42)
 	roster_pill.clip_contents = true
-	status.add_child(roster_pill)
+	status_bottom.add_child(roster_pill)
 	# ---- Herói do jogador em destaque a direita, inteiro na area segura.
 	var chosen_id: String = String(save.data.get("chosen_hero_id", ""))
 	if chosen_id == "" or GameData.get_hero(chosen_id).is_empty():
@@ -1004,15 +1259,22 @@ func show_hub() -> void:
 	var chosen: Dictionary = GameData.get_hero(chosen_id)
 	var hero_cx: float = view.x * 0.795
 	var feet_y: float = content_h - 78 # placa de 68px inteira acima das abas
+	# Tela alta (4:3/iPad): o excedente de altura distribui a coluna
+	# e o heroi cresce -- nada de faixa vazia no meio (Rodada 2).
+	var extra_h: float = maxf(0.0, view.y - 720.0)
 	# Halo atras do heroi na cor da energia dele.
 	var halo_color: Color = HeroSprites.energy_color(chosen_id)
 	var halo: Control = PixelKit.PixelRing.new()
 	halo.setup(Color(halo_color.r, halo_color.g, halo_color.b, 0.85), 7.0, 1.0)
-	var halo_r: float = minf(215.0, content_h * 0.36)
+	var halo_r: float = minf(215.0 + extra_h * 0.16, content_h * 0.36)
 	root.add_child(_place(halo, hero_cx - halo_r, feet_y - halo_r * 1.72,
 		halo_r * 2.0, halo_r * 2.0))
-	var hero_sprite: Control = _hero_view(chosen_id, 380, 430, false, 1.85)
-	root.add_child(_place(hero_sprite, hero_cx - 190, feet_y - 424, 380, 430))
+	var hero_box_h: float = 410.0 + extra_h * 0.42
+	var hero_box_w: float = 360.0 + extra_h * 0.30
+	var hero_sprite: Control = _hero_view(chosen_id, hero_box_w, hero_box_h,
+		false, 1.75)
+	root.add_child(_place(hero_sprite, hero_cx - hero_box_w * 0.5,
+		feet_y - hero_box_h + 6.0, hero_box_w, hero_box_h))
 	# Placa do heroi: nome, estrelas, raridade, nivel.
 	var plate: PanelContainer = UiKit.panel(Color(0.016, 0.035, 0.075, 0.94),
 		UiKit.GOLD, 2, 14, 14, 6)
@@ -1021,11 +1283,16 @@ func show_hub() -> void:
 	plate_box.add_theme_constant_override("separation", 0)
 	plate_box.alignment = BoxContainer.ALIGNMENT_CENTER
 	plate.add_child(plate_box)
-	var plate_name: Label = UiKit.label(String(chosen["name"]), 23, Color.WHITE, 5, true)
+	var chosen_tier: int = int((save.data.get("hero_evolution", {}) as Dictionary).get(chosen_id, 0))
+	var chosen_name: String = GameData.display_name_tier(chosen_id, chosen_tier) \
+		if chosen_tier > 0 else String(chosen["name"])
+	if chosen_name.length() > 16:
+		chosen_name = _short_name(chosen_id) + (" ★%d" % chosen_tier if chosen_tier > 0 else "")
+	var plate_name: Label = UiKit.label(chosen_name, 23, Color.WHITE, 5, true)
 	plate_name.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	plate_box.add_child(plate_name)
 	var plate_sub: Label = UiKit.label("%s %s · Nv %d %s" % [
-		UiKit.stars_text(_stars_of(chosen_id)),
+		UiKit.stars_caption(_stars_of(chosen_id)),
 		GameData.rarity_name(String(chosen["rarity"])).to_upper(),
 		_level_of(chosen_id), GameData.element_icon(String(chosen["element"]))],
 		15, UiKit.GOLD, 3, true)
@@ -1040,7 +1307,7 @@ func show_hub() -> void:
 		"botao-principal-batalhar", 92, "Batalhar")
 	root.add_child(_place(battle_btn,
 		col_x + maxf(0.0, (col_w - UiKit.kit_width("botao-principal-batalhar", 92)) * 0.5),
-		158, UiKit.kit_width("botao-principal-batalhar", 92), 92))
+		168 + extra_h * 0.10, UiKit.kit_width("botao-principal-batalhar", 92), 92))
 	UiKit.animate_in(battle_btn, 0.02)
 	battle_btn.pressed.connect(func() -> void:
 		_play_sound("nav", -8.0)
@@ -1053,13 +1320,14 @@ func show_hub() -> void:
 		next_label = "Próxima fase: " + String(GameData.chapter_node(next_node)["name"])
 	var next_hint: Label = UiKit.label(next_label, 17, Color(1, 1, 1, 0.94), 4, true)
 	next_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	root.add_child(_place(next_hint, col_x, 266, col_w, 26))
+	root.add_child(_place(next_hint, col_x, 268 + extra_h * 0.10, col_w, 26))
 	var cards: HBoxContainer = HBoxContainer.new()
 	cards.add_theme_constant_override("separation", 14)
-	root.add_child(_place(cards, col_x, 300, col_w, 112))
+	root.add_child(_place(cards, col_x, 302 + extra_h * 0.22, col_w, 104))
 	var cleared_count: int = _cleared().size()
 	var chapters_card: Control = _mode_card("card-modo-capitulos",
-		"%d/12 fases vencidas" % cleared_count,
+		"%d/%d fases vencidas" % [mini(cleared_count,
+			GameData.all_node_ids().size()), GameData.all_node_ids().size()],
 		func() -> void: show_chapters())
 	chapters_card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	cards.add_child(chapters_card)
@@ -1069,6 +1337,30 @@ func show_hub() -> void:
 		func() -> void: show_tower())
 	tower_card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	cards.add_child(tower_card)
+	var survival_col: VBoxContainer = VBoxContainer.new()
+	survival_col.visible = EXPANSION_UI_ENABLED
+	survival_col.add_theme_constant_override("separation", 2)
+	survival_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	# Rodada 4: coluna mais larga p/ "SOBREVIVÊNCIA" caber inteiro
+	# sem estourar as bordas do botao (Game Tester Rodada 3).
+	survival_col.size_flags_stretch_ratio = 1.35
+	var survival_btn: Button = _menu_button("SOBREVIVÊNCIA", "ONDAS INFINITAS",
+		Color.html("#c93a3a"), 76, func() -> void: show_survival())
+	survival_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	survival_col.add_child(survival_btn)
+	var survival_wrap: Control = Control.new()
+	survival_wrap.custom_minimum_size = Vector2(0, 24)
+	survival_wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	survival_col.add_child(survival_wrap)
+	var survival_sub: Label = UiKit.label(
+		"Recorde: %d ondas" % int(save.data.get("survival_best", 0)),
+		15, Color(1, 1, 1, 0.95), 4)
+	survival_sub.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	survival_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	survival_sub.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	survival_sub.clip_text = true
+	survival_wrap.add_child(survival_sub)
+	cards.add_child(survival_col)
 	UiKit.animate_in(cards, 0.10)
 	# Progresso + atalhos secundarios (como jogar/creditos/config).
 	var team_levels: Array = []
@@ -1078,10 +1370,11 @@ func show_hub() -> void:
 		"Equipe Nv %s — monte e suba!" % "/".join(
 			team_levels.map(func(v: Variant) -> String: return str(v))),
 		17, Color.html("#ffd98a"), 4, true)
-	root.add_child(_place(progress, col_x + 2, 424, col_w, 26))
+	# Rodada 2: "Equipe Nv" encostava nos subtitulos dos cards.
+	root.add_child(_place(progress, col_x + 2, 420 + extra_h * 0.34, col_w, 24))
 	var links: HBoxContainer = HBoxContainer.new()
 	links.add_theme_constant_override("separation", 10)
-	root.add_child(_place(links, col_x, 452, col_w, 54))
+	root.add_child(_place(links, col_x, 450 + extra_h * 0.44, col_w, 54))
 	var how_btn: TextureButton = UiKit.kit_button("botao-como-jogar", 54,
 		"Como jogar")
 	how_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -1089,13 +1382,18 @@ func show_hub() -> void:
 		_play_sound("nav", -8.0)
 		show_help())
 	links.add_child(how_btn)
-	var credits_btn: Button = _menu_button("Créditos", "",
-		Color.html("#3c445e"), 54, func() -> void: show_credits())
+	var credits_btn: Button = UiKit.big_button("CRÉDITOS",
+		Color.html("#3c445e"), 18, 54)
+	credits_btn.pressed.connect(func() -> void:
+		_play_sound("nav", -8.0)
+		show_credits())
 	credits_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	links.add_child(credits_btn)
 	var settings_btn: TextureButton = UiKit.kit_button(
 		"icone-configuracoes", 54, "Ajustes")
-	settings_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	# Slot do tamanho do icone (v1.9): expandido ele virava um vazio
+	# largo com icone pequeno no meio, fora do ritmo das placas.
+	settings_btn.custom_minimum_size.x = UiKit.kit_width("icone-configuracoes", 54)
 	settings_btn.pressed.connect(func() -> void:
 		_play_sound("nav", -8.0)
 		show_settings())
@@ -1104,30 +1402,41 @@ func show_hub() -> void:
 	# Faixa da equipe: 3 cards com retrato/nome/nivel (toque abre Equipe).
 	var strip: HBoxContainer = HBoxContainer.new()
 	strip.add_theme_constant_override("separation", 10)
-	root.add_child(_place(strip, col_x, 520, col_w, 84))
+	root.add_child(_place(strip, col_x, 514 + extra_h * 0.62, col_w, 88))
 	for hero_id in team:
 		var member: Dictionary = GameData.get_hero(String(hero_id))
 		var card: Button = UiKit.big_button("", UiKit.rarity_color(
-			String(member["rarity"])), 16, 84)
+			String(member["rarity"])), 16, 88)
 		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		var card_row: HBoxContainer = HBoxContainer.new()
 		card_row.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		card_row.offset_left = 10
-		card_row.offset_right = -8
+		card_row.offset_left = 8
+		card_row.offset_right = -6
 		card_row.alignment = BoxContainer.ALIGNMENT_CENTER
-		card_row.add_theme_constant_override("separation", 8)
+		card_row.add_theme_constant_override("separation", 6)
 		card_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		card.add_child(card_row)
-		var frame: Control = _hero_view(String(hero_id), 72, 80, false, 0.55)
+		var frame: Control = _hero_view(String(hero_id), 58, 84, false, 0.62)
 		frame.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		card_row.add_child(frame)
 		var card_texts: VBoxContainer = VBoxContainer.new()
 		card_texts.alignment = BoxContainer.ALIGNMENT_CENTER
 		card_texts.add_theme_constant_override("separation", 0)
 		card_row.add_child(card_texts)
-		card_texts.add_child(UiKit.label(_short_name(String(hero_id)), 17,
-			Color.WHITE, 4, true))
-		card_texts.add_child(UiKit.label("Nv %d" % _level_of(String(hero_id)),
+		# Nome inteiro no card (auditoria v1.8: "Escanoro" cortava):
+		# retrato estreito + nome longo na fonte do corpo, que e
+		# mais estreita que a display e cabe sem cortar.
+		var member_tier: int = int((save.data.get("hero_evolution", {}) as Dictionary).get(String(hero_id), 0))
+		var member_name: String = _short_name(String(hero_id)) + \
+			(" ★%d" % member_tier if member_tier > 0 else "")
+		var name_label: Label = UiKit.label(member_name, 17,
+			Color.WHITE, 4, member_name.length() <= 8)
+		name_label.clip_text = false
+		card_texts.add_child(name_label)
+		card_texts.add_child(UiKit.label("Nv %d · %s %s" % [
+			_level_of(String(hero_id)),
+			GameData.element_icon(String(member["element"])),
+			GameData.element_name(String(member["element"]))],
 			15, UiKit.GOLD, 3, false))
 		card.pressed.connect(func() -> void:
 			_play_sound("nav", -8.0)
@@ -1149,24 +1458,46 @@ func _next_uncleared_node() -> String:
 func _menu_button(title_text: String, subtitle_text: String, color: Color,
 		height: float, action: Callable) -> Button:
 	var button: Button = UiKit.big_button("", color, 28, height)
-	var box: VBoxContainer = VBoxContainer.new()
+	# Posicao absoluta dentro da placa (Rodada 2): o VBox centrado
+	# deixava "SOBREVIVENCIA" montado na borda superior do botao.
+	var box: Control = Control.new()
 	box.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	box.alignment = BoxContainer.ALIGNMENT_CENTER
-	box.add_theme_constant_override("separation", 1)
 	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var title_font: int = 27 if height >= 80 else 18
-	if height >= 80 and title_text.length() > 12:
-		title_font = 22
+	var title_font: int = 27 if height >= 80 else 23 # degrau 24 da display
+	if title_text.length() > 10:
+		title_font = 16 # display 16: "SOBREVIVÊNCIA" (208px) no card
 	var title_label: Label = UiKit.label(title_text, title_font,
 		Color.WHITE, 6, true)
 	title_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	box.add_child(title_label)
-	var sub_label: Label = UiKit.label(subtitle_text, 16 if height >= 80 else 12,
+	title_label.clip_text = true
+	# Rodada 2: a altura minima da fonte pixel estourava o botao de
+	# 76px e "SOBREVIVENCIA" vazava p/ cima da placa. Rotulos em
+	# caixa de altura fixa com clip (mesmo padrao do _fixed_label).
+	var title_wrap: Control = Control.new()
+	title_wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	title_wrap.clip_contents = true
+	title_wrap.set_anchors_preset(Control.PRESET_TOP_WIDE)
+	title_wrap.offset_top = 6.0
+	title_wrap.offset_bottom = 40.0
+	title_label.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	title_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	title_wrap.add_child(title_label)
+	box.add_child(title_wrap)
+	var sub_label: Label = UiKit.label(subtitle_text, 16 if height >= 80 else 14,
 		Color(1, 1, 1, 0.92), 4)
 	sub_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	sub_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	sub_label.clip_text = true
 	if subtitle_text != "":
-		box.add_child(sub_label)
+		var sub_wrap: Control = Control.new()
+		sub_wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		sub_wrap.clip_contents = true
+		sub_wrap.set_anchors_preset(Control.PRESET_TOP_WIDE)
+		sub_wrap.offset_top = 42.0
+		sub_wrap.offset_bottom = 72.0
+		sub_label.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		sub_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		sub_wrap.add_child(sub_label)
+		box.add_child(sub_wrap)
 	button.add_child(box)
 	button.pressed.connect(func() -> void:
 		_play_sound("nav", -8.0)
@@ -1213,17 +1544,28 @@ func _mode_card(kit_name: String, subtitle_text: String,
 		action: Callable) -> Control:
 	var column: VBoxContainer = VBoxContainer.new()
 	column.add_theme_constant_override("separation", 2)
-	var button: TextureButton = UiKit.kit_button(kit_name, 80)
+	var button: TextureButton = UiKit.kit_button(kit_name, 76)
+	# Largura minima zero: a placa do kit (284px) espremia o card
+	# da Sobrevivencia p/ 44px no HBox do hub (Rodada 1).
+	button.custom_minimum_size = Vector2(0, 76)
 	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	button.pressed.connect(func() -> void:
 		_play_sound("nav", -8.0)
 		action.call())
 	column.add_child(button)
+	# Subtitulo em faixa de altura fixa: a altura minima da VT323
+	# nao empurra o card sobre a linha de baixo (Rodada 1).
+	var sub_wrap: Control = Control.new()
+	sub_wrap.custom_minimum_size = Vector2(0, 24)
+	sub_wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	column.add_child(sub_wrap)
 	var sub: Label = UiKit.label(subtitle_text, 15,
 		Color(1, 1, 1, 0.95), 4)
+	sub.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	sub.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	sub.clip_text = true
-	column.add_child(sub)
+	sub_wrap.add_child(sub)
 	return column
 
 
@@ -1245,6 +1587,123 @@ func _on_best_team() -> void:
 ## Som chiptune (v1.6): sliders de musica/SFX + mudo, persistidos no
 ## save via AudioDirector; acessibilidade separada (shake/flash/
 ## particulas), velocidade de batalha e reativar tutorial. Salvo na hora.
+## Conta (normal x teste dos donos): troca aqui, com selo/saldo da
+## ativa e reabastecer/resetar so na de teste.
+func _build_account_section(box: VBoxContainer) -> void:
+	var test: bool = _is_test_account()
+	var head: HBoxContainer = HBoxContainer.new()
+	head.add_theme_constant_override("separation", 12)
+	var head_title: Label = UiKit.label("◆ CONTA", 20, UiKit.GOLD, 4, true)
+	head_title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	head.add_child(head_title)
+	var tag: PanelContainer = _account_tag()
+	tag.custom_minimum_size = Vector2(295, 32)
+	tag.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	head.add_child(tag)
+	var balance: Label = UiKit.label("◆ %s cristais" %
+		_format_crystals(int(save.data["crystals"])), 19,
+		Color.html("#ffd7f4") if test else Color.html("#ffd98a"), 4, true)
+	balance.set_meta("account_balance", int(save.data["crystals"]))
+	balance.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	head.add_child(balance)
+	box.add_child(head)
+	var row: HBoxContainer = HBoxContainer.new()
+	row.add_theme_constant_override("separation", 10)
+	box.add_child(row)
+	var normal_btn: Button = UiKit.big_button(
+		"✓ ● Conta normal" if not test else "● Conta normal",
+		Color.html("#3fa7ff") if not test else Color.html("#3c445e"), 16, 42)
+	normal_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	normal_btn.set_meta("account_switch_normal", true)
+	normal_btn.pressed.connect(func() -> void:
+		_on_switch_account(SaveData.ACCOUNT_NORMAL))
+	row.add_child(normal_btn)
+	var test_btn: Button = UiKit.big_button(
+		"✓ ★ Teste dos donos" if test else "★ Teste dos donos",
+		Color.html("#ff4fd8") if test else Color.html("#6e2a5e"), 16, 42)
+	test_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	test_btn.set_meta("account_switch_test", true)
+	test_btn.pressed.connect(func() -> void:
+		_on_switch_account(SaveData.ACCOUNT_TEST))
+	row.add_child(test_btn)
+	var info: Label = UiKit.label(
+		"Save separado: coleção, Torre e cristais daqui NÃO alteram a conta normal." \
+			if test else
+		"Progresso real. A conta de teste tem save separado e ◆ 999.999 para testar tudo.",
+		15, UiKit.MUTED, 3)
+	info.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	info.clip_text = true
+	_fixed_label(box, info, 20)
+	if test:
+		var tools: HBoxContainer = HBoxContainer.new()
+		tools.add_theme_constant_override("separation", 10)
+		box.add_child(tools)
+		var refill_btn: Button = UiKit.big_button(
+			"Reabastecer ◆ %s" % _format_crystals(
+				SaveData.TEST_STARTING_CRYSTALS),
+			Color.html("#b45cff"), 16, 40)
+		refill_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		refill_btn.set_meta("account_refill", true)
+		refill_btn.pressed.connect(func() -> void:
+			accounts.refill_test_crystals()
+			_account_reset_armed = false
+			_play_sound("confirm", -6.0)
+			show_settings())
+		tools.add_child(refill_btn)
+		var reset_btn: Button = UiKit.big_button(
+			"Confirmar reset da teste?" if _account_reset_armed
+				else "Resetar conta de teste",
+			Color.html("#c93a3a"), 16, 40)
+		reset_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		reset_btn.set_meta("account_reset", true)
+		reset_btn.pressed.connect(func() -> void:
+			if not _account_reset_armed:
+				_account_reset_armed = true # 1o toque so arma
+				_play_sound("cancel", -6.0)
+				show_settings()
+				return
+			accounts.reset_test_account()
+			_account_reset_armed = false
+			_after_account_change()
+			_play_sound("confirm", -6.0)
+			show_settings())
+		tools.add_child(reset_btn)
+
+
+## Troca de conta a partir das Configuracoes: grava a atual no arquivo
+## dela, carrega a outra e fica nas Configuracoes mostrando selo/saldo
+## novos (o VOLTAR leva ao hub ou a escolha de heroi da conta nova).
+func _on_switch_account(target: String) -> void:
+	if target == accounts.account_id:
+		return
+	if not accounts.switch_to(target):
+		_play_sound("cancel", -6.0) # save normal ilegivel: nada mudou
+		return
+	save = accounts.save
+	_account_reset_armed = false
+	_after_account_change()
+	_play_sound("confirm", -6.0)
+	show_settings()
+
+
+## Estado transiente nao atravessa a troca/reset de conta; som e
+## acessibilidade passam a ser os da conta que entrou.
+func _after_account_change() -> void:
+	battle = null
+	battle_generation += 1
+	collection_selected = ""
+	collection_message = ""
+	chapter_selected_node = ""
+	last_summon_result = {}
+	last_summon_batch = []
+	_tower_notice = ""
+	_relics_before = []
+	if audio != null:
+		audio.apply_settings(save.data)
+		save.data.merge(audio.get_settings(), true)
+	_apply_fx_settings()
+
+
 func show_settings() -> void:
 	_current_screen = "settings"
 	battle_generation += 1
@@ -1256,20 +1715,25 @@ func show_settings() -> void:
 	# Silva: o VOLTAR flutuante sobrepunha a borda do painel de audio
 	# porque o conteudo estourava a altura colocada).
 	var panel_w: float = minf(880.0, view.x - 32.0)
-	var panel_h: float = minf(648.0, view.y - 16.0)
+	var panel_h: float = minf(704.0, view.y - 16.0) # + secao de conta
 	root.add_child(_place(panel, view.x * 0.5 - panel_w * 0.5,
 		maxf(8.0, (view.y - panel_h) * 0.5), panel_w, panel_h))
 	panel.set_meta("settings_panel", true)
 	var box: VBoxContainer = VBoxContainer.new()
-	box.add_theme_constant_override("separation", 5)
+	box.add_theme_constant_override("separation", 3)
 	panel.add_child(box)
-	box.add_child(_title("Configurações", 32))
-	box.add_child(UiKit.label("◆ SOM CHIPTUNE", 20, UiKit.GOLD, 4, true))
+	_fixed_label(box, _title("Configurações", 32), 34)
+	_build_account_section(box)
+	var som_title: Label = UiKit.label("◆ SOM CHIPTUNE", 20, UiKit.GOLD, 4, true)
+	_fixed_label(box, som_title, 32)
+	(som_title.get_parent() as Control).clip_contents = false
 	box.add_child(_volume_row("Música", "music_volume"))
 	box.add_child(_volume_row("Efeitos sonoros", "sfx_volume"))
+	# Rodada 5: botao maior -- o rotulo SOM LIGADO ficava minusculo
+	# na placa de 48px (Game Tester R4).
 	var mute_btn: TextureButton = UiKit.kit_button(
 		"botao-som-mudo" if audio != null and audio.is_muted()
-		else "botao-som-ligado", 52)
+		else "botao-som-ligado", 64)
 	mute_btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	mute_btn.set_meta("mute_button", true)
 	mute_btn.pressed.connect(func() -> void:
@@ -1279,14 +1743,15 @@ func show_settings() -> void:
 			_play_sound("confirm" if not audio.is_muted() else "cancel", -6.0)
 		show_settings())
 	box.add_child(mute_btn)
-	var fx_title: Label = UiKit.label("Acessibilidade visual (reduzir):", 20,
+	var acess_title: Label = UiKit.label("Acessibilidade visual (reduzir):", 20,
 		UiKit.GOLD, 4, true)
-	box.add_child(fx_title)
+	_fixed_label(box, acess_title, 32)
+	(acess_title.get_parent() as Control).clip_contents = false
 	var fx_row: HBoxContainer = HBoxContainer.new()
 	fx_row.add_theme_constant_override("separation", 10)
 	box.add_child(fx_row)
 	for entry in [["Shake", "reduce_shake"], ["Flash", "reduce_flash"],
-			["Partic", "reduce_particles"]]:
+			["Partículas", "reduce_particles"]]:
 		var toggle: Control = _settings_toggle(String(entry[0]), String(entry[1]))
 		toggle.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		fx_row.add_child(toggle)
@@ -1299,7 +1764,7 @@ func show_settings() -> void:
 	speed_row.add_child(speed_label)
 	for speed_value in [1, 2]:
 		var speed_btn: TextureButton = UiKit.kit_button(
-			"botao-velocidade-%dx" % speed_value, 52)
+			"botao-velocidade-%dx" % speed_value, 48)
 		if int(save.data.get("battle_speed", 1)) != speed_value:
 			speed_btn.modulate = Color(0.55, 0.58, 0.70) # nao selecionado
 		var picked_speed: int = speed_value
@@ -1310,16 +1775,17 @@ func show_settings() -> void:
 			show_settings())
 		speed_row.add_child(speed_btn)
 	var help_row: HBoxContainer = HBoxContainer.new()
-	help_row.add_theme_constant_override("separation", 10)
+	help_row.add_theme_constant_override("separation", 16)
+	help_row.alignment = BoxContainer.ALIGNMENT_CENTER
 	box.add_child(help_row)
-	var help_btn: TextureButton = UiKit.kit_button("botao-como-jogar", 52)
-	help_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var help_btn: TextureButton = UiKit.kit_button("botao-como-jogar", 48)
+	help_btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	help_btn.pressed.connect(func() -> void:
 		_play_sound("nav", -8.0)
 		show_help())
 	help_row.add_child(help_btn)
-	var tutorial_btn: TextureButton = UiKit.kit_button("botao-tutorial", 52)
-	tutorial_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var tutorial_btn: TextureButton = UiKit.kit_button("botao-tutorial", 48)
+	tutorial_btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	tutorial_btn.pressed.connect(func() -> void:
 		save.data["tutorial_done"] = false
 		_persist()
@@ -1328,19 +1794,25 @@ func show_settings() -> void:
 		tutorial_btn.tooltip_text = "Tutorial reativado!")
 	help_row.add_child(tutorial_btn)
 	var hint: Label = UiKit.label(
-		"Elementos: ▲ Fogo > » Vento > ■ Terra > ▼ Água > ▲ Fogo\nVantagem x2 • desvantagem x0,5.",
+		"Elementos: Fogo vence Vento · Vento vence Terra · Terra vence Água · Água vence Fogo.\nVantagem %s de dano · desvantagem %s." % [
+			GameData.element_mult_label(GameData.ELEMENT_ADVANTAGE_MULT),
+			GameData.element_mult_label(GameData.ELEMENT_DISADVANTAGE_MULT)],
 		17, UiKit.MUTED, 3)
 	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	hint.custom_minimum_size = Vector2(0, 0)
-	box.add_child(hint)
+	hint.custom_minimum_size = Vector2(760, 0)
+	_fixed_label(box, hint, 36)
 	# VOLTAR dentro do painel, ultimo item do fluxo (nunca sobrepoe).
-	var back_btn: TextureButton = UiKit.kit_button("botao-voltar", 52, "Voltar")
+	var back_btn: TextureButton = UiKit.kit_button("botao-voltar", 48, "Voltar")
 	back_btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	back_btn.set_meta("settings_back", true)
 	back_btn.pressed.connect(func() -> void:
 		_play_sound("nav", -8.0)
-		show_hub())
+		_account_reset_armed = false
+		# Conta recem-criada/resetada (a de teste) escolhe heroi antes.
+		if String(save.data.get("chosen_hero_id", "")) == "":
+			show_choice()
+		else:
+			show_hub())
 	box.add_child(back_btn)
 
 
@@ -1362,7 +1834,7 @@ func _volume_row(label_text: String, save_key: String) -> HBoxContainer:
 	slider.max_value = 100.0
 	slider.step = 5.0
 	slider.value = round(current * 100.0)
-	slider.custom_minimum_size = Vector2(0, 44) # alvo de toque grosso
+	slider.custom_minimum_size = Vector2(0, 38) # alvo de toque grosso
 	slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	slider.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	slider.set_meta("volume_key", save_key)
@@ -1436,7 +1908,7 @@ func _settings_toggle(label_text: String, save_key: String) -> Control:
 	label_node.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	row.add_child(label_node)
 	var toggle: TextureButton = UiKit.kit_button(
-		"botao-toggle-on" if on else "botao-toggle-off", 48,
+		"botao-toggle-on" if on else "botao-toggle-off", 40,
 		"%s: %s" % [label_text, "ON" if on else "OFF"])
 	toggle.pressed.connect(func() -> void:
 		save.data[save_key] = not bool(save.data.get(save_key, false))
@@ -1460,42 +1932,67 @@ func show_help() -> void:
 	var view: Vector2 = get_viewport_rect().size
 	var panel: PanelContainer = UiKit.panel(Color(0.05, 0.06, 0.15, 0.96),
 		UiKit.GOLD, 2, 20)
-	root.add_child(_place(panel, view.x * 0.5 - 560, 64, 1120, 496))
+	# Painel na altura util com VOLTAR em fluxo (v1.9): o painel de
+	# 496px estourava e o VOLTAR flutuante caia sobre o texto.
+	var help_w: float = minf(1120.0, view.x - 32.0)
+	var help_h: float = view.y - 32.0
+	root.add_child(_place(panel, view.x * 0.5 - help_w * 0.5, 16,
+		help_w, help_h))
 	var box: VBoxContainer = VBoxContainer.new()
-	box.add_theme_constant_override("separation", 9)
+	box.add_theme_constant_override("separation", 8)
 	panel.add_child(box)
-	box.add_child(_title("Como jogar", 40))
+	box.add_child(_title("Como jogar", 36))
 	var columns: HBoxContainer = HBoxContainer.new()
 	columns.add_theme_constant_override("separation", 28)
+	columns.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	box.add_child(columns)
 	var left: VBoxContainer = VBoxContainer.new()
 	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	left.add_theme_constant_override("separation", 9)
+	left.add_theme_constant_override("separation", 6)
 	columns.add_child(left)
 	var right: VBoxContainer = VBoxContainer.new()
 	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	right.add_theme_constant_override("separation", 9)
+	right.add_theme_constant_override("separation", 6)
 	columns.add_child(right)
 	var topics_left: Array = [
 		["A BATALHA", "Equipe de 3 contra 3. A fila no topo mostra a ordem dos turnos (quem é mais rápido age antes). Toque num inimigo para mirar nele."],
 		["ENERGIA", "Ataque básico +25 • Defender +20 e metade do dano • Especial custa 30/35 • Ultimate custa 100 (toque para pular a animação)."],
-		["ELEMENTOS", "▲ Fogo > » Vento > ■ Terra > ▼ Água > ▲ Fogo. Vantagem bate x2, desvantagem x0,5 — o botão avisa VANTAGEM x2! Acertar a fraqueza ainda rende VANTAGEM: +6 de energia pro atacante."],
+		["ELEMENTOS", "▲ Fogo > » Vento > ■ Terra > ▼ Água > ▲ Fogo. Vantagem bate %s, desvantagem %s. Acertar a fraqueza: +%d de energia. O bônus rende metade por golpe no mesmo alvo/rodada — espalhe! Apanhar na fraqueza desperta: +energia e +%d%% de ATK (até %dx)." % [
+			GameData.element_mult_label(GameData.ELEMENT_ADVANTAGE_MULT),
+			GameData.element_mult_label(GameData.ELEMENT_DISADVANTAGE_MULT),
+			BattleCore.ADVANTAGE_ENERGY,
+			int(round(BattleCore.ADAPTATION_ATK_PER_STACK * 100.0)),
+			BattleCore.ADAPTATION_MAX_STACKS]],
+		["STATUS", "Queimadura e Veneno tiram HP por turno, Atordoamento faz perder o turno e Escudo absorve dano. Especial/ultimate aplicam o status do herói."],
 	]
 	var topics_right: Array = [
 		["TÉCNICA EM DUPLA", "Usou Especial com um aliado vivo cheio de energia (80+)? Ele entra junto num golpe combinado e gasta 25 de energia. Equipe unida bate mais forte!"],
 		["COMBOS", "Cada golpe que acerta soma COMBO do seu time: +2% de dano por stack (até +30%). Nos marcos x10/x20/x30 vem BREAK! e +10 de energia pra equipe. Se um inimigo acertar vocês, o combo QUEBRA e zera — defender e item não somam nem quebram."],
-		["STATUS", "Queimadura e Veneno tiram HP por turno, Atordoamento faz perder o turno e Escudo absorve dano. Especial/ultimate aplicam o status do herói."],
 		["ITENS E NÍVEL", "Cura, Energia e Revive têm estoque por batalha e gastam o turno. Vencer dá XP (nível até 20) e cristais."],
-		["INVOCAÇÃO E TORRE", "Cristal só jogando: Comum 55% • Incomum 27% • Raro 12% • Mítico 5% • Lendário 1%, com garantia (pity). Duplicata vira fragmentos → estrelas. A Torre sobe sem fim, chefão a cada 10 andares."],
+		["INVOCAÇÃO E TORRE", "Cristal só jogando, com pity: Lendário real é %s. Duplicata vira fragmentos e cartas." % _chance_label(float(GameData.EFFECTIVE_CHANCES["lendario"]))],
 	]
 	for pair in [[left, topics_left], [right, topics_right]]:
 		var column: VBoxContainer = pair[0]
 		for topic in pair[1]:
-			column.add_child(UiKit.label(String(topic[0]), 19, UiKit.GOLD, 4, true))
-			var body: Label = UiKit.label(String(topic[1]), 17, Color.WHITE, 3)
+			# Alturas fixas (Rodada 2): a metrica da VT323 fazia o
+			# corpo de 3 linhas invadir o titulo seguinte.
+			var heading: Label = UiKit.label(String(topic[0]), 19, UiKit.GOLD, 4, true)
+			_fixed_label(column, heading, 22)
+			heading.offset_top = 0.0
+			var body: Label = UiKit.label(String(topic[1]), 16, Color.WHITE, 3)
 			body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-			column.add_child(body)
-	_back_button(root, view.x * 0.5 - 170, view.y - 92, 340)
+			body.add_theme_constant_override("line_spacing", 4)
+			var body_lines: int = maxi(2, int(ceil(float(String(topic[1]).length()) / 54.0)))
+			_fixed_label(column, body, float(body_lines) * 27.0 + 7.0)
+			body.offset_top = 0.0
+			body.vertical_alignment = VERTICAL_ALIGNMENT_TOP
+	var help_back: TextureButton = UiKit.kit_button(
+		"botao-voltar", 52, "Voltar")
+	help_back.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	help_back.pressed.connect(func() -> void:
+		_play_sound("nav", -8.0)
+		show_hub())
+	box.add_child(help_back)
 
 
 # ------------------------------------------------------------------- créditos
@@ -1506,24 +2003,37 @@ func show_credits() -> void:
 	var view: Vector2 = get_viewport_rect().size
 	var panel: PanelContainer = UiKit.panel(Color(0.05, 0.06, 0.15, 0.95),
 		Color(1, 1, 1, 0.28), 2, 20)
-	root.add_child(_place(panel, view.x * 0.5 - 560, 54, 1120, 520))
+	var credits_w: float = minf(1200.0, view.x - 32.0)
+	root.add_child(_place(panel, view.x * 0.5 - credits_w * 0.5, 18,
+		credits_w, view.y - 36))
 	var box: VBoxContainer = VBoxContainer.new()
-	box.add_theme_constant_override("separation", 8)
+	box.add_theme_constant_override("separation", 3)
 	panel.add_child(box)
-	box.add_child(_title("Créditos", 38))
-	var intro: Label = UiKit.label("RPG ANIME — Lendas em Turnos é um jogo de fã, gratuito e sem monetização. Os nomes dos heróis são fictícios. Sprites de packs MUGEN de fã, animações aprovadas pelo Felipe e padronizadas (altura/âncora nos pés):", 17, Color.WHITE, 3)
+	_fixed_label(box, _title("Créditos", 28), 36)
+	var intro: Label = UiKit.label("MUGEN LENDAS é um jogo de fã, gratuito e sem monetização. Os nomes dos heróis são fictícios. Sprites de packs MUGEN de fã, animações aprovadas pelo Felipe e padronizadas (altura/âncora nos pés):", 15, Color.WHITE, 3)
 	intro.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	box.add_child(intro)
+	intro.add_theme_constant_override("line_spacing", 2)
+	intro.custom_minimum_size = Vector2(credits_w - 40.0, 0)
+	_fixed_label(box, intro, 44)
 	var columns: HBoxContainer = HBoxContainer.new()
-	columns.add_theme_constant_override("separation", 36)
-	box.add_child(columns)
+	columns.add_theme_constant_override("separation", 24)
+	# 100 autores novos agrupados: a lista nao cabe mais na altura do
+	# painel -- colunas rolam (rodape/VOLTAR ficam fixos fora do scroll).
+	var credits_scroll: ScrollContainer = ScrollContainer.new()
+	credits_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	credits_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_ALWAYS
+	credits_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	columns.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	columns.custom_minimum_size = Vector2(credits_w - 56.0, 0)
+	credits_scroll.add_child(columns)
+	box.add_child(credits_scroll)
 	var left_lines: Array = [
 		"•  Gokun — Griever80",
 		"•  Naruko — InSeph",
 		"•  Ichirō — AkashiMugen e equipe",
 		"•  Shinora — Soulfire",
 		"•  Sanjuro — Shadow Mercer",
-		"•  Yamaro — Planeptune, ed. Shiruzato/Mythos",
+		"•  Kairo, o Guerreiro de Ki — Planeptune, ed. Shiruzato/Mythos",
 		"•  Byakuro das Pétalas — InSeph",
 		"•  Caçador Novato — Soulfire",
 		"•  Feiticeiro Aprendiz — Soulfire",
@@ -1534,6 +2044,10 @@ func show_credits() -> void:
 		"•  Tetsu, o Ferreiro — InSeph, ed. Dark Night",
 		"•  Zara das Chamas — Lemonstream",
 		"•  Niko do Vento — Soulfire",
+		"•  Escanoro — Stardust Style",
+		"•  Sasuken — Normandor, Sonikku, Roronoa",
+		"•  Meliodo — Salah, TPHD",
+		"•  Aizeno — Akashi Mugen",
 	]
 	var right_lines: Array = [
 		"•  Rúfio — Mikel8888, ed. TrafalgarLawzz",
@@ -1553,35 +2067,176 @@ func show_credits() -> void:
 		"•  Mira do Espelho — El Kang/Mikel8888",
 		"•  Luna da Maré — Mikel8888, ed. Faceshield Ninja",
 		"•  Gaaro da Areia — CobraG6",
+		"•  Acer das Chamas — Yugen",
+		"•  Erzana — Stardust Style / PackManMUGEN",
+		"•  Killuo — Petamynx",
+		"•  Astaro — Stardust Style",
+		"•  Obiton (chefão) — Kimisei",
+		"•  Orochin — Xyubo",
+		"•  Kaidon (chefão) — Xyubo",
+		"•  Don Flamingo — Yugen",
+		"•  Yhwax (chefão) — Stardust Style",
+		"•  Grinjo — Petamynx e Dano",
+		"•  Estaroso (chefão) — Stardust Style",
+		"•  Zeldrin — Planeptune",
+		"•  Akazon (chefão) — Stardust Style",
+		"•  Susamara — Lucas",
+		"•  Tojin — Stardust Style",
+		"•  Zamasun Fundido (chefão) — Micheal22",
+		"•  Jirenon — Micheal22",
+		"•  Formas Gokun/Vejiro — Shiruzato/Mythos",
+		"•  Formas Ichirō — AkashiMugen, Salah/Gusutabo",
+		"•  Formas Sasuken/Meliodo — kimisei, TPHD",
+		"•  Formas Killuo/Astaro/Tōran — Petamynx, Stardust, Lucas",
+		"•  Cenários Vila/Câmara/Esconderijo — Roschak, Sebastian",
+		"•  Cenários Jujutsu — Joey Jostar, Mugen Gamer",
+		"•  Cenários Hunter — danteg9",
 	]
-	for lines in [left_lines, right_lines]:
+	# Catalogo 20/raridade (100 novos aprovados): agrupado por autor
+	# p/ caber sem cortar nome nenhum (tela rola, ver ScrollContainer).
+	var catalogo_lines: Array = [
+		"— Catálogo 20/raridade (100 novos) —",
+		"•  Stardust Style — Alibaro, Erisa, Ranmaro, Rubina, Anina, Hassano, Juzoro, Shuno, Tapiono, Akamena, Bakio, Metaro, Suiryo, Inuyasho, Leviro, Yatoro, Garoro, Rimuro, Tatsuyo, Zenono",
+		"•  Planeptune — Jaburo, Lenali, Aijis, Kulana, Greninjo, Hamana, Maskaro, Aiorio, Kamuso, Merlina, Shikiro, Adamo, Palutina, Reimuna, Sagaro, Vergilo",
+		"•  Ozaler27 — Inumaro, Armostrong, Escaro, Krorio, Hakuryo, Riasa",
+		"•  Xyubo — Hinara, Mistaro, Rohano, Hiruzeno, Reilei",
+		"•  Micheal22 — Biruso, Champao, Gogeto, Vejito",
+		"•  Petamynx — Kazukio, Serpiko, Renjio, Toumaro",
+		"•  Rivelio — Ayatoro, Nomuro, Kanekio, Pikolo",
+		"•  Dry-Mugen — Ushiwaka, Emirio, Joniro",
+		"•  Kimisei — Maia das Chamas, Miutu, Obitaro (provisório)",
+		"•  Kennedy Mugen — Apuru, Bartolo",
+		"•  Lucas — Dezessete, Mobu",
+		"•  SILLY_DEV — Kurino, Yamaro",
+		"•  TrafalgarLawzz — Ryukona, Sebastiano",
+		"•  Xenodar123 — Blastuga, Yujin",
+		"•  Arxhie_V3noct — Gengaro",
+		"•  BloodBathAnim — Miwana",
+		"•  Burako — Ryogina",
+		"•  Burako, Edited By Kuro — Eujio",
+		"•  ChargesCode — Kloe",
+		"•  Dano — Jairo",
+		"•  ElHuesos Locos — Lukario",
+		"•  Entah99 — Toruna",
+		"•  FISHY,繁,Ice-Bear — Ringoro",
+		"•  Ismael005 Ortiz — Rafaelo",
+		"•  JOAN QUIONES — Kaitero",
+		"•  Justin kaiser — Baioneta",
+		"•  Martix720 — Kujoro",
+		"•  MisterJao (2015) — Natsuro",
+		"•  mysh_2002 — Muijiro",
+		"•  NmMugen(Z,S) — Mitsura",
+		"•  PackManMUGEN — Shishiro",
+		"•  RyoumenS — Kino",
+		"•  sakuraka (2006) — Mercuria",
+		"•  SILLYDEV — Videla",
+		"•  Tyler — Yusukio",
+		"•  VegettoMods — Gyomeio",
+		"•  Viblank — Artura",
+		"•  Yugen — Acelerato",
+		"•  刃下心 — Arimaro",
+		"— Evoluções dos 50 obrigatórios —",
+		"•  DivineWolf — Kulana Adulta, Maia Adulta",
+		"•  Gladiacloud/Solarflared — Mega Miutu Y",
+		"•  bugya — Vergilo Gatilho Demoníaco",
+		"•  Knightmare — Dezessete Supremo",
+		"•  InSeph — Naruko Manto Kurama",
+		"•  Stardust — Yujin Possuído, Erzana Celestial, Rimuro Alado, Zenono Demônio",
+		"•  Demais formas — autores dos packs base (acima)",
+	]
+	var all_lines: Array = left_lines + right_lines + catalogo_lines
+	var per_column: int = int(ceil(float(all_lines.size()) / 3.0))
+	var col_w: float = (credits_w - 56.0 - 48.0) / 3.0 # -scrollbar
+	for col_index in range(3):
+		var lines: Array = all_lines.slice(col_index * per_column, (col_index + 1) * per_column)
 		var column: VBoxContainer = VBoxContainer.new()
-		column.add_theme_constant_override("separation", 3)
+		column.add_theme_constant_override("separation", 2)
 		column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		for line in lines:
-			var label: Label = UiKit.label(String(line), 16, Color.WHITE, 3)
-			label.clip_text = true
-			column.add_child(label)
+			# Altura medida no texto real (Rodada 1: linha longa
+			# quebrava em 2 e a seguinte sobrepunha o resto, ex.
+			# Friezon/MYTHOS). Linha curta 24px, longa 44px.
+			var label: Label = UiKit.label(String(line), 15, Color.WHITE, 3)
+			label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			label.add_theme_font_size_override("font_size", 16)
+			label.add_theme_constant_override("line_spacing", -2)
+			var font: Font = label.get_theme_font("font")
+			var text_w: float = 0.0
+			if font != null:
+				text_w = font.get_string_size(String(line),
+					HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x
+			label.custom_minimum_size = Vector2(col_w, 0)
+			# Linha agrupada por autor (catalogo) pode quebrar em 3-4
+			# linhas: altura pela estimativa de quebra (+ folga), sem
+			# cortar nome nenhum.
+			var wrapped: int = maxi(1,
+				int(ceil(text_w * 1.08 / maxf(col_w, 1.0))))
+			_fixed_label(column, label, 4.0 + float(wrapped) * 15.0)
 		columns.add_child(column)
-	var outro: Label = UiKit.label("Cenário, efeitos, sons e música: próprios/procedurais, gerados por código (nenhuma música oficial de anime). Fontes pixel: Press Start 2P e VT323 (+ simbolos Noto), licenca SIL Open Font License 1.1. Todos os sprites sao MUGEN de fa, creditados acima e no README. Feito com Godot Engine 4.3 (licença MIT).", 16, Color(1, 1, 1, 0.85), 3)
+	var outro: Label = UiKit.label("Cenários MUGEN de fã creditados acima; demais cenários, efeitos, sons e música: próprios/procedurais. Fontes pixel Press Start 2P e VT323 (SIL OFL 1.1). Sprites MUGEN de fã creditados acima e no README. Godot Engine 4.3 (MIT).", 14, Color(1, 1, 1, 0.85), 3)
+	outro.add_theme_font_size_override("font_size", 16)
 	outro.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	box.add_child(outro)
-	_back_button(root, view.x * 0.5 - 170, view.y - 92, 340)
+	outro.add_theme_constant_override("line_spacing", 2)
+	outro.custom_minimum_size = Vector2(0, 36)
+	outro.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	outro.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	# Rodape em fluxo: texto a esquerda, VOLTAR a direita na mesma
+	# faixa (auditoria v1.8: botao flutuante caia sobre o texto).
+	var footer: HBoxContainer = HBoxContainer.new()
+	footer.add_theme_constant_override("separation", 16)
+	box.add_child(footer)
+	footer.add_child(outro)
+	var credits_back: TextureButton = UiKit.kit_button(
+		"botao-voltar", 56, "Voltar")
+	credits_back.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	credits_back.pressed.connect(func() -> void:
+		_play_sound("nav", -8.0)
+		show_hub())
+	footer.add_child(credits_back)
 
 
 # ----------------------------------------------------------------- capítulos
+## Label em caixa de altura fixa: a metrica da VT323 infla a
+## altura minima do Label (~2x a fonte) e estourava paineis
+## (Rodada 1: LUTAR cortado no detalhe do capitulo).
+func _fixed_label(box: VBoxContainer, label: Label, height: float) -> void:
+	var wrap: Control = Control.new()
+	wrap.custom_minimum_size = Vector2(0, height)
+	wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	wrap.clip_contents = true
+	label.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	label.offset_top = -10.0
+	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	wrap.add_child(label)
+	box.add_child(wrap)
+
+
+## Caixa de altura fixa p/ qualquer controle (Rodada 7): a metrica
+## das fontes pixel infla o minimo de Label/Button/LineEdit (chip
+## VT323 22px pede 70px de altura!) e o container estoura o painel.
+## O wrapper fixa a altura que o layout enxerga; dentro, o controle
+## preenche a caixa e o glifo fica centrado.
+func _fixed_box(box: VBoxContainer, control: Control, height: float) -> void:
+	var wrap: Control = Control.new()
+	wrap.custom_minimum_size = Vector2(0, height)
+	wrap.clip_contents = true
+	control.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	wrap.add_child(control)
+	box.add_child(wrap)
+
+
 func show_chapters() -> void:
 	_current_screen = "chapters"
 	battle_generation += 1
 	battle = null
-	var chapter: Dictionary = GameData.CHAPTERS[clampi(chapter_tab, 0, 2)]
+	var chapter: Dictionary = GameData.CHAPTERS[clampi(chapter_tab, 0, GameData.CHAPTERS.size() - 1)]
 	var root: Control = _new_screen(String(chapter["variant"]), "explore")
 	var view: Vector2 = get_viewport_rect().size
 	_screen_header(root, "CAPÍTULOS", String(chapter["name"]))
 	# Abas dos capítulos.
 	var tabs: HBoxContainer = HBoxContainer.new()
-	tabs.add_theme_constant_override("separation", 10)
-	root.add_child(_place(tabs, 36, 112, 640, 52))
+	tabs.add_theme_constant_override("separation", 6)
+	root.add_child(_place(tabs, 24, 108, 846, 40))
 	for i in GameData.CHAPTERS.size():
 		var ch: Dictionary = GameData.CHAPTERS[i]
 		var first_node: String = String(ch["nodes"][0]["id"])
@@ -1591,9 +2246,16 @@ func show_chapters() -> void:
 			if bool(_cleared().get(String(node["id"]), false)):
 				done_count += 1
 		var tab: Button = UiKit.big_button(
-			"Cap. %d  %d/4%s" % [i + 1, done_count, "" if unlocked else "  (bloq.)"],
-			Color.html("#d96a1e") if i == chapter_tab else Color.html("#3c445e"), 21, 52)
-		tab.custom_minimum_size = Vector2(196, 52)
+			"%d·%d/4" % [i + 1, done_count],
+			Color.html("#d96a1e") if i == chapter_tab else Color.html("#3c445e"), 14, 40)
+		tab.custom_minimum_size = Vector2(88, 40)
+		tab.tooltip_text = String(ch["name"])
+		# 9 abas: padding padrao do kit estourava a largura da tela.
+		for state in ["normal", "hover", "pressed", "disabled"]:
+			var style: StyleBoxFlat = tab.get_theme_stylebox(state).duplicate()
+			style.content_margin_left = 6
+			style.content_margin_right = 6
+			tab.add_theme_stylebox_override(state, style)
 		tab.disabled = not unlocked
 		var idx: int = i
 		tab.pressed.connect(func() -> void:
@@ -1657,86 +2319,133 @@ func show_chapters() -> void:
 			st.set_corner_radius_all(999)
 			btn.add_theme_stylebox_override(state, st)
 		btn.disabled = not unlocked
-		var btn_box: VBoxContainer = VBoxContainer.new()
-		btn_box.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		btn_box.alignment = BoxContainer.ALIGNMENT_CENTER
-		btn_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		btn.add_child(btn_box)
+		# Numero/estrela absoluto no centro do circulo; o estado vira
+		# selo ABAIXO do circulo (Rodada 1: "VENCIDA" dentro do
+		# circulo era cortado pela borda).
 		var icon: Label = UiKit.label("★" if is_boss else str(i + 1), 40, Color.WHITE, 6, true)
+		icon.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		icon.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		btn_box.add_child(icon)
-		var state_label: Label = UiKit.label(
-			"VENCIDA ✓" if cleared else ("CHEFÃO" if is_boss else ("JOGAR" if unlocked else "BLOQUEADA")),
-			15, Color.WHITE, 4, true)
-		state_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		btn_box.add_child(state_label)
+		icon.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		btn.add_child(icon)
 		var picked: String = node_id
 		btn.pressed.connect(func() -> void:
 			chapter_selected_node = picked
 			show_chapters())
 		root.add_child(_place(btn, center.x - size_px * 0.5, center.y - size_px * 0.5,
 			size_px, size_px))
-		var node_name: Label = UiKit.label(String(node["name"]), 17, Color.WHITE, 5, true)
+		var state_text: String = "VENCIDA" if cleared else \
+			("CHEFÃO" if is_boss else ("JOGAR" if unlocked else "BLOQUEADA"))
+		var badge: Panel = Panel.new()
+		badge.add_theme_stylebox_override("panel", UiKit.panel_style(
+			Color.html("#2e9e5b") if cleared else
+			(Color.html("#c93a3a") if is_boss and unlocked else
+			(Color.html("#d96a1e") if unlocked else Color(0.16, 0.16, 0.22, 0.95))),
+			Color(1, 1, 1, 0.75), 2, 0, 4, 2))
+		badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		badge.clip_contents = true
+		# Rodada 2: 124px cortava "BLOQUEADA" (9 glifos display = 144px).
+		root.add_child(_place(badge, center.x - 80,
+			center.y + size_px * 0.5 - 14, 160, 28))
+		var state_label: Label = UiKit.label(state_text, 14, Color.WHITE, 4, true)
+		state_label.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		state_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		state_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		badge.add_child(state_label)
+		var name_plate: Panel = Panel.new()
+		name_plate.add_theme_stylebox_override("panel", UiKit.panel_style(
+			Color(0.02, 0.045, 0.09, 0.88),
+			UiKit.GOLD if node_id == chapter_selected_node
+			else Color(1, 1, 1, 0.30), 2, 0, 10, 4))
+		name_plate.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		name_plate.clip_contents = true
+		root.add_child(_place(name_plate, center.x - 124,
+			center.y + size_px * 0.5 + 20, 248, 38))
+		var node_name: Label = UiKit.label(String(node["name"]), 16, Color.WHITE, 4, false)
+		node_name.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		node_name.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		node_name.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		root.add_child(_place(node_name, center.x - 130, center.y + size_px * 0.5 + 8, 260, 44))
+		node_name.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		node_name.clip_text = true
+		name_plate.add_child(node_name)
 	# Painel de detalhe do nó selecionado.
 	var sel: Dictionary = GameData.chapter_node(chapter_selected_node)
 	var panel: PanelContainer = UiKit.panel(Color(0.05, 0.06, 0.16, 0.95),
 		Color.html("#ff4a4a") if bool(sel.get("boss", false)) else UiKit.GOLD, 2, 18)
-	root.add_child(_place(panel, view.x - 384, 150, 352, 486))
+	panel.clip_contents = true
+	root.add_child(_place(panel, view.x - 384, 138, 352,
+		view.y - TAB_BAR_H - 150))
 	var box: VBoxContainer = VBoxContainer.new()
-	box.add_theme_constant_override("separation", 7)
+	box.add_theme_constant_override("separation", 2)
 	panel.add_child(box)
-	var sel_title: Label = UiKit.label(String(sel["name"]), 24, Color.WHITE, 5, true)
-	sel_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	box.add_child(sel_title)
-	box.add_child(UiKit.label("Inimigos:", 16, UiKit.MUTED, 3, true))
-	var enemy_row: HBoxContainer = HBoxContainer.new()
-	enemy_row.alignment = BoxContainer.ALIGNMENT_CENTER
-	enemy_row.add_theme_constant_override("separation", 6)
-	box.add_child(enemy_row)
-	for enemy_id in sel["enemies"]:
-		var enemy_view: Control = _hero_view(String(enemy_id), 84, 86, true, 0.46)
-		enemy_row.add_child(enemy_view)
-	var enemy_names: Array = []
+	var sel_title: Label = UiKit.label(String(sel["name"]), 18, Color.WHITE, 5, true)
+	sel_title.clip_text = true
+	_fixed_label(box, sel_title, 32)
+	_fixed_label(box, UiKit.label("INIMIGOS", 13, UiKit.GOLD, 3, true), 26)
+	# Um inimigo por linha: sprite + nome + elemento, sem quebra
+	# no meio do nome (Rodada 1).
 	for enemy_id in sel["enemies"]:
 		var enemy_hero: Dictionary = GameData.get_hero(String(enemy_id))
-		enemy_names.append("%s %s" % [GameData.element_icon(String(enemy_hero["element"])),
-			String(enemy_hero["name"])])
-	var names_label: Label = UiKit.label(" • ".join(enemy_names), 15, Color.WHITE, 3)
-	names_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	names_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	box.add_child(names_label)
+		var enemy_line: HBoxContainer = HBoxContainer.new()
+		enemy_line.add_theme_constant_override("separation", 8)
+		enemy_line.custom_minimum_size = Vector2(0, 36)
+		box.add_child(enemy_line)
+		enemy_line.add_child(_hero_view(String(enemy_id), 48, 36, true, 0.40))
+		var enemy_name: Label = UiKit.label("%s %s" % [
+			GameData.element_icon(String(enemy_hero["element"])),
+			String(enemy_hero["name"])], 15, Color.WHITE, 3, false)
+		enemy_name.clip_text = true
+		enemy_name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		enemy_name.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		enemy_line.add_child(enemy_name)
 	var first_clear: bool = not bool(_cleared().get(chapter_selected_node, false))
-	var reward_label: Label = UiKit.label("Recompensa: ◆ %d cristais%s • +%d XP%s • inimigos Nv %d" % [
-		int(sel["crystals"]) + (int(sel["first_bonus"]) if first_clear else 0),
-		" (bônus de 1ª vez)" if first_clear else "",
-		int(sel.get("xp", 0)) + (int(sel.get("objective_xp", 0)) if first_clear else 0),
-		" (com objetivo)" if first_clear else "",
-		int(sel.get("level", 1))], 17, Color.html("#ffd98a"), 4, true)
-	reward_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	box.add_child(reward_label)
+	# Recompensa estruturada, uma informacao por linha.
+	_fixed_label(box, UiKit.label("RECOMPENSA", 13, UiKit.GOLD, 3, true), 26)
+	var reward_lines: Array = [
+		"◆ %d cristais%s" % [
+			int(sel["crystals"]) + (int(sel["first_bonus"]) if first_clear else 0),
+			" (bônus de 1ª vez)" if first_clear else ""],
+		"+%d XP%s" % [
+			int(sel.get("xp", 0)) + (int(sel.get("objective_xp", 0)) if first_clear else 0),
+			" (com objetivo)" if first_clear else ""],
+		"Inimigos Nv %d" % int(sel.get("level", 1)),
+	]
+	for reward_line in reward_lines:
+		var reward_label: Label = UiKit.label(String(reward_line), 16,
+			Color.html("#ffd98a"), 4, false)
+		reward_label.clip_text = true
+		_fixed_label(box, reward_label, 24)
 	if bool(sel.get("boss", false)):
 		box.add_child(UiKit.label("Chefão muda de fase na metade da vida (+ATK). Guarde ultimate e itens!",
 			15, Color.html("#ff9a9a"), 3))
-	box.add_child(UiKit.label("Força dos inimigos: x%.2f" % float(sel["mult"]),
-		16, UiKit.MUTED, 3, true))
-	box.add_child(UiKit.label("Sua equipe:", 15, UiKit.MUTED, 3, true))
+	var mult_label: Label = UiKit.label(
+		"Força dos inimigos: %s" % _mult2_label(float(sel["mult"])),
+		14, UiKit.MUTED, 3, false)
+	mult_label.clip_text = true
+	_fixed_label(box, mult_label, 22)
+	_fixed_label(box, UiKit.label("SUA EQUIPE", 13, UiKit.GOLD, 3, true), 26)
 	var chapter_team_row: HBoxContainer = HBoxContainer.new()
 	chapter_team_row.alignment = BoxContainer.ALIGNMENT_CENTER
 	chapter_team_row.add_theme_constant_override("separation", 8)
 	box.add_child(chapter_team_row)
 	for hero_id in _team_padded():
-		chapter_team_row.add_child(_hero_view(String(hero_id), 76, 72, false, 0.40))
-	var fight: TextureButton = UiKit.kit_button("botao-principal-lutar", 58, "Lutar")
+		chapter_team_row.add_child(_hero_view(String(hero_id), 52, 34, false, 0.36))
+	var fight: TextureButton = UiKit.kit_button("botao-principal-lutar", 52, "Lutar")
 	fight.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	# Rodada 5 (BAIXO da Rodada 4): LUTAR desabilitado em no
+	# bloqueado, mesmo que o jogador real nao chegue la.
+	fight.disabled = not GameData.node_unlocked(chapter_selected_node, _cleared())
+	if fight.disabled:
+		fight.modulate = Color(1, 1, 1, 0.45) # placa nao tem textura disabled
 	fight.pressed.connect(func() -> void: _start_chapter_battle(chapter_selected_node))
 	box.add_child(fight)
-	_back_button(root, 36, view.y - TAB_BAR_H - 72)
+	# Rotulo longo nao empurra o painel para fora da tela (v1.9:
+	# recompensa/nomes cortavam na borda direita).
+	_shrink_label_mins(box)
+	# VOLTAR abaixo das abas (v1.9): embaixo ele caia sobre o nome
+	# da fase 1.
+	_back_button(root, 36, 176)
 	var hint: Label = UiKit.label("Vença uma fase para liberar a próxima. Cristais só jogando.",
 		17, Color(1, 1, 1, 0.92), 4)
-	root.add_child(_place(hint, 280, view.y - TAB_BAR_H - 58, 700, 28))
+	root.add_child(_place(hint, 280, view.y - TAB_BAR_H - 34, 600, 28))
 	_bottom_tabs(root, "battle")
 
 
@@ -1752,6 +2461,10 @@ func _start_chapter_battle(node_id: String) -> void:
 		"first_bonus": int(node["first_bonus"]),
 		"variant": String(node["variant"]), "title": String(node["name"]),
 		"boss": bool(node.get("boss", false)),
+		"elite": bool(node.get("elite", false)),
+		"enemy_mults": (node.get("enemy_mults", []) as Array).duplicate(),
+		"enemy_elites": (node.get("enemy_elites", []) as Array).duplicate(),
+		"fusion_points": int(node.get("fusion_points", 0)),
 		"xp": int(node.get("xp", 40)), "objective_xp": int(node.get("objective_xp", 0)),
 		"enemy_level": int(node.get("level", 1)),
 	}
@@ -1789,7 +2502,7 @@ func _claim_tower_retroactive() -> String:
 	save.data["crystals"] = int(save.data["crystals"]) + total
 	_persist()
 	_play_sound("reward", -2.0)
-	return "MARCO RETROATIVO! Andares %s já vencidos pagaram ◆ +%d cristais (uma vez só)." % [
+	return "MARCO RETROATIVO! Andares %s: ◆ +%d cristais (uma vez só)." % [
 		", ".join(floors), total]
 
 
@@ -1815,7 +2528,7 @@ func show_tower() -> void:
 		lock_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		lock_box.add_child(lock_title)
 		var lock_text: Label = UiKit.label(
-			"Derrote o chefão do Capítulo 1 (Celus Sombrio) para liberar a Torre.",
+			"Derrote o chefão do Capítulo 1 (Celus) para liberar a Torre.",
 			21, Color.WHITE, 4)
 		lock_text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		lock_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -1839,7 +2552,7 @@ func show_tower() -> void:
 	var base_y: float = view.y - TAB_BAR_H - 84
 	# Lajes mais baixas (reauditoria v1.6): o rotulo SEM FIM fica
 	# abaixo do subtitulo do header, sem sobrepor nenhum texto.
-	var slab_h: float = 33.0
+	var slab_h: float = 33.0 + clampf((view.y - 720.0) * 0.045, 0.0, 13.0)
 	var first_shown: int = maxi(1, floor_number - 3)
 	for i in 11:
 		var f: int = first_shown + i
@@ -1893,26 +2606,45 @@ func show_tower() -> void:
 	box.add_theme_constant_override("separation", 4)
 	panel.add_child(box)
 	if _tower_notice != "":
-		var notice: Label = UiKit.label(_tower_notice, 17,
-			Color.html("#5aff8a"), 4, true)
+		var notice: Label = UiKit.label(_tower_notice, 16,
+			Color.html("#5aff8a"), 4, false)
 		notice.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		notice.custom_minimum_size = Vector2(0, 0)
 		box.add_child(notice)
-	box.add_child(UiKit.label(String(info["name"]).to_upper(), 26, Color.WHITE, 6, true))
-	var tower_sub: Label = UiKit.label("%s  •  Recorde: andar %d  •  Inimigos Nv %d (força x%.2f)" % [
+	_fixed_label(box, UiKit.label(String(info["name"]).to_upper(), 26, Color.WHITE, 6, true), 40)
+	var arc: Dictionary = info.get("arc", {}) if EXPANSION_UI_ENABLED else {}
+	if not arc.is_empty():
+		_fixed_label(box, UiKit.label("◆ %s (andares %d–%d)" % [
+			String(arc["name"]), int(arc["floor_from"]), int(arc["floor_to"])],
+			15, UiKit.MUTED, 3, false), 24)
+	var floor_event: Dictionary = info.get("event", {}) \
+		if EXPANSION_UI_ENABLED else {}
+	if not floor_event.is_empty():
+		var event_label: Label = UiKit.label(
+			"◆ EVENTO: %s — %s" % [
+				String(floor_event["name"]),
+				String(floor_event["description"])],
+			16, Color.html("#ffd98a"), 4, false)
+		event_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		event_label.custom_minimum_size = Vector2(0, 0)
+		box.add_child(event_label)
+	var tower_sub: Label = UiKit.label("%s  •  Recorde: andar %d  •  Inimigos Nv %d (força %s)" % [
 		String(info["difficulty_name"]), int(save.data["tower_best"]),
-		int(info["level"]), float(info["mult"])], 15, UiKit.MUTED, 3, false)
-	tower_sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	box.add_child(tower_sub)
+		int(info["level"]), _mult2_label(float(info["mult"]))], 15, UiKit.MUTED, 3, false)
+	tower_sub.clip_text = true
+	_fixed_label(box, tower_sub, 24)
 	var to_boss: int = int(info["next_boss_floor"]) - floor_number
 	var milestone_bonus: int = GameData.tower_milestone_bonus(
 		int(info["next_milestone"]))
-	var tower_next: Label = UiKit.label("Próximo chefão: andar %d (%s)  •  Próximo marco: andar %d (faltam %d, bônus ◆ %d)" % [
+	# Rodada 2: a linha longa quebrava em 2 e a 2a caia sobre os
+	# inimigos. Texto curto, uma linha so, altura fixa de 26.
+	var tower_next: Label = UiKit.label("Chefão: andar %d (%s)  •  Marco: andar %d (faltam %d, ◆ %d)" % [
 		int(info["next_boss_floor"]),
 		"É ESTE!" if to_boss == 0 else "faltam %d" % to_boss,
 		int(info["next_milestone"]), int(info["floors_to_milestone"]),
 		milestone_bonus], 15, Color.html("#ffd98a"), 3, false)
-	tower_next.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	box.add_child(tower_next)
+	tower_next.clip_text = true
+	_fixed_label(box, tower_next, 26)
 	var enemy_row: HBoxContainer = HBoxContainer.new()
 	enemy_row.alignment = BoxContainer.ALIGNMENT_CENTER
 	enemy_row.add_theme_constant_override("separation", 10)
@@ -1925,18 +2657,20 @@ func show_tower() -> void:
 		cell.add_theme_constant_override("separation", 0)
 		# Celula larga: nome + selo ELITE sem encostar no vizinho.
 		cell.custom_minimum_size = Vector2(176, 0)
-		var enemy_view: Control = _hero_view(enemy_id, 110, 56, true, 0.5)
+		var enemy_view: Control = _hero_view(enemy_id, 150, 74, true, 0.5)
 		enemy_view.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 		cell.add_child(enemy_view)
 		var enemy_hero: Dictionary = GameData.get_hero(enemy_id)
+		# Fonte do corpo: "Tojin ★ELITE" inteiro na celula (a display
+		# truncava p/ "Tojin xEL." na Rodada 2).
 		var cell_label: Label = UiKit.label("%s %s%s" % [
 			GameData.element_icon(String(enemy_hero["element"])),
 			_short_name(enemy_id),
 			" ★ELITE" if idx < elites.size() and bool(elites[idx]) else ""],
-			15, Color.html("#ffb02e") if idx < elites.size() and bool(elites[idx])
-			else Color.WHITE, 3, true)
+			16, Color.html("#ffb02e") if idx < elites.size() and bool(elites[idx])
+			else Color.WHITE, 3, false)
 		cell_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		cell.add_child(cell_label)
+		_fixed_label(cell, cell_label, 30)
 		enemy_row.add_child(cell)
 	# Recompensas: o que sai se vencer AGORA + primeira vez vs repeticao.
 	var reward_now: Dictionary = GameData.tower_reward(floor_number,
@@ -1971,8 +2705,24 @@ func show_tower() -> void:
 	for line in reward_lines:
 		var reward_label: Label = UiKit.label(String(line), 15,
 			Color.html("#ffd98a"), 3, false)
-		reward_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		box.add_child(reward_label)
+		reward_label.clip_text = true
+		_fixed_label(box, reward_label, 24)
+	# Rodada 5 (MEDIO da Rodada 4): passado o marco 100 a evolucao
+	# e a chave do topo -- dito na tela, nao so descoberto na parede.
+	if floor_number >= 95:
+		var evo_hint: Label = UiKit.label(
+			"★ Passado o marco 100, evoluir a equipe (50 cartas/herói na ficha) é a chave p/ seguir subindo.",
+			15, Color.html("#8affc1"), 4, false)
+		evo_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		evo_hint.custom_minimum_size = Vector2(0, 0)
+		box.add_child(evo_hint)
+	var tower_spacer: Control = Control.new()
+	tower_spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	tower_spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	box.add_child(tower_spacer)
+	# GANCHO EXPANSAO (arcos da Torre): seletor de arco entra aqui,
+	# acima do LUTAR, quando o catalogo for aprovado -- ver
+	# v1.9/NOTAS-UI-EXPANSAO.md. Sem conteudo nao aprovado na tela.
 	var fight: TextureButton = UiKit.kit_button("botao-principal-lutar", 58,
 		"Lutar no andar %d" % floor_number)
 	fight.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
@@ -1999,11 +2749,172 @@ func _start_tower_battle() -> void:
 		"crystals": 0, "first_bonus": 0, # vitoria paga via tower_reward
 		"variant": "torre", "title": String(info["name"]),
 		"boss": bool(info["boss"]), "elite": bool(info["elite"]),
+		"scenario_id": String(info.get("scenario_id", "")),
 		"milestone": bool(info["milestone"]),
+		"floor_event": String((info.get("event", {}) as Dictionary).get("id", "")),
+		"event_name": String((info.get("event", {}) as Dictionary).get("name", "")),
+		"event_description": String((info.get("event", {}) as Dictionary).get("description", "")),
 		"xp": int(info["xp"]), "objective_xp": int(info["objective_xp"]),
 		"enemy_level": int(info["level"]),
 	}
 	_maybe_dialogue("torre_intro", func() -> void: show_battle(context))
+
+
+# ------------------------------------------------- relíquias (expansão)
+## Relíquias: 1 por herói, posse derivada do progresso (sem gacha).
+## Equipar no herói selecionado na tela de equipe; tocar de novo tira.
+func show_relics() -> void:
+	_current_screen = "relics"
+	battle_generation += 1
+	var root: Control = _new_screen("colecao", "select")
+	var view: Vector2 = get_viewport_rect().size
+	var hero_id: String = collection_selected
+	if hero_id == "" or GameData.get_hero(hero_id).is_empty():
+		hero_id = String(_team_padded()[0])
+	_screen_header(root, "RELÍQUIAS",
+		"Equipando em %s — toque numa relíquia conquistada. 1 por herói." % _short_name(hero_id))
+	var unlocked: Array = GameData.relics_unlocked(_cleared(),
+		int(save.data["tower_best"]))
+	var equipped: Dictionary = (save.data.get("relics_equipped", {}) as Dictionary).duplicate()
+	var panel_w: float = minf(980.0, view.x - 48.0)
+	var panel: PanelContainer = UiKit.panel(Color(0.04, 0.05, 0.14, 0.96),
+		UiKit.GOLD, 2, 0, 18, 12)
+	# Rodada 5: painel abaixo da faixa do subtitulo (y80+24) -- a
+	# borda superior clipava o texto (Game Tester R4).
+	root.add_child(_place(panel, view.x * 0.5 - panel_w * 0.5, 110,
+		panel_w, view.y - TAB_BAR_H - 122))
+	var box: VBoxContainer = VBoxContainer.new()
+	box.add_theme_constant_override("separation", 2)
+	panel.add_child(box)
+	for relic_id in GameData.RELIC_ORDER:
+		var relic: Dictionary = GameData.RELICS[String(relic_id)]
+		var has_it: bool = unlocked.has(String(relic_id))
+		var owner: String = ""
+		for owner_id in equipped.keys():
+			if String(equipped[owner_id]) == String(relic_id):
+				owner = String(owner_id)
+		var is_mine: bool = owner == hero_id
+		var row: HBoxContainer = HBoxContainer.new()
+		row.add_theme_constant_override("separation", 12)
+		box.add_child(row)
+		row.add_child(UiKit.icon_chip(String(relic["icon"]),
+			UiKit.GOLD if has_it else Color(0.45, 0.48, 0.58), 36, 16))
+		var texts: VBoxContainer = VBoxContainer.new()
+		texts.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		texts.alignment = BoxContainer.ALIGNMENT_CENTER
+		texts.add_theme_constant_override("separation", 0)
+		row.add_child(texts)
+		texts.add_child(UiKit.label("%s %s" % [String(relic["icon"]),
+			String(relic["name"])], 16,
+			Color.WHITE if has_it else UiKit.MUTED, 4, false))
+		var sub: Label = UiKit.label(
+			String(relic["description"]) if has_it
+			else "🔒 " + String(relic["unlock"]), 13,
+			Color.html("#ffd98a") if has_it else UiKit.MUTED, 3, false)
+		sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		sub.custom_minimum_size = Vector2(0, 0)
+		texts.add_child(sub)
+		var btn_text: String = "TIRAR" if is_mine else (
+			"EQUIPAR" if has_it else "BLOQUEADA")
+		if has_it and owner != "" and not is_mine:
+			btn_text = "EM " + _short_name(owner).to_upper()
+		var btn: Button = UiKit.gold_button(btn_text, 18, 52) if is_mine \
+			else UiKit.big_button(btn_text,
+				Color.html("#2563c9") if has_it else Color.html("#3c445e"),
+				18, 52)
+		btn.custom_minimum_size = Vector2(196, 40)
+		btn.disabled = not has_it
+		var picked_relic: String = String(relic_id)
+		btn.pressed.connect(func() -> void:
+			var eq: Dictionary = (save.data.get("relics_equipped", {}) as Dictionary).duplicate()
+			if String(eq.get(hero_id, "")) == picked_relic:
+				eq.erase(hero_id)
+				_play_sound("cancel", -6.0)
+			else:
+				for other_id in eq.keys():
+					if String(eq[other_id]) == picked_relic:
+						eq.erase(other_id)
+				eq[hero_id] = picked_relic
+				_play_sound("confirm", -6.0)
+			save.data["relics_equipped"] = eq
+			_persist()
+			show_relics())
+		row.add_child(btn)
+	# Sem VOLTAR: as abas navegam e a 6a reliquia precisa caber.
+	_bottom_tabs(root, "collection")
+
+
+# ---------------------------------------------- sobrevivência (expansão)
+func show_survival() -> void:
+	_current_screen = "survival"
+	battle_generation += 1
+	battle = null
+	var root: Control = _new_screen("torre", "explore")
+	var view: Vector2 = get_viewport_rect().size
+	_screen_header(root, "SOBREVIVÊNCIA",
+		"Ondas sem fim — chefão a cada 5, cura de 25% entre ondas.")
+	var best: int = int(save.data.get("survival_best", 0))
+	var panel_w: float = minf(820.0, view.x - 48.0)
+	var panel: PanelContainer = UiKit.panel(Color(0.04, 0.05, 0.14, 0.96),
+		Color.html("#ff4a4a"), 2, 0, 22, 16)
+	root.add_child(_place(panel, view.x * 0.5 - panel_w * 0.5, 140,
+		panel_w, view.y - TAB_BAR_H - 180))
+	var box: VBoxContainer = VBoxContainer.new()
+	box.alignment = BoxContainer.ALIGNMENT_CENTER
+	box.add_theme_constant_override("separation", 12)
+	panel.add_child(box)
+	var record: Label = UiKit.label(
+		"Recorde: %d onda%s" % [best, "" if best == 1 else "s"] if best > 0
+		else "Nenhuma onda vencida ainda — bora estrear!",
+		26, UiKit.GOLD, 5, false)
+	record.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	box.add_child(record)
+	var team_row: HBoxContainer = HBoxContainer.new()
+	team_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	team_row.add_theme_constant_override("separation", 14)
+	box.add_child(team_row)
+	for hero_id in _team_padded():
+		var cell: VBoxContainer = VBoxContainer.new()
+		cell.add_theme_constant_override("separation", 0)
+		team_row.add_child(cell)
+		cell.add_child(_hero_view(String(hero_id), 130, 110, false, 0.6))
+		var name_label: Label = UiKit.label(_short_name(String(hero_id)),
+			17, Color.WHITE, 4, false)
+		name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		cell.add_child(name_label)
+	var info: Label = UiKit.label(
+		"Sua equipe entra com HP cheio. Cada onda vencida paga cristais e XP na hora. Cair não tira nada — só encerra a corrida.",
+		18, Color.WHITE, 3, false)
+	info.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	# Rodada 5: respiro entre as linhas (encostadas, Game Tester R4).
+	info.add_theme_constant_override("line_spacing", 7)
+	info.custom_minimum_size = Vector2(0, 0)
+	box.add_child(info)
+	var start: Button = UiKit.big_button("COMEÇAR ONDA 1",
+		Color.html("#c93a3a"), 26, 60)
+	start.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	start.custom_minimum_size = Vector2(380, 60)
+	start.pressed.connect(func() -> void:
+		_play_sound("confirm", -4.0)
+		_start_survival_wave(1, {}))
+	box.add_child(start)
+	_back_button(root, 36, view.y - TAB_BAR_H - 72)
+	_bottom_tabs(root, "battle")
+
+
+func _start_survival_wave(wave: int, hp_frac: Dictionary) -> void:
+	var info: Dictionary = GameData.survival_wave(wave)
+	show_battle({
+		"mode": "survival", "wave": wave,
+		"enemies": (info["enemies"] as Array).duplicate(),
+		"mult": float(info["mult"]), "crystals": int(info["crystals"]),
+		"first_bonus": 0, "variant": "torre",
+		"title": "Sobrevivência — " + String(info["name"]),
+		"boss": bool(info["boss"]), "xp": int(info["xp"]),
+		"objective_xp": 0, "enemy_level": int(info["level"]),
+		"player_hp_frac": hp_frac.duplicate(),
+	})
 
 
 # ------------------------------------------------------------------ invocação
@@ -2012,8 +2923,13 @@ func show_summon() -> void:
 	battle_generation += 1
 	var root: Control = _new_screen("invocacao", "select")
 	var view: Vector2 = get_viewport_rect().size
-	_screen_header(root, "INVOCAÇÃO", "O elenco vem na sorte — cristal só jogando, sem dinheiro real.")
+	_screen_header(root, "INVOCAÇÃO",
+		"Conta de teste dos donos — cristais de teste, save separado." \
+			if _is_test_account() else
+		"O elenco vem na sorte — cristal só jogando, sem dinheiro real.")
 	var stage_cx: float = view.x * 0.265
+	# Tela alta (4:3): palco desce p/ nao sobrar vazio embaixo.
+	var stage_dy: float = clampf((view.y - 720.0) * 0.35, 0.0, 84.0)
 	# Palco de cartas (v1.4, sistema de cartas do gerente): carta grande
 	# no centro, anel pixel da raridade atras. Sem portal generico.
 	var stage_color: Color = Color.html("#b45cff")
@@ -2021,11 +2937,11 @@ func show_summon() -> void:
 		stage_color = UiKit.rarity_color(String(last_summon_result["rarity"]))
 	var stage_ring: Control = PixelKit.PixelRing.new()
 	stage_ring.setup(Color(stage_color.r, stage_color.g, stage_color.b, 0.75), 7.0, 0.92)
-	root.add_child(_place(stage_ring, stage_cx - 205, 128, 410, 446))
+	root.add_child(_place(stage_ring, stage_cx - 205, 128 + stage_dy, 410, 446))
 	if last_summon_batch.size() > 1:
 		var grid_title: Label = UiKit.label("10 CARTAS!", 34, UiKit.GOLD, 6, true)
 		grid_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		root.add_child(_place(grid_title, stage_cx - 300, 112, 600, 46))
+		root.add_child(_place(grid_title, stage_cx - 300, 112 + stage_dy, 600, 46))
 		for i in last_summon_batch.size():
 			var result: Dictionary = last_summon_batch[i]
 			var hero_id: String = String(result["hero_id"])
@@ -2033,24 +2949,51 @@ func show_summon() -> void:
 			var row_i: int = i / 5
 			var card: Control = _summon_card(result, 118, 188)
 			root.add_child(_place(card, stage_cx - 308 + float(col) * 126.0,
-				166 + float(row_i) * 196.0, 118, 188))
+				160 + stage_dy + float(row_i) * 196.0, 118, 188))
 			UiKit.animate_in(card, float(i) * 0.05)
+		# Fonte do corpo + largura do palco (Rodada 2: o resumo em
+		# display vazava p/ baixo do painel e sobre o VOLTAR).
 		var summary: Label = UiKit.label(_summon_summary(last_summon_batch),
-			17, Color.html("#ffd98a"), 4, true)
+			17, Color.html("#ffd98a"), 4, false)
 		summary.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		root.add_child(_place(summary, stage_cx - 310, 566, 620, 30))
+		summary.clip_text = true
+		root.add_child(_place(summary, 24, 548 + stage_dy,
+			view.x * 0.545 - 48, 26))
 	elif last_summon_result.is_empty():
+		# Palco de cerimonia (Rodada 1: metade esquerda vazia):
+		# cartas viradas em leque atras da carta principal + titulo.
+		var stage_title: Label = UiKit.label("CARTA DA SORTE", 26,
+			UiKit.GOLD, 6, true)
+		stage_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		root.add_child(_place(stage_title, stage_cx - 280, 112 + stage_dy, 560, 40))
+		for fan_i in [-1, 1]:
+			var fan_card: Control = UiKit.HeroCard.new()
+			fan_card.setup("hero_gokun", true, false,
+				_hero_view("hero_gokun", 180, 250, false, 1.0, true),
+				"", "", "")
+			fan_card.set_face_down(true)
+			fan_card.modulate = Color(0.62, 0.62, 0.78, 0.9)
+			root.add_child(_place(fan_card,
+				stage_cx - 105 + float(fan_i) * 118.0, 176 + stage_dy, 210, 302))
+			fan_card.pivot_offset = Vector2(105, 302)
+			fan_card.rotation = float(fan_i) * 0.16
 		var back_card: Control = UiKit.HeroCard.new()
 		back_card.setup("hero_gokun", true, false,
 			_hero_view("hero_gokun", 220, 300, false, 1.0, true),
 			"", "", "")
 		back_card.set_face_down(true)
-		root.add_child(_place(back_card, stage_cx - 115, 150, 230, 330))
+		root.add_child(_place(back_card, stage_cx - 125, 158 + stage_dy, 250, 358))
 		var waiting: Label = UiKit.label(
-			"A carta espera virar...\nO brilho entrega a classe antes da revelacao.",
-			20, Color.WHITE, 5)
+			"A carta espera virar... o brilho entrega a classe!",
+			18, Color.WHITE, 5)
 		waiting.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		root.add_child(_place(waiting, stage_cx - 280, 500, 560, 58))
+		waiting.clip_text = true
+		root.add_child(_place(waiting, stage_cx - 260, 520 + stage_dy, 520, 30))
+		var pity_hint: Label = UiKit.label(
+			"Lendário em até %d · novo em até %d · duplicata rende poeira." % [GameData.PITY_LIMITS["lendario"], GameData.PITY_NOVO_LIMIT],
+			16, Color.html("#ffd98a"), 4, false)
+		pity_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		root.add_child(_place(pity_hint, stage_cx - 260, 550 + stage_dy, 520, 28))
 	else:
 		var hero_id: String = String(last_summon_result["hero_id"])
 		var hero: Dictionary = GameData.get_hero(hero_id)
@@ -2058,7 +3001,7 @@ func show_summon() -> void:
 		var banner: PanelContainer = UiKit.panel(
 			Color(UiKit.rarity_color(rarity).r, UiKit.rarity_color(rarity).g,
 				UiKit.rarity_color(rarity).b, 0.95), Color(1, 1, 1, 0.7), 3, 0, 18, 6)
-		root.add_child(_place(banner, stage_cx - 230, 110, 460, 52))
+		root.add_child(_place(banner, stage_cx - 230, 110 + stage_dy, 460, 52))
 		var banner_label: Label = UiKit.label(
 			"%s  -  %s" % [GameData.rarity_name(rarity).to_upper(),
 				"DUPLICATA" if bool(last_summon_result.get("duplicate", false)) else "NOVO HEROI!"],
@@ -2066,13 +3009,15 @@ func show_summon() -> void:
 		banner_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		banner.add_child(banner_label)
 		var big_card: Control = _summon_card(last_summon_result, 250, 356)
-		root.add_child(_place(big_card, stage_cx - 125, 172, 250, 356))
+		root.add_child(_place(big_card, stage_cx - 125, 172 + stage_dy, 250, 356))
 		UiKit.animate_in(big_card, 0.05)
 		var note: String
 		if bool(last_summon_result.get("duplicate", false)):
-			note = "Duplicata: +%d fragmentos (total %d). %s" % [
+			note = "Duplicata: +%d fragmentos, +%d cartas e +%d poeira (total %d; 10 poeira = 1 carta coringa). %s" % [
 				int(last_summon_result.get("fragments_gained", 0)),
-				int(last_summon_result.get("fragments_total", 0)),
+				int(last_summon_result.get("copies_gained", 0)),
+				int(last_summon_result.get("dust_gained", 0)),
+				int(last_summon_result.get("dust_total", 0)),
 				UiKit.stars_text(_stars_of(hero_id))]
 			if bool(last_summon_result.get("star_up", false)):
 				note += "\nSUBIU DE ESTRELA! +6%% HP e ATK"
@@ -2080,13 +3025,15 @@ func show_summon() -> void:
 			note = "Entrou no elenco! %s - status %s." % [
 				GameData.element_name(String(hero["element"])),
 				String(GameData.STATUS_DEFS[String(hero["status"])]["name"])]
-		if String(last_summon_result.get("pity_triggered", "")) != "":
+		if String(last_summon_result.get("pity_triggered", "")) == "novo":
+			note += "\nGarantia de coleção: herói novo em no máximo %d invocações sem novo." % GameData.PITY_NOVO_LIMIT
+		elif String(last_summon_result.get("pity_triggered", "")) != "":
 			note += "\nGarantia acionada: " + GameData.rarity_name(
 				String(last_summon_result["pity_triggered"])) + " ou melhor."
 		var note_label: Label = UiKit.label(note, 18, Color.html("#ffd98a"), 5)
 		note_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		note_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		root.add_child(_place(note_label, stage_cx - 290, 536, 580, 56))
+		root.add_child(_place(note_label, stage_cx - 290, 536 + stage_dy, 580, 56))
 	# Painel de chances + garantias.
 	var panel: PanelContainer = UiKit.panel(Color(0.05, 0.05, 0.14, 0.94),
 		Color.html("#b45cff"), 2, 20)
@@ -2098,45 +3045,84 @@ func show_summon() -> void:
 	root.add_child(_place(panel, panel_x, 108, panel_w,
 		view.y - TAB_BAR_H - 108 - 12))
 	var box: VBoxContainer = VBoxContainer.new()
-	box.add_theme_constant_override("separation", 3)
+	box.add_theme_constant_override("separation", 1)
 	panel.add_child(box)
-	box.add_child(UiKit.label("CHANCES DA SORTE", 22, UiKit.GOLD, 5, true))
+	_fixed_label(box, UiKit.label("CHANCES DA SORTE", 18, UiKit.GOLD, 5, true), 24)
+	# Rodada 2 (ALTO): a tela so mostrava a base; a taxa REAL com as
+	# garantias (lendario 1,96%) mora em EFFECTIVE_CHANCES e agora
+	# aparece em cada linha, ao lado da base.
+	# Sem subtitulo separado: cada linha ja mostra base e "real"
+	# (o rotulo extra estourava a altura do painel -- Rodada 2).
 	for rarity in GameData.RARITY_ORDER:
 		var rarity_id: String = String(rarity)
-		var names: Array = []
-		for hero_id in GameData.summon_pool(rarity_id):
-			names.append(_short_name(String(hero_id)))
+		var pool_count: int = GameData.summon_pool(rarity_id).size()
 		var row: HBoxContainer = HBoxContainer.new()
-		row.add_theme_constant_override("separation", 10)
-		box.add_child(row)
+		row.add_theme_constant_override("separation", 6)
+		# Linha em caixa de 46px (Rodada 2): a altura minima dos
+		# rotulos inflava cada linha e o custo caia p/ fora do painel.
+		var row_wrap: Control = Control.new()
+		row_wrap.custom_minimum_size = Vector2(0, 46)
+		row_wrap.clip_contents = false
+		row_wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		row.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		row_wrap.add_child(row)
+		box.add_child(row_wrap)
 		var pill_holder: Control = Control.new()
-		pill_holder.custom_minimum_size = Vector2(112, 26)
-		pill_holder.add_child(UiKit.rarity_pill(rarity_id, 15))
+		# Rodada 5: pilula mais larga e clipada -- o % da base
+		# montava na borda da pilula de raridade (Game Tester R4).
+		pill_holder.custom_minimum_size = Vector2(136, 38)
+		pill_holder.clip_contents = true
+		var rarity_pill: PanelContainer = UiKit.rarity_pill(rarity_id, 15)
+		rarity_pill.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		pill_holder.add_child(rarity_pill)
 		row.add_child(pill_holder)
-		row.add_child(UiKit.label("%d%%" % int(GameData.RARITIES[rarity_id]["chance"]),
-			25, Color.WHITE, 5, true))
+		var base_label: Label = UiKit.label("%d%%" % int(GameData.RARITIES[rarity_id]["chance"]),
+			18, Color(1, 1, 1, 0.82), 4, true)
+		base_label.custom_minimum_size = Vector2(44, 0)
+		base_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		row.add_child(base_label)
+		# Barra larga (v1.9): 42px nao mostrava a diferenca entre
+		# 55% e 1%; agora ocupa o meio da linha, segmentada.
 		var chance_bar: Control = UiKit.progress_bar(
 			float(GameData.RARITIES[rarity_id]["chance"]) / 100.0,
-			UiKit.rarity_color(rarity_id), 14.0)
-		chance_bar.custom_minimum_size = Vector2(42, 14)
+			UiKit.rarity_color(rarity_id), 16.0)
+		chance_bar.custom_minimum_size = Vector2(40, 16)
+		chance_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		chance_bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		row.add_child(chance_bar)
-		var names_label: Label = UiKit.label(", ".join(names), 13, UiKit.MUTED, 3)
-		names_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		names_label.add_theme_constant_override("line_spacing", -7)
-		names_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		row.add_child(names_label)
+		var real_label: Label = UiKit.label("real %s" % _chance_label(
+			float(GameData.EFFECTIVE_CHANCES[rarity_id])),
+			16, UiKit.GOLD, 4, false)
+		real_label.custom_minimum_size = Vector2(104, 0)
+		real_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		row.add_child(real_label)
+		var count_label: Label = UiKit.label("%d heróis" % pool_count,
+			14, UiKit.MUTED, 3)
+		count_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		count_label.custom_minimum_size = Vector2(64, 0)
+		count_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		row.add_child(count_label)
+	# Sem linha de destaques (Rodada 2): ela montava na pilula do
+	# Lendario e empurrava o custo p/ fora do painel em 16:9.
 	var pity: Dictionary = save.data["pity"]
-	box.add_child(UiKit.label("GARANTIAS • %d invoc." % int(pity.get("total_summons", 0)),
-		18, UiKit.GOLD, 4, true))
+	# Rodada 5: faixa mais alta -- o titulo GARANTIAS encostava na
+	# ultima linha de raridade e nas barras de garantia.
+	_fixed_label(box, UiKit.label("GARANTIAS — %d invocações feitas" % int(pity.get("total_summons", 0)),
+		16, UiKit.GOLD, 4, true), 30)
 	for pity_rarity in ["raro", "mitico", "lendario"]:
 		var limit: int = int(GameData.PITY_LIMITS[pity_rarity])
 		var remaining: int = SummonCore.pity_remaining(pity, pity_rarity)
 		var pity_row: HBoxContainer = HBoxContainer.new()
 		pity_row.add_theme_constant_override("separation", 10)
-		box.add_child(pity_row)
+		var pity_wrap: Control = Control.new()
+		pity_wrap.custom_minimum_size = Vector2(0, 34)
+		pity_wrap.clip_contents = false
+		pity_wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		pity_row.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		pity_wrap.add_child(pity_row)
+		box.add_child(pity_wrap)
 		var pity_name: Label = UiKit.label(GameData.rarity_name(pity_rarity) + "+",
-			16, Color.WHITE, 3, true)
+			14, Color.WHITE, 3, true)
 		pity_name.custom_minimum_size = Vector2(118, 0)
 		pity_row.add_child(pity_name)
 		var pity_bar: Control = UiKit.progress_bar(
@@ -2145,7 +3131,7 @@ func show_summon() -> void:
 		pity_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		pity_bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		pity_row.add_child(pity_bar)
-		pity_row.add_child(UiKit.label("em %d" % remaining, 16,
+		pity_row.add_child(UiKit.label("em %d" % remaining, 14,
 			Color.html("#ffd98a"), 3, true))
 	# Botões x1 / x10.
 	var crystals: int = int(save.data["crystals"])
@@ -2163,7 +3149,7 @@ func show_summon() -> void:
 		summon_col.add_theme_constant_override("separation", 1)
 		summon_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		var summon_btn: TextureButton = UiKit.kit_button(
-			String(summon_def[1]), 44)
+			String(summon_def[1]), 54)
 		summon_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		summon_btn.disabled = crystals < int(summon_def[2])
 		var summon_count: int = int(summon_def[0])
@@ -2172,7 +3158,9 @@ func show_summon() -> void:
 		var cost_label: Label = UiKit.label(
 			"◆ %d cristais" % int(summon_def[2]), 15, UiKit.GOLD, 4, true)
 		cost_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		summon_col.add_child(cost_label)
+		_fixed_label(summon_col, cost_label, 22)
+		# Glifo inteiro: a caixa fixa nao pode clipar o custo.
+		(cost_label.get_parent() as Control).clip_contents = false
 		summon_row.add_child(summon_col)
 	if crystals < GameData.SUMMON_COST_CRYSTALS:
 		var no_crystals: Label = UiKit.label("Sem cristais — vença batalhas para ganhar mais.",
@@ -2191,7 +3179,7 @@ func _on_summon(count: int) -> void:
 	last_summon_batch = []
 	var best_rarity: String = "comum"
 	for i in count:
-		var result: Dictionary = summon_core.summon(save.data["pity"])
+		var result: Dictionary = summon_core.summon(save.data["pity"], save.data["roster"])
 		save.data["pity"] = result["state"]
 		var hero_id: String = String(result["hero_id"])
 		var roster: Array = save.data["roster"]
@@ -2200,6 +3188,20 @@ func _on_summon(count: int) -> void:
 		if GameData.rarity_index(String(result["rarity"])) > GameData.rarity_index(best_rarity):
 			best_rarity = String(result["rarity"])
 		if duplicate:
+			if EXPANSION_UI_ENABLED:
+				var copies: Dictionary = (save.data.get("hero_copies", {}) as Dictionary).duplicate()
+				var cards_gained: int = int(GameData.EVOLUTION_CARDS_PER_DUPLICATE[String(result["rarity"])])
+				copies[hero_id] = int(copies.get(hero_id, 0)) + cards_gained
+				save.data["hero_copies"] = copies
+				result["copies_gained"] = cards_gained
+				result["copies_total"] = int(copies[hero_id])
+				# v2.2: poeira de evolucao (10 = 1 carta coringa p/
+				# qualquer heroi) -- duplicata de qualquer um ajuda
+				# a evoluir o heroi que o jogador escolheu.
+				var dust_gained: int = int(GameData.EVOLUTION_DUST_PER_DUPLICATE[String(result["rarity"])])
+				save.data["evolution_dust"] = int(save.data.get("evolution_dust", 0)) + dust_gained
+				result["dust_gained"] = dust_gained
+				result["dust_total"] = int(save.data["evolution_dust"])
 			var gained: int = int(GameData.DUPLICATE_FRAGMENTS[String(result["rarity"])])
 			var fragments: Dictionary = save.data["fragments"]
 			var before_stars: int = _stars_of(hero_id)
@@ -2225,12 +3227,18 @@ func _summon_card(result: Dictionary, w: float, h: float) -> Control:
 	var card: Control = UiKit.HeroCard.new()
 	var scale_guess: float = clampf(h / 330.0, 0.35, 1.6)
 	var tag: String = "NOVO!" if not bool(result.get("duplicate", false)) \
-		else "+%d frag." % int(result.get("fragments_gained", 0))
+		else "+%d frag/+%d cartas" % [int(result.get("fragments_gained", 0)),
+			int(result.get("copies_gained", 0))]
+	# Carta estreita do x10: raridade abreviada (Rodada 2:
+	# "INCOMUM ★★★★★" cortava nas duas bordas da carta de 118px).
+	var rarity_full: String = GameData.rarity_name(String(result["rarity"])).to_upper()
+	var rarity_short: String = {"COMUM": "COMUM", "INCOMUM": "INCOM.",
+		"RARO": "RARO", "MÍTICO": "MÍTICO", "LENDÁRIO": "LEND."}.get(
+		rarity_full, rarity_full) if w < 170.0 else rarity_full
 	card.setup(hero_id, true, false,
 		_hero_view(hero_id, w - 12, h * 0.62, false, scale_guess),
 		_short_name(hero_id),
-		"%s %s" % [GameData.rarity_name(String(result["rarity"])).to_upper(),
-			UiKit.stars_text(_stars_of(hero_id))],
+		"%s %s" % [rarity_short, UiKit.stars_text(_stars_of(hero_id))],
 		tag)
 	return card
 
@@ -2238,16 +3246,18 @@ func _summon_card(result: Dictionary, w: float, h: float) -> Control:
 func _summon_summary(batch: Array) -> String:
 	var novos: int = 0
 	var frags: int = 0
+	var dust: int = 0
 	var best: String = "comum"
 	for result in batch:
 		if bool(result.get("duplicate", false)):
 			frags += int(result.get("fragments_gained", 0))
+			dust += int(result.get("dust_gained", 0))
 		else:
 			novos += 1
 		if GameData.rarity_index(String(result["rarity"])) > GameData.rarity_index(best):
 			best = String(result["rarity"])
-	return "Resumo: %d novo(s) - +%d fragmentos - melhor: %s" % [
-		novos, frags, GameData.rarity_name(best)]
+	return "Resumo: %d novo(s) - +%d fragmentos - +%d poeira - melhor: %s" % [
+		novos, frags, dust, GameData.rarity_name(best)]
 
 
 ## Cerimonia de cartas: verso com brilho da raridade crescendo (suspense
@@ -2260,9 +3270,16 @@ func _play_summon_cards(batch: Array, best_rarity: String) -> void:
 	var overlay: Control = Control.new()
 	overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	overlay.mouse_filter = Control.MOUSE_FILTER_STOP
+	# Acima de todo o HUD da tela (abaixo do aviso de girar/tela cheia).
+	overlay.z_as_relative = false
+	overlay.z_index = 140
 	add_child(overlay)
+	_summon_overlay = overlay
 	var dim: ColorRect = ColorRect.new()
-	dim.color = Color(0.01, 0.02, 0.06, 0.82)
+	# Rodada 2: 0,82 (e ate 0,97 na captura) vazava "10 CARTAS!"/
+	# chances atras das cartas e o titulo duplicava. Fundo OPACO:
+	# so a cerimonia na tela, zero leitura da tela de tras.
+	dim.color = Color(0.01, 0.02, 0.06, 1.0)
 	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	overlay.add_child(dim)
 	var title: Label = UiKit.label(
@@ -2291,12 +3308,18 @@ func _play_summon_cards(batch: Array, best_rarity: String) -> void:
 	var skip: TextureButton = UiKit.kit_button("botao-pular", 54, "Pular invocação")
 	overlay.add_child(_place(skip, view.x - 24 - UiKit.kit_width("botao-pular", 54),
 		view.y - 78, UiKit.kit_width("botao-pular", 54), 54))
+	overlay.set_meta("ceremony_title", title)
+	overlay.set_meta("ceremony_cards", cards)
+	overlay.set_meta("ceremony_skip", skip)
+	overlay.set_meta("ceremony_batch", batch.size())
 	var state: Dictionary = {"done": false}
 	var finish: Callable = func() -> void:
 		if bool(state["done"]):
 			return
 		state["done"] = true
 		_summon_animating = false
+		if _summon_overlay == overlay:
+			_summon_overlay = null
 		if is_instance_valid(overlay):
 			overlay.queue_free()
 	skip.pressed.connect(finish)
@@ -2307,7 +3330,7 @@ func _play_summon_cards(batch: Array, best_rarity: String) -> void:
 	# Suspense: brilho cresce; lendario/mitico demora mais e treme leve.
 	var rarity_idx: int = GameData.rarity_index(best_rarity)
 	var suspense: float = 0.55 + float(rarity_idx) * 0.28
-	var glow_tween: Tween = create_tween()
+	var glow_tween: Tween = overlay.create_tween() # morre com o overlay (resize)
 	glow_tween.tween_method(func(v: float) -> void:
 		for card in cards:
 			if is_instance_valid(card):
@@ -2316,7 +3339,17 @@ func _play_summon_cards(batch: Array, best_rarity: String) -> void:
 	glow_tween.tween_callback(func() -> void:
 		if bool(state["done"]):
 			return
-		_play_sound("summon", -4.0)
+		match best_rarity:
+			"lendario":
+				_play_sound("invocacao_lendario", -4.0)
+				_play_sound("fanfarra_lendaria", -4.0)
+			"mitico":
+				_play_sound("invocacao_mitico", -4.0)
+			"raro":
+				_play_sound("invocacao_raro", -4.0)
+			_:
+				_play_sound("summon", -4.0)
+		_play_sound("carta_virar", -6.0)
 		_play_sound("card", -8.0)
 		vfx.burst(Vector2(view.x * 0.5, view.y * 0.5),
 			UiKit.rarity_color(best_rarity), 34, 360.0, 7.0, 0.6)
@@ -2324,7 +3357,7 @@ func _play_summon_cards(batch: Array, best_rarity: String) -> void:
 			var card: Control = cards[i]
 			if not is_instance_valid(card):
 				continue
-			var flip: Tween = create_tween()
+			var flip: Tween = card.create_tween() # morre com a carta
 			flip.tween_interval(float(i) * 0.09)
 			flip.tween_property(card, "scale:x", 0.0, 0.14)
 			flip.tween_callback(func() -> void:
@@ -2335,7 +3368,7 @@ func _play_summon_cards(batch: Array, best_rarity: String) -> void:
 			flip.tween_property(card, "scale:x", 1.0, 0.16) \
 				.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT))
 	var total_wait: float = suspense + 0.35 + float(cards.size()) * 0.09 + 1.15
-	var auto: Tween = create_tween()
+	var auto: Tween = overlay.create_tween()
 	auto.tween_interval(total_wait)
 	auto.tween_callback(finish)
 
@@ -2346,9 +3379,21 @@ func _play_summon_cards(batch: Array, best_rarity: String) -> void:
 ## fit_to_box (idle inteiro com margem -- nada cortado no card nem no
 ## preview, queixa da v1.5). Toque no roster = ver no preview (SFX
 ## select + trilha select); botao do preview entra/sai da equipe.
-const SELECTION_THUMB_BOX: Vector2 = Vector2(118, 84)
+const SELECTION_THUMB_BOX: Vector2 = Vector2(110, 76) # Rodada 7: cabe na linha de ~82px com busca/filtro
 const SELECTION_PREVIEW_MIN_BOX: Vector2 = Vector2(340, 320)
 var _collection_scroll: float = 0.0
+# Busca/filtro do elenco (Rodada 7): com 135 invocaveis, rolar ate o
+# fim p/ achar um heroi era o unico caminho. Estado persiste entre
+# aberturas da tela (selecionar nao limpa o filtro); nao vai pro save.
+var _collection_search: String = ""
+var _collection_rarity_filter: String = "" # "" = todas
+var _collection_element_filter: String = "" # "" = todos
+var _collection_owned_only: bool = false
+var _roster_list_ref: VBoxContainer = null
+var _roster_row_h: float = 116.0
+var _roster_count_label: Label = null
+var _collection_search_field: LineEdit = null
+var _filter_chip_refs: Dictionary = {} # chave -> [Button, Color]
 # Direct Drag Scrolling do roster (pedido do Felipe): arrastar a area
 # dos personagens (dedo/mouse), nao a scrollbar. Toque curto seleciona;
 # arrasto alem do limiar rola com inercia leve e NAO seleciona.
@@ -2375,6 +3420,210 @@ func _ordered_heroes() -> Array:
 	return ordered
 
 
+## Busca sem acento/caixa: "agua" acha "Água", "ichiro" acha "Ichirō",
+## "rufio" acha "Rúfio". So p/ comparar -- nome exibido nao muda.
+static func _normalize_search(text: String) -> String:
+	var out: String = text.to_lower()
+	var swaps: Dictionary = {
+		"á": "a", "à": "a", "â": "a", "ã": "a", "ä": "a",
+		"é": "e", "è": "e", "ê": "e", "ë": "e",
+		"í": "i", "ì": "i", "î": "i", "ï": "i", "ī": "i",
+		"ó": "o", "ò": "o", "ô": "o", "õ": "o", "ö": "o", "ō": "o",
+		"ú": "u", "ù": "u", "û": "u", "ü": "u", "ū": "u",
+		"ç": "c", "ñ": "n",
+	}
+	for from in swaps.keys():
+		out = out.replace(String(from), String(swaps[from]))
+	return out.strip_edges()
+
+
+func _collection_filter_active() -> bool:
+	return _collection_search.strip_edges() != "" \
+		or _collection_rarity_filter != "" \
+		or _collection_element_filter != "" or _collection_owned_only
+
+
+## Aplica busca + raridade + elemento + "so os meus" sobre a ordem do
+## elenco. Busca casa nome, raridade e elemento (sem acento).
+func _filtered_heroes(ordered: Array, roster: Array) -> Array:
+	if not _collection_filter_active():
+		return ordered.duplicate()
+	var query: String = _normalize_search(_collection_search)
+	var out: Array = []
+	for hero_id_value in ordered:
+		var hero_id: String = String(hero_id_value)
+		var hero: Dictionary = GameData.get_hero(hero_id)
+		if _collection_rarity_filter != "" \
+				and String(hero["rarity"]) != _collection_rarity_filter:
+			continue
+		if _collection_element_filter != "" \
+				and String(hero["element"]) != _collection_element_filter:
+			continue
+		if _collection_owned_only and not roster.has(hero_id):
+			continue
+		if query != "":
+			var haystack: String = _normalize_search("%s %s %s" % [
+				String(hero["name"]),
+				GameData.rarity_name(String(hero["rarity"])),
+				GameData.element_name(String(hero["element"]))])
+			if not haystack.contains(query):
+				continue
+		out.append(hero_id)
+	return out
+
+
+## Ponto unico de mudanca do filtro (chips, busca, testes): grava o
+## estado, volta a lista pro topo e redesenha SO a lista + chips --
+## a tela nao reconstrói, entao o campo de busca nao perde o foco
+## nem o teclado fecha a cada letra digitada.
+func _set_collection_filter(search: String, rarity: String,
+		element: String, owned_only: bool) -> void:
+	_collection_search = search
+	_collection_rarity_filter = rarity
+	_collection_element_filter = element
+	_collection_owned_only = owned_only
+	_collection_scroll = 0.0
+	if _collection_search_field != null \
+			and is_instance_valid(_collection_search_field) \
+			and _collection_search_field.text != search:
+		_collection_search_field.text = search # nao emite text_changed
+	if _roster_scroll_ref != null and is_instance_valid(_roster_scroll_ref):
+		_roster_scroll_ref.scroll_vertical = 0
+	_refresh_filter_chips()
+	_refresh_roster_list()
+
+
+func _refresh_filter_chips() -> void:
+	var active_by_key: Dictionary = {
+		"rarity:": _collection_rarity_filter == "",
+		"owned": _collection_owned_only,
+	}
+	for rarity in GameData.RARITY_ORDER:
+		active_by_key["rarity:" + String(rarity)] = \
+			_collection_rarity_filter == String(rarity)
+	for element in GameData.ELEMENT_ORDER:
+		active_by_key["element:" + String(element)] = \
+			_collection_element_filter == String(element)
+	for key in _filter_chip_refs.keys():
+		var entry: Array = _filter_chip_refs[key]
+		var chip: Button = entry[0]
+		if is_instance_valid(chip):
+			UiKit.style_filter_chip(chip, entry[1],
+				bool(active_by_key.get(String(key), false)))
+
+
+## Redesenha as linhas do roster com o filtro atual (+ estado vazio
+## com botao de limpar). Preview/equipe nao sao tocados.
+func _refresh_roster_list() -> void:
+	if _roster_list_ref == null or not is_instance_valid(_roster_list_ref):
+		return
+	for child in _roster_list_ref.get_children():
+		_roster_list_ref.remove_child(child)
+		child.queue_free()
+	var roster: Array = save.data["roster"]
+	var team: Array = save.data["team"]
+	var ordered: Array = _ordered_heroes()
+	var filtered: Array = _filtered_heroes(ordered, roster)
+	if _roster_count_label != null and is_instance_valid(_roster_count_label):
+		_roster_count_label.text = "%d/%d" % [filtered.size(), ordered.size()]
+	if filtered.is_empty():
+		var empty: Label = UiKit.label(
+			"Nenhum herói com esse filtro.", 16, UiKit.MUTED, 3, false)
+		empty.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		empty.custom_minimum_size = Vector2(0, 64)
+		empty.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		_roster_list_ref.add_child(empty)
+		var clear_btn: Button = UiKit.filter_chip(
+			"LIMPAR FILTROS", UiKit.NEO_CYAN, true)
+		clear_btn.custom_minimum_size = Vector2(0, 44)
+		clear_btn.pressed.connect(func() -> void:
+			_play_sound("nav", -8.0)
+			_set_collection_filter("", "", "", false)
+			show_collection())
+		_roster_list_ref.add_child(clear_btn)
+		return
+	for hero_id in filtered:
+		_roster_list_ref.add_child(_roster_row(String(hero_id),
+			roster.has(String(hero_id)), team.find(String(hero_id)),
+			_roster_row_h))
+
+
+## Faixa de busca/filtro no topo do painel do roster: campo de nome +
+## contador, chips de raridade, chips de elemento + "MEUS". Tocar no
+## chip ativo de elemento desliga; raridade tem TODOS explicito.
+func _build_roster_filters() -> VBoxContainer:
+	var box: VBoxContainer = VBoxContainer.new()
+	box.add_theme_constant_override("separation", 5)
+	_filter_chip_refs.clear()
+	var search_row: HBoxContainer = HBoxContainer.new()
+	search_row.add_theme_constant_override("separation", 8)
+	var field: LineEdit = UiKit.search_field("Buscar herói pelo nome...")
+	field.text = _collection_search
+	_collection_search_field = field
+	field.text_changed.connect(func(new_text: String) -> void:
+		_set_collection_filter(new_text, _collection_rarity_filter,
+			_collection_element_filter, _collection_owned_only))
+	search_row.add_child(field)
+	_roster_count_label = UiKit.label("", 16, UiKit.GOLD, 3, false)
+	_roster_count_label.custom_minimum_size = Vector2(76, 42)
+	_roster_count_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_roster_count_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	search_row.add_child(_roster_count_label)
+	_fixed_box(box, search_row, 42)
+	var rarity_row: HBoxContainer = HBoxContainer.new()
+	rarity_row.add_theme_constant_override("separation", 4)
+	var rarity_defs: Array = [["", "TODOS", UiKit.NEO_CYAN],
+		["comum", "COM", UiKit.rarity_color("comum")],
+		["incomum", "INC", UiKit.rarity_color("incomum")],
+		["raro", "RAR", UiKit.rarity_color("raro")],
+		["mitico", "MÍT", UiKit.rarity_color("mitico")],
+		["lendario", "LEN", UiKit.rarity_color("lendario")]]
+	for def in rarity_defs:
+		var rarity_value: String = String(def[0])
+		var chip: Button = UiKit.filter_chip(String(def[1]), def[2],
+			_collection_rarity_filter == rarity_value)
+		chip.tooltip_text = "Todos" if rarity_value == "" \
+			else GameData.rarity_name(rarity_value)
+		_filter_chip_refs["rarity:" + rarity_value] = [chip, def[2]]
+		chip.pressed.connect(func() -> void:
+			_play_sound("select", -8.0)
+			_set_collection_filter(_collection_search, rarity_value,
+				_collection_element_filter, _collection_owned_only))
+		rarity_row.add_child(chip)
+	_fixed_box(box, rarity_row, 38)
+	var element_row: HBoxContainer = HBoxContainer.new()
+	element_row.add_theme_constant_override("separation", 4)
+	for element_value in GameData.ELEMENT_ORDER:
+		var element_id: String = String(element_value)
+		var color: Color = Color.html(String(
+			GameData.ELEMENTS[element_id]["color"]))
+		# Sem icone no chip: "■ TERRA" cortava na largura do roster
+		# (captura Rodada 7); a cor do chip ja e a do elemento.
+		var chip: Button = UiKit.filter_chip(
+			GameData.element_name(element_id).to_upper(),
+			color, _collection_element_filter == element_id)
+		_filter_chip_refs["element:" + element_id] = [chip, color]
+		chip.pressed.connect(func() -> void:
+			_play_sound("select", -8.0)
+			_set_collection_filter(_collection_search,
+				_collection_rarity_filter,
+				"" if _collection_element_filter == element_id else element_id,
+				_collection_owned_only))
+		element_row.add_child(chip)
+	var owned_chip: Button = UiKit.filter_chip(
+		"MEUS", UiKit.GOLD, _collection_owned_only)
+	owned_chip.tooltip_text = "Só os heróis que você já tem"
+	_filter_chip_refs["owned"] = [owned_chip, UiKit.GOLD]
+	owned_chip.pressed.connect(func() -> void:
+		_play_sound("select", -8.0)
+		_set_collection_filter(_collection_search,
+			_collection_rarity_filter, _collection_element_filter,
+			not _collection_owned_only))
+	element_row.add_child(owned_chip)
+	_fixed_box(box, element_row, 38)
+	return box
+
+
 func show_collection() -> void:
 	_current_screen = "collection"
 	battle_generation += 1
@@ -2382,7 +3631,7 @@ func show_collection() -> void:
 	var view: Vector2 = get_viewport_rect().size
 	_screen_header(root, "ELENCO  %d/%d" % [_roster_count(), _summonable_total()],
 		collection_message if collection_message != ""
-		else "Role a lista, toque num herói p/ ver grande e monte a equipe (máx. 3).")
+		else "Busque pelo nome, filtre e toque num herói p/ montar a equipe (máx. 3).")
 	var roster: Array = save.data["roster"]
 	var team: Array = save.data["team"]
 	var ordered: Array = _ordered_heroes()
@@ -2391,48 +3640,80 @@ func show_collection() -> void:
 			else String(ordered[0])
 	# Sessao de equipe (pedido do Felipe): faixa da equipe principal
 	# logo abaixo do header, mesmos cards/paleta da tela atual.
-	_build_team_section(root, 24, 108, view.x - 48, 92)
-	var content_top: float = 208.0 # abaixo do header + faixa da equipe
+	# Rodada 7: 92 -> 88px p/ abrir espaco p/ busca/filtro do elenco
+	# (78 cortava a linha de estrelas da equipe -- conferido em captura).
+	_build_team_section(root, 24, 108, view.x - 48, 88)
+	# Faixa de sinergia (v1.9): montar equipe vira decisao visivel.
+	var synergy: Dictionary = GameData.team_synergy(team) \
+		if EXPANSION_UI_ENABLED else {}
+	if not synergy.is_empty():
+		var syn_icon: String = GameData.element_icon(
+			String(synergy.get("element", ""))) \
+			if String(synergy.get("element", "")) != "" else "◆"
+		var syn_label: Label = UiKit.label(
+			"%s SINERGIA %s — %s" % [syn_icon, String(synergy["name"]),
+				String(synergy["description"])],
+			16, Color.html("#ffd98a"), 4, false)
+		syn_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		syn_label.clip_text = true
+		root.add_child(_place(syn_label, 24, 198, view.x - 48, 24))
+	var content_top: float = 226.0 if EXPANSION_UI_ENABLED else 202.0
 	var content_h: float = view.y - TAB_BAR_H - 10.0 - content_top
 	var roster_w: float = clampf(view.x * 0.325, 380.0, 440.0)
-	# ---- Roster vertical rolavel (esquerda).
+	# ---- Roster vertical rolavel (esquerda) + busca/filtro (Rodada 7).
 	var roster_panel: PanelContainer = UiKit.panel(Color(0.04, 0.05, 0.14, 0.94),
-		Color(0.35, 0.80, 1.0, 0.55), 2, 14, 10, 10)
+		Color(0.35, 0.80, 1.0, 0.55), 2, 14, 10, 8)
 	root.add_child(_place(roster_panel, 24, content_top, roster_w, content_h))
+	var roster_box: VBoxContainer = VBoxContainer.new()
+	roster_box.add_theme_constant_override("separation", 6)
+	roster_panel.add_child(roster_box)
+	roster_box.add_child(_build_roster_filters())
 	var scroll: ScrollContainer = ScrollContainer.new()
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_ALWAYS # reserva a faixa, nao cobre a linha
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	scroll.set_meta("roster_scroll", true)
 	_roster_scroll_ref = scroll # alvo do Direct Drag Scrolling
 	_inertia_velocity = 0.0
-	roster_panel.add_child(scroll)
+	roster_box.add_child(scroll)
 	var vbar: VScrollBar = scroll.get_v_scroll_bar()
 	vbar.custom_minimum_size = Vector2(16, 0)
 	var list: VBoxContainer = VBoxContainer.new()
 	list.add_theme_constant_override("separation", 8)
 	list.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	# Faixa da barra de rolagem reservada: ela nao cobre a linha.
-	list.custom_minimum_size.x = roster_w - 54.0
+	list.custom_minimum_size.x = roster_w - 40.0 # Rodada 7: +14px p/ "0/5" nao cortar
 	scroll.add_child(list)
+	_roster_list_ref = list
 	# Altura da linha calculada p/ caber um numero inteiro de linhas
 	# na viewport (reauditoria v1.6): nenhuma linha cortada em repouso.
-	var scroll_h: float = content_h - 20.0 # margens do painel
+	# Rodada 7: desconta busca (42) + chips (38+38) + respiros; a
+	# linha fica ~82px em 16:9 -- thumb de 76px inteiro, 3 linhas de texto.
+	var scroll_h: float = content_h - 150.0 # margens 16 + filtros 128 + respiro 6
 	var visible_rows: int = maxi(3, int(round(scroll_h / 124.0)))
-	var row_h: float = (scroll_h - float(visible_rows - 1) * 8.0) \
+	_roster_row_h = (scroll_h - float(visible_rows - 1) * 8.0) \
 		/ float(visible_rows)
-	for hero_id in ordered:
-		list.add_child(_roster_row(String(hero_id),
-			roster.has(String(hero_id)), team.find(String(hero_id)), row_h))
+	_refresh_roster_list()
 	# Restaura a rolagem (selecionar nao joga a lista pro topo).
 	var saved_scroll: float = _collection_scroll
-	scroll.scroll_vertical = int(saved_scroll)
+	# Rodada 6 (135 herois): restaurar ANTES do layout clampava p/ 0 e
+	# tocar num heroi no fim da lista jogava de volta pro topo.
 	scroll.get_v_scroll_bar().value_changed.connect(
 		func(value: float) -> void: _collection_scroll = value)
+	if saved_scroll > 0.0:
+		_restore_roster_scroll(scroll, saved_scroll)
 	# ---- Preview grande (direita).
 	var preview_x: float = 24.0 + roster_w + 16.0
 	var preview_w: float = view.x - preview_x - 24.0
 	_build_selection_preview(root, preview_x, content_top, preview_w, content_h)
 	_bottom_tabs(root, "collection")
+
+
+func _restore_roster_scroll(scroll: ScrollContainer, value: float) -> void:
+	await get_tree().process_frame
+	await get_tree().process_frame
+	if is_instance_valid(scroll):
+		scroll.scroll_vertical = int(value)
 
 
 ## Sessao de equipe: os 3 da equipe principal em cards (retrato fit,
@@ -2450,6 +3731,12 @@ func _build_team_section(root: Control, x: float, y: float,
 	panel.add_child(row)
 	var title: Label = UiKit.label("EQUIPE\nPRINCIPAL", 16, UiKit.GOLD, 3, true)
 	title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	# Rodada 4: line_spacing negativo da display riscava uma linha
+	# na outra; respiro entre as duas linhas do titulo.
+	title.add_theme_constant_override("line_spacing", 10)
+	# Rodada 2: sem largura minima o 1o card riscava o titulo.
+	title.custom_minimum_size = Vector2(160, 0)
+	title.clip_text = false
 	row.add_child(title)
 	for i in 3:
 		if i < team.size():
@@ -2485,14 +3772,16 @@ func _build_team_section(root: Control, x: float, y: float,
 			texts.alignment = BoxContainer.ALIGNMENT_CENTER
 			texts.add_theme_constant_override("separation", 1)
 			inner.add_child(texts)
-			var pos: Label = UiKit.label("%dº · %s" % [i + 1,
-				_short_name(hero_id)], 17, Color.WHITE, 3, true)
+			var pos_tier: int = int((save.data.get("hero_evolution", {}) as Dictionary).get(hero_id, 0))
+			var pos: Label = UiKit.label("%dº · %s%s" % [i + 1,
+				_short_name(hero_id),
+				" ★%d" % pos_tier if pos_tier > 0 else ""], 17, Color.WHITE, 3, true)
 			pos.clip_text = true
 			pos.custom_minimum_size = Vector2(0, 32)
 			pos.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 			texts.add_child(pos)
 			texts.add_child(UiKit.label("Nv %d · %s" % [_level_of(hero_id),
-				UiKit.stars_text(_stars_of(hero_id))], 14, UiKit.GOLD, 3, false))
+				UiKit.stars_caption(_stars_of(hero_id))], 14, UiKit.GOLD, 3, false))
 			card.pressed.connect(func() -> void: _on_collection_tap(hero_id))
 			row.add_child(card)
 		else:
@@ -2619,7 +3908,7 @@ func _roster_row(hero_id: String, owned: bool, team_index: int,
 	row_btn.add_child(row)
 	# Miniatura: caixa fixa, sprite fit inteiro dentro dela.
 	var thumb: Control = _hero_view(hero_id, SELECTION_THUMB_BOX.x,
-		SELECTION_THUMB_BOX.y, false, 0.34, not owned)
+		SELECTION_THUMB_BOX.y, false, 0.34, not owned, true)
 	thumb.custom_minimum_size = SELECTION_THUMB_BOX
 	thumb.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	row.add_child(thumb)
@@ -2628,24 +3917,32 @@ func _roster_row(hero_id: String, owned: bool, team_index: int,
 	texts.alignment = BoxContainer.ALIGNMENT_CENTER
 	texts.add_theme_constant_override("separation", 1)
 	row.add_child(texts)
+	# Rodada 7: caixas de altura fixa -- o minimo inflado das fontes
+	# pixel (48/60/60px) estourava a linha de ~82px e a 3a linha
+	# (Nv/elemento) sumia cortada. 26+22+22 = 70px, tudo visivel.
+	var row_tier: int = int((save.data.get("hero_evolution", {}) as Dictionary).get(hero_id, 0))
 	var row_name: Label = UiKit.label(
-		_short_name(hero_id) if owned else "???", 18, Color.WHITE, 4, true)
-	row_name.custom_minimum_size = Vector2(0, 32)
-	row_name.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	texts.add_child(row_name)
-	var sub_text: String = "%s %s" % [
+		(_short_name(hero_id) + (" ★%d" % row_tier if row_tier > 0 else ""))
+			if owned else "???", 18, Color.WHITE, 4, true)
+	row_name.clip_text = true
+	_fixed_label(texts, row_name, 26)
+	var sub_text: String = "%s · %s" % [
 		GameData.rarity_name(rarity).to_upper(),
-		UiKit.stars_text(_stars_of(hero_id))] if owned else \
+		UiKit.stars_caption(_stars_of(hero_id))] if owned else \
 		"%s — NÃO TEM" % GameData.rarity_name(rarity).to_upper()
-	texts.add_child(UiKit.label(sub_text, 14,
-		UiKit.rarity_color(rarity), 3, false))
+	var sub_label: Label = UiKit.label(sub_text, 14,
+		UiKit.rarity_color(rarity), 3, false)
+	sub_label.clip_text = true
+	_fixed_label(texts, sub_label, 22)
 	var tag_text: String = "EQUIPE %d" % (team_index + 1) if in_team else (
 		"Nv %d · %s %s" % [_level_of(hero_id),
 			GameData.element_icon(String(hero["element"])),
 			GameData.element_name(String(hero["element"]))] if owned
 		else "invoque p/ tentar a sorte")
-	texts.add_child(UiKit.label(tag_text, 14,
-		UiKit.GOLD if in_team else UiKit.MUTED, 3, false))
+	var tag_label: Label = UiKit.label(tag_text, 14,
+		UiKit.GOLD if in_team else UiKit.MUTED, 3, false)
+	tag_label.clip_text = true
+	_fixed_label(texts, tag_label, 22)
 	if selected:
 		var mark: Label = UiKit.label("▶", 24, UiKit.GOLD, 4, true)
 		mark.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -2682,7 +3979,7 @@ func _build_selection_preview(root: Control, x: float, y: float,
 	var stage: Control = Control.new()
 	# Minimo menor que a caixa de teste: a ficha nao empurra o
 	# rodape para fora do painel em 16:9 (reauditoria v1.6).
-	stage.custom_minimum_size = Vector2(stage_w, 190.0)
+	stage.custom_minimum_size = Vector2(stage_w, 150.0)
 	stage.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	stage.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	stage.set_meta("preview_stage", true)
@@ -2711,9 +4008,27 @@ func _build_selection_preview(root: Control, x: float, y: float,
 	info.clip_contents = true
 	info.add_theme_constant_override("separation", 2)
 	main_row.add_child(info)
+	# Rodada 2: a ficha reconhece a forma evoluida (nome + stats com
+	# o bonus do tier, mesma conta da batalha) -- evoluir e a ficha
+	# continuar "Gokun HP 360" quebrava a recompensa.
+	var evo_tier: int = int((save.data.get("hero_evolution", {}) as Dictionary).get(hero_id, 0)) if owned else 0
+	var evo_mult: float = GameData.evolution_multiplier(evo_tier)
 	var name_label: Label = UiKit.label(
-		String(hero["name"]) if owned else "???", 28, Color.WHITE, 6, true)
-	name_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		GameData.display_name_tier(hero_id, evo_tier) if owned else "???",
+		28, Color.WHITE, 6, true)
+	# Uma linha so, fonte medida p/ caber (Rodada 1: o nome quebrava
+	# em 2 linhas sobrepostas "Escanoro, o Sol do / Meio-Dia").
+	name_label.clip_text = true
+	name_label.custom_minimum_size = Vector2(0, 40)
+	name_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	var name_font: Font = name_label.get_theme_font("font")
+	if name_font != null:
+		var avail_w: float = maxf(300.0, w - stage_w - 64.0)
+		for px in [24, 16]:
+			if name_font.get_string_size(name_label.text,
+					HORIZONTAL_ALIGNMENT_LEFT, -1, px).x <= avail_w or px == 16:
+				name_label.add_theme_font_size_override("font_size", px)
+				break
 	info.add_child(name_label)
 	var pills: HBoxContainer = HBoxContainer.new()
 	pills.add_theme_constant_override("separation", 8)
@@ -2731,17 +4046,40 @@ func _build_selection_preview(root: Control, x: float, y: float,
 			if int(progress["need"]) <= 0 else "Nv %d (%d/%d XP)" % [
 				int(progress["level"]), int(progress["into"]),
 				int(progress["need"])]
-		var xp_label: Label = UiKit.label("%s %s frag. %d" % [
-			xp_text, UiKit.stars_text(_stars_of(hero_id)),
+		var xp_label: Label = UiKit.label("%s · Estrelas %s · frag. %d" % [
+			xp_text, UiKit.stars_caption(_stars_of(hero_id)),
 			_fragments_of(hero_id)], 14, UiKit.GOLD, 3, false)
-		xp_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		xp_label.custom_minimum_size = Vector2(0, 0)
-		xp_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		info.add_child(xp_label)
+		xp_label.clip_text = true
+		xp_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		# Caixa fixa (Rodada 2): a altura minima da VT323 empurrava
+		# o rodape da ficha p/ fora do painel em 16:9.
+		_fixed_label(info, xp_label, 26)
 	else:
-		info.add_child(UiKit.label("Ainda não veio — invoque p/ tentar (%d%%)." % \
-			int(GameData.RARITIES[rarity]["chance"]), 17,
+		info.add_child(UiKit.label("Ainda não veio — invoque p/ tentar (real %s)." % \
+			_chance_label(float(GameData.EFFECTIVE_CHANCES[rarity])), 17,
 			Color.html("#ff9a9a"), 3, false))
+	if owned and GameData.EVOLUTION_ENABLED:
+		var copies_now: int = int((save.data.get("hero_copies", {}) as Dictionary).get(hero_id, 0))
+		var dust_now: int = int(save.data.get("evolution_dust", 0))
+		var evo_line_text: String
+		if evo_tier >= GameData.EVOLUTION_MAX_TIER:
+			evo_line_text = "Evolução %d/%d · +%d%% HP/ATK · ultimate +10%%" % [
+				evo_tier, GameData.EVOLUTION_MAX_TIER,
+				int(round((evo_mult - 1.0) * 100.0))]
+		elif evo_tier > 0:
+			evo_line_text = "Evolução %d/%d · +%d%% HP/ATK · cartas %d/50 · poeira %d (%d coringa)" % [
+				evo_tier, GameData.EVOLUTION_MAX_TIER,
+				int(round((evo_mult - 1.0) * 100.0)), copies_now,
+				dust_now, GameData.dust_cards(dust_now)]
+		else:
+			evo_line_text = "Cartas p/ evoluir: %d/50 · poeira %d (%d coringa) → %s" % [copies_now,
+				dust_now, GameData.dust_cards(dust_now),
+				GameData.display_name_tier(hero_id, 1)]
+		var evo_line: Label = UiKit.label(evo_line_text, 15,
+			Color.html("#ffd98a"), 3, false)
+		evo_line.clip_text = true
+		evo_line.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		_fixed_label(info, evo_line, 24)
 	# Descricao em faixa propria com fundo, abaixo do sprite.
 	var desc_panel: PanelContainer = UiKit.panel(
 		Color(0.02, 0.04, 0.10, 0.92), Color(1, 1, 1, 0.22), 1, 8, 10, 4)
@@ -2764,7 +4102,8 @@ func _build_selection_preview(root: Control, x: float, y: float,
 	stats_grid.add_theme_constant_override("h_separation", 14)
 	stats_grid.add_theme_constant_override("v_separation", 2)
 	info.add_child(stats_grid)
-	for stat in [["HP", int(hero["hp"]), 440], ["ATK", int(hero["atk"]), 95],
+	for stat in [["HP", int(round(float(hero["hp"]) * evo_mult)), 520],
+			["ATK", int(round(float(hero["atk"]) * evo_mult)), 110],
 			["DEF", int(hero["def"]), 42], ["VEL", int(hero["speed"]), 130]]:
 		var stat_row: HBoxContainer = HBoxContainer.new()
 		stat_row.add_theme_constant_override("separation", 6)
@@ -2772,14 +4111,22 @@ func _build_selection_preview(root: Control, x: float, y: float,
 		stats_grid.add_child(stat_row)
 		var stat_name: Label = UiKit.label(String(stat[0]), 14, Color.WHITE, 3, true)
 		stat_name.custom_minimum_size = Vector2(44, 0)
+		stat_name.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 		stat_row.add_child(stat_name)
+		# Largura fixa (Rodada 2: barra expansivel vazava da ficha e
+		# o valor de ATK/VEL sumia na borda direita).
 		var bar: Control = UiKit.progress_bar(
 			float(stat[1]) / float(stat[2]), hero_color, 11.0)
-		bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		bar.custom_minimum_size = Vector2(76, 11)
+		# Rodada 5: sem shrink a barra expandia por baixo do valor
+		# (HP/ATK/DEF/VEL) na ficha do elenco (Game Tester R4).
+		bar.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 		bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		stat_row.add_child(bar)
 		var stat_value: Label = UiKit.label(str(int(stat[1])), 14, Color.WHITE, 3, true)
-		stat_value.custom_minimum_size = Vector2(40, 0)
+		stat_value.custom_minimum_size = Vector2(52, 0)
+		stat_value.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+		stat_value.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		stat_row.add_child(stat_value)
 	var status_name: String = String(
 		GameData.STATUS_DEFS[String(hero["status"])]["name"])
@@ -2797,13 +4144,14 @@ func _build_selection_preview(root: Control, x: float, y: float,
 			"ultimate": "ULTIMATE"}[kind]
 		var cost_text: String = "+%d energia" % int(ability["energy_gain"]) \
 			if kind == "basic" else "custa %d" % int(ability["energy_cost"])
-		var scope_text: String = "todos os inimigos" \
+		var scope_text: String = "área" \
 			if String(ability["target"]) == "all_enemies" else "1 alvo"
-		var tech: Label = UiKit.label("%s: %s (%s, %s)" % [kind_name,
+		var tech: Label = UiKit.label("%s: %s · %s · %s" % [kind_name,
 			GameData.technique_name(hero_id, kind), cost_text, scope_text],
 			14, Color.WHITE, 3, false)
-		tech.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		info.add_child(tech)
+		tech.clip_text = true
+		tech.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		_fixed_label(info, tech, 24)
 	_shrink_label_mins(info)
 	# Rodape em duas linhas (reauditoria v1.6): slots da equipe numa
 	# linha, confirmar + TOP 3 na outra -- nenhum rotulo truncado,
@@ -2820,27 +4168,80 @@ func _build_selection_preview(root: Control, x: float, y: float,
 	footer.add_child(footer_actions)
 	var confirm_text: String = "SAIR" if in_team else (
 		"ENTRAR" if owned else "NÃO TEM")
-	var confirm: Button = UiKit.gold_button(confirm_text, 23, 52) \
+	# ENTRAR/SAIR/TOP 3 na identidade placa-lamina (v1.9): ouro
+	# solido p/ entrar, vermelho p/ sair, azul p/ TOP 3 -- mesmo
+	# acento segmentado das placas PNG, estados pressed/disabled.
+	var confirm: Button = UiKit.gold_button(confirm_text, 26, 52) \
 		if owned and not in_team else UiKit.big_button(confirm_text,
-			Color.html("#c93a3a") if in_team else Color.html("#3c445e"), 22, 52)
+			Color.html("#c93a3a") if in_team else Color.html("#3c445e"), 26, 52)
 	confirm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	# Largura p/ ENTRAR/NÃO TEM inteiros na fonte 24 + padding padrao
-	# (reauditoria v1.6: era "ENTR" truncado em 148px).
-	confirm.custom_minimum_size = Vector2(204, 52)
+	# Rodada 2: rodape uniforme em fonte 16 + padding 12 -- com a
+	# fonte 24/padding 20 os minimos somavam mais que a ficha e o
+	# EVOLUIR cortava na borda direita.
+	confirm.add_theme_font_size_override("font_size", 16)
+	_compact_button_padding(confirm)
+	confirm.custom_minimum_size = Vector2(132, 52)
 	confirm.clip_text = false
 	confirm.disabled = not owned
 	confirm.set_meta("team_confirm", true)
 	confirm.pressed.connect(func() -> void: _on_collection_team_toggle(hero_id))
 	footer_actions.add_child(confirm)
-	var auto_button: Button = UiKit.big_button("TOP 3", Color.html("#2563c9"), 22, 52)
-	auto_button.custom_minimum_size = Vector2(128, 52)
+	var auto_button: Button = UiKit.big_button("TOP 3", Color.html("#2563c9"), 26, 52)
+	auto_button.add_theme_font_size_override("font_size", 16)
+	_compact_button_padding(auto_button)
+	auto_button.custom_minimum_size = Vector2(104, 52)
 	auto_button.size_flags_horizontal = Control.SIZE_SHRINK_END
 	auto_button.clip_text = false
 	auto_button.pressed.connect(func() -> void:
 		_play_sound("confirm", -6.0)
 		_on_best_team())
 	footer_actions.add_child(auto_button)
+	var relics_btn: Button = UiKit.big_button("RELÍQUIAS",
+		Color.html("#7a4fd0"), 18, 52)
+	_compact_button_padding(relics_btn)
+	relics_btn.custom_minimum_size = Vector2(168, 52)
+	relics_btn.visible = EXPANSION_UI_ENABLED
+	relics_btn.pressed.connect(func() -> void:
+		_play_sound("nav", -8.0)
+		show_relics())
+	footer_actions.add_child(relics_btn)
+	# Evolucao 50+50+50 cartas (gerente Stanley): design muda.
+	if GameData.EVOLUTION_ENABLED and owned:
+		var tier: int = int((save.data.get("hero_evolution", {}) as Dictionary).get(hero_id, 0))
+		var copies: int = int((save.data.get("hero_copies", {}) as Dictionary).get(hero_id, 0))
+		var evo: Dictionary = GameData.evolution_for(hero_id, tier, copies,
+			_level_of(hero_id), int(save.data.get("evolution_dust", 0)))
+		var evo_text: String = "EVOLUIR · 50 cartas" if not evo.is_empty() else "EVOLUÇÃO MÁX"
+		var evo_btn: Button = UiKit.gold_button(evo_text, 18, 52)
+		_compact_button_padding(evo_btn)
+		evo_btn.custom_minimum_size = Vector2(320, 52)
+		evo_btn.disabled = evo.is_empty() or not bool(evo.get("can_evolve", false))
+		if not evo.is_empty() and not bool(evo.get("can_evolve", false)):
+			evo_btn.tooltip_text = "Faltam %d cartas (ou poeira) p/ %s" % [
+				int(evo.get("copies_missing", 0)),
+				GameData.display_name_tier(hero_id, tier + 1)]
+		evo_btn.pressed.connect(func() -> void:
+			var result: Dictionary = GameData.apply_evolution(
+				save.data, hero_id, _level_of(hero_id))
+			if bool(result.get("ok", false)):
+				collection_message = "%s evoluiu para %s!" % [
+					_short_name(hero_id),
+					GameData.display_name_tier(hero_id, tier + 1)]
+				_play_sound("levelup", -4.0)
+				_persist()
+			show_collection())
+		footer_actions.add_child(evo_btn)
 	_shrink_label_mins(footer)
+
+
+## Padding lateral menor p/ botoes dinamicos em fileira apertada
+## (rodape do elenco): texto inteiro sem estourar a largura.
+func _compact_button_padding(button: Button) -> void:
+	for state in ["normal", "hover", "pressed", "disabled"]:
+		var style: StyleBoxFlat = button.get_theme_stylebox(state).duplicate()
+		style.content_margin_left = 12
+		style.content_margin_right = 12
+		button.add_theme_stylebox_override(state, style)
 
 
 func _shrink_label_mins(node: Node) -> void:
@@ -2870,9 +4271,9 @@ func _on_collection_team_toggle(hero_id: String) -> void:
 	var hero: Dictionary = GameData.get_hero(hero_id)
 	collection_selected = hero_id
 	if not roster.has(hero_id):
-		collection_message = "Esse %s ainda não veio. Invoque para tentar a sorte (%d%%)!" % [
+		collection_message = "Esse %s ainda não veio. Invoque para tentar a sorte (real %s)!" % [
 			GameData.rarity_name(String(hero["rarity"])),
-			int(GameData.RARITIES[String(hero["rarity"])]["chance"])]
+			_chance_label(float(GameData.EFFECTIVE_CHANCES[String(hero["rarity"])]))]
 		_play_sound("error", -4.0)
 		show_collection()
 		return
@@ -2899,6 +4300,92 @@ func _on_collection_team_toggle(hero_id: String) -> void:
 
 
 # ------------------------------------------------------------------- batalha
+## Banner de abertura (v1.9): sinergia da equipe + evento da Torre.
+## Fica acima do painel de acoes, some em ~2,6s, nao bloqueia toque.
+func _show_battle_banner() -> void:
+	if not EXPANSION_UI_ENABLED or _tutorial_step >= 0:
+		return
+	var lines: Array = []
+	if battle != null and not battle.synergy.is_empty():
+		var syn: Dictionary = battle.synergy
+		var icon: String = GameData.element_icon(String(syn.get("element", ""))) \
+			if String(syn.get("element", "")) != "" else "◆"
+		# Rodada 4: texto curto de banner (a descricao completa vive
+		# na tela de equipe/como jogar); banner gigante cobria ALVO.
+		var short_desc: String = {
+			"harmonia": "+15 de energia inicial",
+			"ressonancia": "+6% HP/ATK no par",
+			"ressonancia_total": "+12% HP/ATK nos três",
+		}.get(String(syn.get("kind", "")), String(syn["description"]))
+		lines.append("%s SINERGIA — %s: %s" % [icon, String(syn["name"]),
+			short_desc])
+	if String(battle_context.get("event_name", "")) != "":
+		lines.append("◆ EVENTO — %s" % String(battle_context["event_name"]))
+	if lines.is_empty() or _battle_root == null:
+		return
+	var view: Vector2 = get_viewport_rect().size
+	var banner_w: float = 360.0
+	var banner_font: Font = UiKit.label("", 17, Color.WHITE, 4,
+		false).get_theme_font("font")
+	if banner_font != null:
+		for line in lines:
+			banner_w = maxf(banner_w, banner_font.get_string_size(
+				String(line), HORIZONTAL_ALIGNMENT_LEFT, -1, 20).x + 88.0)
+	banner_w = minf(banner_w, minf(640.0, view.x - 48.0))
+	# Rodada 1 (CRITICO): o banner antigo entrava na arvore ANTES dos
+	# labels; o label com autowrap sem largura minima fazia o
+	# PanelContainer explodir p/ 1174px de altura (z=90) e cobrir o
+	# cut-in da ultimate. Agora: filhos montados fora da arvore,
+	# largura minima explicita, altura medida no texto real e
+	# tamanho reafirmado depois de entrar na tela.
+	var box: VBoxContainer = VBoxContainer.new()
+	box.alignment = BoxContainer.ALIGNMENT_CENTER
+	box.add_theme_constant_override("separation", 2)
+	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var banner_h: float = 18.0
+	for line in lines:
+		var label: Label = UiKit.label(String(line), 17,
+			Color.html("#ffd98a"), 4, false)
+		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		label.custom_minimum_size = Vector2(banner_w - 40.0, 26.0)
+		var font: Font = label.get_theme_font("font")
+		var text_w: float = 0.0
+		if font != null:
+			text_w = font.get_string_size(String(line),
+				HORIZONTAL_ALIGNMENT_LEFT, -1,
+				label.get_theme_font_size("font_size")).x
+		var line_h: float = 26.0 if text_w <= banner_w - 40.0 else 48.0
+		label.custom_minimum_size.y = line_h
+		banner_h += line_h + 2.0
+		box.add_child(label)
+	_battle_banner = UiKit.panel(Color(0.05, 0.06, 0.16, 0.94),
+		UiKit.GOLD, 2, 0, 16, 8)
+	_battle_banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_battle_banner.clip_contents = true
+	_battle_banner.z_as_relative = false
+	_battle_banner.z_index = 40 # acima das placas, abaixo do cut-in
+	_battle_banner.add_child(box)
+	# Rodada 4: acima do painel de combo e das tags ALVO/SUA VEZ dos
+	# pes (o banner antigo, colado no painel de acoes, cobria os dois).
+	_battle_root.add_child(_place(_battle_banner,
+		view.x * 0.5 - banner_w * 0.5,
+		view.y - BATTLE_ACTION_H - banner_h - 118.0,
+		banner_w, banner_h))
+	_battle_banner.size = Vector2(banner_w, banner_h)
+	# Some junto com o HUD na cinematografica da ultimate.
+	_battle_hud.append(_battle_banner)
+	UiKit.animate_in(_battle_banner, 0.05)
+	_play_sound("buff", -8.0)
+	# Tween preso ao banner: se a tela for reconstruida (resize) o
+	# tween morre com ele -- sem "Lambda capture was freed".
+	var banner_ref: PanelContainer = _battle_banner
+	var tween: Tween = banner_ref.create_tween()
+	tween.tween_interval(1.9)
+	tween.tween_property(banner_ref, "modulate:a", 0.0, 0.4)
+	tween.tween_callback(banner_ref.queue_free)
+
 func show_battle(context: Dictionary = {}) -> void:
 	_current_screen = "battle"
 	battle_generation += 1
@@ -2922,6 +4409,8 @@ func show_battle(context: Dictionary = {}) -> void:
 	var enemy_level: int = int(context.get("enemy_level", 0))
 	if enemy_level <= 0: # batalha rapida: inimigos no nivel medio da equipe
 		enemy_level = maxi(1, int(round(float(level_sum) / float(maxi(1, team.size())))))
+	_relics_before = GameData.relics_unlocked(_cleared(),
+		int(save.data["tower_best"]))
 	battle.setup(team, (context["enemies"] as Array).duplicate(),
 		int(Time.get_unix_time_from_system()) % 100000000,
 		{"enemy_mult": float(context.get("mult", 1.0)), "player_stars": stars,
@@ -2929,7 +4418,16 @@ func show_battle(context: Dictionary = {}) -> void:
 			# Torre Infinita: elite mais forte que o andar + itens extras.
 			"enemy_mults": (context.get("enemy_mults", []) as Array).duplicate(),
 			"enemy_elites": (context.get("enemy_elites", []) as Array).duplicate(),
-			"item_bonus": (context.get("item_bonus", {}) as Dictionary).duplicate()})
+			"item_bonus": (context.get("item_bonus", {}) as Dictionary).duplicate(),
+			# Expansao v1.9: sinergia/reliquias/evento/evolucao (flag).
+			"synergy": EXPANSION_UI_ENABLED,
+			"player_relics": (save.data.get("relics_equipped", {}) as Dictionary).duplicate()
+				if EXPANSION_UI_ENABLED else {},
+			"floor_event": String(context.get("floor_event", ""))
+				if EXPANSION_UI_ENABLED else "",
+			"player_evolutions": (save.data.get("hero_evolution", {}) as Dictionary).duplicate()
+				if GameData.EVOLUTION_ENABLED else {},
+			"player_hp_frac": (context.get("player_hp_frac", {}) as Dictionary).duplicate()})
 	# Preload sob demanda (1/quadro): sons de habilidade do grupo inteiro
 	# p/ especial/ultimate nao pagarem sintese no meio da animacao.
 	for hero_id in team + (context["enemies"] as Array):
@@ -2939,6 +4437,15 @@ func show_battle(context: Dictionary = {}) -> void:
 	_queue_preload(["sfx", ["impact", "hurt", "heal", "buff", "debuff",
 		"explosion", "defend", "turn", "reward"]])
 	battle_log = ["%s — a ordem é por velocidade. Toque num inimigo para mirar." % String(context.get("title", "Batalha"))]
+	# Sinergia/evento sao anunciados UMA vez, no banner de abertura
+	# (Rodada 1: banner + registro repetiam a mesma linha na tela).
+	# Sem a expansao (sem banner), o registro volta a anunciar.
+	if not EXPANSION_UI_ENABLED and not battle.synergy.is_empty():
+		battle_log.append("SINERGIA %s: %s" % [String(battle.synergy["name"]),
+			String(battle.synergy["description"])])
+	if not EXPANSION_UI_ENABLED and String(context.get("event_name", "")) != "":
+		battle_log.append("EVENTO %s: %s" % [String(context["event_name"]),
+			String(context.get("event_description", ""))])
 	selected_target_uid = ""
 	reward_given = false
 	battle_busy = false
@@ -2952,6 +4459,7 @@ func show_battle(context: Dictionary = {}) -> void:
 		_tutorial_step = 0
 	else:
 		_tutorial_step = -1
+	_show_battle_banner()
 	_refresh_tutorial()
 	_refresh_battle()
 	var current: Dictionary = battle.current()
@@ -2984,8 +4492,7 @@ func _build_battle_screen() -> void:
 	# Chao da formacao ancorado acima do painel de acoes (v1.7).
 	var panel_top: float = view.y - BATTLE_ACTION_H - inset.w
 	var front_feet_y: float = panel_top - 14.0
-	var back_feet_y: float = front_feet_y - clampf(
-		(panel_top - 120.0) * 0.26, 112.0, 180.0)
+	var back_feet_y: float = _battle_back_feet_y(front_feet_y, panel_top)
 	var ordered: Array = battle.combatants.duplicate()
 	ordered.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
 		return int(a["slot"]) > int(b["slot"]))
@@ -3012,20 +4519,22 @@ func _build_battle_screen() -> void:
 		Color(0.35, 0.80, 1.0, 0.55), 2, 10, 12, 6)
 	_top_bar = top_bar
 	root.add_child(_place(top_bar, 8 + inset.x, 6 + inset.y,
-		view.x - 16 - inset.x - inset.z, 66))
+		view.x - 88 - inset.x - inset.z, 72))
 	var top_row: HBoxContainer = HBoxContainer.new()
-	top_row.add_theme_constant_override("separation", 10)
+	top_row.add_theme_constant_override("separation", 6)
 	top_bar.add_child(top_row)
 	var phase_box: VBoxContainer = VBoxContainer.new()
 	phase_box.add_theme_constant_override("separation", 4)
 	phase_box.alignment = BoxContainer.ALIGNMENT_CENTER
 	top_row.add_child(phase_box)
 	var chevron_row: HBoxContainer = HBoxContainer.new()
-	chevron_row.add_theme_constant_override("separation", 4)
+	# Rodada 5: separacao maior -- as placas SUA VEZ/INIMIGO
+	# montavam uma na outra no topo da batalha (Game Tester R4).
+	chevron_row.add_theme_constant_override("separation", 16)
 	phase_box.add_child(chevron_row)
 	_phase_chevrons.clear()
-	for def in [["player", "SUA VEZ", UiKit.NEO_BLUE, 138],
-			["enemy", "INIMIGO", UiKit.NEO_RED, 138]]:
+	for def in [["player", "SUA VEZ", UiKit.NEO_BLUE, 120],
+			["enemy", "INIMIGO", UiKit.NEO_RED, 120]]:
 		var chev: Control = UiKit.chevron(String(def[1]), def[2], false, 13)
 		chev.custom_minimum_size = Vector2(float(def[3]), 30)
 		chevron_row.add_child(chev)
@@ -3042,79 +4551,65 @@ func _build_battle_screen() -> void:
 	_queue_box.add_theme_constant_override("separation", 3)
 	_queue_box.alignment = BoxContainer.ALIGNMENT_CENTER
 	timeline_box.add_child(_queue_box)
+	# Barra do chefao DENTRO da barra superior (v1.9): faixa
+	# flutuante abaixo do topo cortava o nome na borda e encostava
+	# nas placas de tras; aqui fica legivel e nunca sobrepoe sprite.
+	_boss_box = VBoxContainer.new()
+	_boss_box.add_theme_constant_override("separation", 2)
+	_boss_box.alignment = BoxContainer.ALIGNMENT_CENTER
+	_boss_box.custom_minimum_size = Vector2(232, 0)
+	_boss_label = UiKit.label("", 15, Color.html("#ff9a9a"), 4, false)
+	_boss_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_boss_label.clip_text = true
+	_boss_label.custom_minimum_size = Vector2(0, 0)
+	_boss_box.add_child(_boss_label)
+	_boss_bar = UiKit.stat_bar(1, 1, Color.html("#ff4a4a"), 22.0, "", 13)
+	_boss_bar.custom_minimum_size = Vector2(232, 20)
+	_boss_box.add_child(_boss_bar)
+	_boss_box.visible = false
+	top_row.add_child(_boss_box)
 	var top_buttons: HBoxContainer = HBoxContainer.new()
 	top_buttons.add_theme_constant_override("separation", 8)
 	top_buttons.alignment = BoxContainer.ALIGNMENT_CENTER
 	top_row.add_child(top_buttons)
 	_speed_button = UiKit.kit_button(
-		"botao-velocidade-%dx" % int(_battle_speed()), 52,
+		"botao-velocidade-%dx" % int(_battle_speed()), 46,
 		"Velocidade da batalha")
 	_speed_button.pressed.connect(func() -> void:
 		save.data["battle_speed"] = 1 if _battle_speed() >= 2.0 else 2
 		_persist()
 		UiKit.kit_set(_speed_button,
-			"botao-velocidade-%dx" % int(_battle_speed()), 52))
+			"botao-velocidade-%dx" % int(_battle_speed()), 46))
 	top_buttons.add_child(_speed_button)
-	var flee: TextureButton = UiKit.kit_button("botao-fugir", 52, "Fugir da batalha")
+	var flee: TextureButton = UiKit.kit_button("botao-fugir", 46, "Fugir da batalha")
 	flee.pressed.connect(func() -> void:
 		battle_generation += 1
 		show_hub())
 	top_buttons.add_child(flee)
-	var fs_spacer: Control = Control.new()
-	fs_spacer.custom_minimum_size = Vector2(48, 48)
-	fs_spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	top_buttons.add_child(fs_spacer)
-	# Legenda de elementos em icones quadrados (quem bate em quem).
-	var legend: HBoxContainer = HBoxContainer.new()
-	legend.add_theme_constant_override("separation", 5)
-	# Largura real do conteudo (reauditoria v1.6): antes 360px
-	# comprimiam os nomes e o "x2/x0,5" caia sobre "Agua".
-	# Faixa fina logo abaixo da barra superior, ACIMA das placas da
-	# fileira de tras (v1.7: HUD nao cobre personagem).
-	root.add_child(_place(legend, 14 + inset.x, 72 + inset.y, 560, 26))
-	_battle_hud.append(legend)
-	for i in GameData.ELEMENT_ORDER.size():
-		var element: String = String(GameData.ELEMENT_ORDER[i])
-		legend.add_child(UiKit.icon_chip(GameData.element_icon(element),
-			UiKit.element_color(element), 24, 15))
-		var el_name: Label = UiKit.label(GameData.element_name(element),
-			13, UiKit.element_color(element), 3, true)
-		el_name.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		legend.add_child(el_name)
-		legend.add_child(UiKit.label("›", 16, Color.WHITE, 3, true))
-	var legend_hint: Label = UiKit.label("x2/x0,5", 13, UiKit.GOLD, 3, true)
-	legend_hint.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	legend.add_child(legend_hint)
+	# Sem spacer interno: a largura da barra ja reserva o canto do
+	# botao de tela cheia (o spacer estourava a linha e o FUGIR
+	# vazava p/ baixo do icone -- Rodada 2).
+	# Sem legenda de elementos flutuante (auditoria v1.8: topo
+	# denso sobre as placas); a fraqueza vive no chip FRACO de cada
+	# placa e a tabela completa esta em COMO JOGAR/tutorial.
 	# (v1.7: painel "TOQUE P/ MIRAR" removido -- cobria a placa do
 	# inimigo de tras; a dica vive no registro e no painel de acoes.)
-	# Barra do chefao numa faixa fina so, ao lado da legenda e acima
-	# das placas (nome a esquerda, barra a direita).
-	_boss_label = UiKit.label("", 15, Color.html("#ff9a9a"), 5, true)
-	_boss_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	# Integracao v1.7: rotulo comecava em view.x-760 (520 em 1280) e
-	# caia sobre o fim da legenda ("x2/x0,5", termina ~600); comeca
-	# apos a legenda. Barra 22px: fonte pixel minima 16 nao cabe em 18.
-	root.add_child(_place(_boss_label, view.x - 665 - inset.z, 72 + inset.y, 155, 26))
-	_boss_bar = UiKit.stat_bar(1, 1, Color.html("#ff4a4a"), 22.0, "", 13)
-	root.add_child(_place(_boss_bar, view.x - 500 - inset.z, 74 + inset.y, 360, 22))
-	_battle_hud.append(_boss_label)
-	_battle_hud.append(_boss_bar)
-	_boss_bar.visible = false
-	_boss_label.visible = false
 	# ---- Combo (v1.2): contador grande dourado a direita, inimigo menor
 	# a esquerda, estilo "COMBO x24 / BREAK!" da referencia.
 	_combo_panel = UiKit.panel(Color(0.10, 0.07, 0.02, 0.88),
 		UiKit.NEO_GOLD, 2, 10, 14, 8)
 	# Combo na faixa central livre entre as equipes, logo acima do
 	# painel de acoes: nao cobre corpo nem placa (v1.7).
+	# Rodada 5: painel mais alto -- o subtexto do combo era clipado
+	# pela borda inferior da caixa (Game Tester R4).
 	root.add_child(_place(_combo_panel, view.x * 0.5 - 150,
-		panel_top - 68, 300, 62))
+		panel_top - 80, 300, 74))
 	_battle_hud.append(_combo_panel)
 	var combo_box: VBoxContainer = VBoxContainer.new()
 	combo_box.alignment = BoxContainer.ALIGNMENT_CENTER
 	combo_box.add_theme_constant_override("separation", 0)
 	_combo_panel.add_child(combo_box)
-	_combo_label = UiKit.label("COMBO x0", 26, UiKit.GOLD, 7, true)
+	_combo_label = UiKit.label("COMBO x0", 24, UiKit.GOLD, 7, true)
 	_combo_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	combo_box.add_child(_combo_label)
 	_combo_bonus_label = UiKit.label("acerte para somar dano", 13,
@@ -3126,18 +4621,19 @@ func _build_battle_screen() -> void:
 	_enemy_combo_label = UiKit.label("", 22, Color.html("#ff8a8a"), 6, true)
 	_enemy_combo_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	root.add_child(_place(_enemy_combo_label, view.x * 0.5 - 150,
-		panel_top - 100, 300, 28))
+		panel_top - 112, 300, 28))
 	_battle_hud.append(_enemy_combo_label)
 	# Tutorial guiado da primeira batalha (curto, pulável, nao bloqueia).
 	_tutorial_panel = UiKit.panel(Color(0.06, 0.10, 0.20, 0.97),
 		UiKit.GOLD, 3, 16, 16, 10)
-	root.add_child(_place(_tutorial_panel, view.x * 0.5 - 320,
-		panel_top - 176, 640, 64))
+	var tutorial_w: float = minf(780.0, view.x - 32.0)
+	root.add_child(_place(_tutorial_panel, view.x * 0.5 - tutorial_w * 0.5,
+		panel_top - 182, tutorial_w, 72))
 	_battle_hud.append(_tutorial_panel)
 	var tutorial_row: HBoxContainer = HBoxContainer.new()
 	tutorial_row.add_theme_constant_override("separation", 12)
 	_tutorial_panel.add_child(tutorial_row)
-	_tutorial_label = UiKit.label("", 18, Color.WHITE, 4)
+	_tutorial_label = UiKit.label("", 17, Color.WHITE, 4)
 	_tutorial_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_tutorial_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_tutorial_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -3163,7 +4659,14 @@ func _build_battle_screen() -> void:
 	_log_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_log_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_log_label.clip_text = true
-	log_panel.add_child(_log_label)
+	# Wrapper de altura fixa: a altura minima da fonte pixel com
+	# fallback inflava o painel de acoes para fora da tela.
+	var log_wrap: Control = Control.new()
+	log_wrap.custom_minimum_size = Vector2(0, 20)
+	log_wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	log_panel.add_child(log_wrap)
+	_log_label.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	log_wrap.add_child(_log_label)
 	# ---- Paleta de acoes: placas do kit aprovado (tamanho normal).
 	var action_panel: PanelContainer = PanelContainer.new()
 	var action_style: StyleBoxFlat = StyleBoxFlat.new()
@@ -3185,41 +4688,47 @@ func _build_battle_screen() -> void:
 	var action_row: HBoxContainer = HBoxContainer.new()
 	action_row.add_theme_constant_override("separation", 8)
 	action_col.add_child(action_row)
-	var info_frame: PanelContainer = UiKit.portrait_frame("hero_gokun", 60)
+	var info_frame: PanelContainer = UiKit.portrait_frame("hero_gokun", 54)
 	info_frame.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_info_portrait = info_frame.get_meta("portrait_rect")
 	action_row.add_child(info_frame)
 	var info_box: VBoxContainer = VBoxContainer.new()
-	info_box.custom_minimum_size = Vector2(136, 0)
+	info_box.custom_minimum_size = Vector2(150, 0)
 	info_box.alignment = BoxContainer.ALIGNMENT_CENTER
 	info_box.add_theme_constant_override("separation", 0)
 	action_row.add_child(info_box)
 	_info_title = UiKit.label("VEZ DE", 15, UiKit.GOLD, 4, true)
 	info_box.add_child(_info_title)
-	_info_name = UiKit.label("", 27, Color.WHITE, 5, true)
+	# VT323 (v1.9): display 24 cortava "Killuo" na caixa de 136px.
+	_info_name = UiKit.label("", 24, Color.WHITE, 5, false)
 	_info_name.clip_text = true
-	info_box.add_child(_info_name)
+	var name_wrap: Control = Control.new()
+	name_wrap.custom_minimum_size = Vector2(136, 40)
+	name_wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	info_box.add_child(name_wrap)
+	_info_name.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	name_wrap.add_child(_info_name)
 	_info_hint = UiKit.label("", 13, UiKit.MUTED, 3)
 	_info_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_info_hint.max_lines_visible = 2
+	_info_hint.clip_text = true
 	_info_hint.add_theme_constant_override("line_spacing", -7)
-	info_box.add_child(_info_hint)
+	var hint_wrap: Control = Control.new()
+	hint_wrap.custom_minimum_size = Vector2(136, 36)
+	hint_wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	info_box.add_child(hint_wrap)
+	_info_hint.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	hint_wrap.add_child(_info_hint)
 	_actions_box = HBoxContainer.new()
-	_actions_box.add_theme_constant_override("separation", 6)
+	_actions_box.add_theme_constant_override("separation", 4)
 	_actions_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	action_row.add_child(_actions_box)
 	_battle_hud.append_array([_top_bar, _log_panel, _action_panel])
 
 
 # ------------------------------------------------------------------ tutorial
-const TUTORIAL_STEPS: Array = [
-	"TUTORIAL 1/6 — Toque num inimigo para mirar. A linha no topo mostra a ordem dos turnos.",
-	"TUTORIAL 2/6 — ATACAR gera +25 de energia. É a vez do seu herói: ataque!",
-	"TUTORIAL 3/6 — ESPECIAL gasta energia e pode aplicar status: queimadura, veneno, atordoamento ou escudo.",
-	"TUTORIAL 4/6 — Com 100 de energia vem o ULTIMATE temático de cada herói. DEFENDER corta o dano pela metade.",
-	"TUTORIAL 5/6 — COMBO: cada golpe que acerta soma +2% de dano (até +30%). No x10 vem BREAK! e energia pra equipe. Se um inimigo acertar vocês, o combo quebra!",
-	"TUTORIAL 6/6 — Elementos: Fogo > Vento > Terra > Água > Fogo. ITENS curam e revivem, mas gastam o turno. Boa luta!",
-]
-const TUTORIAL_HIGHLIGHT: Array = ["", "basic", "special", "ultimate", "", "items"]
+const TUTORIAL_STEPS: Array = GameData.TUTORIAL_STEPS_V19
+const TUTORIAL_HIGHLIGHT: Array = ["", "basic", "special", "ultimate", "", "items", "special", ""]
 
 
 func _refresh_tutorial() -> void:
@@ -3370,9 +4879,10 @@ func _refresh_battle() -> void:
 		if bool(c.get("boss", false)) and String(c["team"]) == "enemy":
 			boss = c
 	if not boss.is_empty():
-		_boss_bar.visible = not _ult_active
-		_boss_label.visible = not _ult_active
-		_boss_label.text = "★ %s%s" % [String(boss["name"]),
+		_boss_box.visible = not _ult_active
+		# Nome curto inteiro (Rodada 2: "Zamasun Fundido, o Deus Ca..."
+		# cortava na barra; o nome completo vive no dialogo/placa).
+		_boss_label.text = "★ %s%s" % [_short_name(String(boss["hero_id"])),
 			" — FASE 2!" if bool(boss.get("phase2", false)) else ""]
 		UiKit.set_stat_bar(_boss_bar, int(boss["hp"]), int(boss["max_hp"]),
 			Color.html("#ff4a4a"), "HP %d/%d" % [int(boss["hp"]), int(boss["max_hp"])])
@@ -3438,8 +4948,10 @@ func _refresh_action_panel(current: Dictionary, finished: bool) -> void:
 			var mult_hint: float = GameData.element_multiplier(
 				String(shown.get("element", "terra")),
 				String(target.get("element", "terra")))
-			matchup = " x2!" if mult_hint > 1.0 else (
-				" x0,5" if mult_hint < 1.0 else "")
+			matchup = " %s!" % GameData.element_mult_label(mult_hint) \
+				if mult_hint > 1.0 else (
+				" %s" % GameData.element_mult_label(mult_hint)
+				if mult_hint < 1.0 else "")
 		_info_hint.text = "Alvo: %s (%s)%s" % [
 			_short_name(String(target.get("hero_id", ""))),
 			GameData.element_name(String(target.get("element", "terra"))), matchup]
@@ -3480,9 +4992,9 @@ func _refresh_action_panel(current: Dictionary, finished: bool) -> void:
 					GameData.element_of(hero_id),
 					String(target.get("element", "terra"))) if not target.is_empty() else 1.0
 				if mult_basic > 1.0:
-					desc += " • x2!"
+					desc += " • %s!" % GameData.element_mult_label(mult_basic)
 				elif mult_basic < 1.0:
-					desc += " • x0,5"
+					desc += " • %s" % GameData.element_mult_label(mult_basic)
 			"special", "ultimate":
 				var scope: String = "TODOS os inimigos" if String(ability["target"]) == "all_enemies" else "1 alvo"
 				desc = "%s • custa %d • %s" % [scope, cost,
@@ -3561,6 +5073,7 @@ func _action_button(kit_name: String, tech_text: String, desc: String,
 	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	column.add_child(box)
 	var kit_btn: TextureButton = UiKit.kit_button(kit_name, UiKit.BATTLE_BTN_H)
+	kit_btn.custom_minimum_size.x = 0 # cabe na coluna sem sobrepor a vizinha
 	kit_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	kit_btn.mouse_filter = Control.MOUSE_FILTER_STOP
 	if highlight:
@@ -3659,7 +5172,9 @@ func _show_finish_overlay() -> void:
 	_battle_root.add_child(_finish_overlay)
 	var panel: PanelContainer = UiKit.panel(Color(0.06, 0.07, 0.17, 0.97),
 		UiKit.GOLD if won else Color.html("#ff4a4a"), 3, 24)
-	_finish_overlay.add_child(_place(panel, view.x * 0.5 - 380, view.y * 0.13, 760, 430))
+	var finish_w: float = minf(820.0, view.x - 32.0)
+	_finish_overlay.add_child(_place(panel, view.x * 0.5 - finish_w * 0.5,
+		maxf(20.0, view.y * 0.08), finish_w, 470))
 	var box: VBoxContainer = VBoxContainer.new()
 	box.alignment = BoxContainer.ALIGNMENT_CENTER
 	box.add_theme_constant_override("separation", 10)
@@ -3683,8 +5198,12 @@ func _show_finish_overlay() -> void:
 			detail_text += "\nFragmentos: +%d p/ cada herói da equipe" % 				int(_last_rewards["fragments_per_hero"])
 		if String(_last_rewards.get("unlocked", "")) != "":
 			detail_text += "\nLiberou: " + String(_last_rewards["unlocked"])
+		for relic_name in _last_rewards.get("new_relics", []):
+			detail_text += "\n★ RELÍQUIA CONQUISTADA: " + String(relic_name)
 	else:
 		detail_text = "A arena continua aí. Dica: use itens, defenda antes do ultimate inimigo e invoque heróis novos."
+		if String(_last_rewards.get("unlocked", "")) != "":
+			detail_text = String(_last_rewards["unlocked"]) + "\n" + detail_text
 	var xp_lines: Array = _last_rewards.get("xp_lines", [])
 	if not xp_lines.is_empty():
 		detail_text += "\n" + "\n".join(xp_lines)
@@ -3702,10 +5221,25 @@ func _show_finish_overlay() -> void:
 		if next_id != "":
 			var next_btn: TextureButton = UiKit.kit_button("botao-proxima-fase", 58)
 			next_btn.pressed.connect(func() -> void:
-				chapter_tab = clampi(GameData.all_node_ids().find(next_id) / 4, 0, 2)
+				chapter_tab = clampi(GameData.all_node_ids().find(next_id) / 4, 0, GameData.CHAPTERS.size() - 1)
 				chapter_selected_node = next_id
 				_start_chapter_battle(next_id))
 			buttons.add_child(next_btn)
+	if won and mode == "survival":
+		var next_wave_btn: Button = UiKit.big_button(
+			"PRÓXIMA ONDA", Color.html("#c93a3a"), 22, 58)
+		next_wave_btn.custom_minimum_size = Vector2(240, 58)
+		next_wave_btn.pressed.connect(func() -> void:
+			var hp_frac: Dictionary = {}
+			for c in battle.combatants:
+				if String(c["team"]) == "player":
+					hp_frac[String(c["hero_id"])] = clampf(
+						float(c["hp"]) / float(maxi(1, int(c["max_hp"])))
+						+ GameData.SURVIVAL_HEAL_BETWEEN, 0.05, 1.0)
+			_play_sound("torre_andar", -4.0)
+			_start_survival_wave(int(battle_context.get("wave", 1)) + 1,
+				hp_frac))
+		buttons.add_child(next_wave_btn)
 	if won and mode == "tower":
 		var next_btn2: TextureButton = UiKit.kit_button("botao-proximo-andar", 58)
 		next_btn2.pressed.connect(func() -> void: _start_tower_battle())
@@ -3728,8 +5262,10 @@ func _log_events(events: Array) -> void:
 					String(event["actor_name"]), String(event["technique"]),
 					String(event["target_name"]), int(event["amount"]),
 					" CRÍTICO!" if bool(event["crit"]) else "",
-					" VANTAGEM x2!" if mult_log > 1.0 else (
-						" (desvantagem x0,5)" if mult_log < 1.0 else ""),
+					" VANTAGEM %s!" % GameData.element_mult_label(mult_log)
+						if mult_log > 1.0 else (
+						" (desvantagem %s)" % GameData.element_mult_label(mult_log)
+						if mult_log < 1.0 else ""),
 					" (escudo absorveu %d)" % int(event.get("absorbed", 0))
 						if int(event.get("absorbed", 0)) > 0 else ""])
 			"status_applied":
@@ -3767,12 +5303,24 @@ func _log_events(events: Array) -> void:
 			"advantage":
 				battle_log.append("VANTAGEM! %s acertou a fraqueza: +%d de energia!" % [
 					String(event["actor_name"]), int(event["energy_gain"])])
+			"adaptation":
+				battle_log.append("ADAPTAÇÃO! %s apanhou na fraqueza e despertou: +%d%% de ATK (pilha %d)!" % [
+					String(event["target_name"]), int(event["atk_percent"]),
+					int(event["stacks"])])
 			"duo":
 				battle_log.append("TÉCNICA EM DUPLA! %s + %s em %s: %d de dano!" % [
 					String(event["actor_name"]), String(event["partner_name"]),
 					String(event["target_name"]), int(event["amount"])])
 			"boss_phase":
-				battle_log.append("%s entrou na FASE 2: ATK maior e energia cheia!" % String(event["target_name"]))
+				battle_log.append("%s entrou na FASE %d%s!" % [
+					String(event["target_name"]), int(event.get("phase", 2)),
+					" — FÚRIA FINAL" if int(event.get("phase", 2)) >= 3 else ""])
+			"fenix_revive":
+				battle_log.append("★ Pena da Fênix: %s levantou com %d HP!" % [
+					String(event["target_name"]), int(event.get("amount", 0))])
+			"boss_regen":
+				battle_log.append("%s absorveu +%d HP." % [
+					String(event["target_name"]), int(event.get("amount", 0))])
 			"heal":
 				battle_log.append("%s usou %s em %s: +%d HP" % [
 					String(event["actor_name"]), String(event["technique"]),
@@ -4020,8 +5568,9 @@ func _play_ultimate_cinematic(actor_uid: String, target_uid: String,
 func _abort_ultimate(actor_node: Variant, generation: int) -> Dictionary:
 	vfx.skip_cutin()
 	Engine.time_scale = 1.0
-	_camera_reset(0.12)
-	_set_cinematic_ui(false, 0.12)
+	if generation == battle_generation:
+		_camera_reset(0.12)
+		_set_cinematic_ui(false, 0.12)
 	if actor_node != null and is_instance_valid(actor_node):
 		actor_node.set_body_visible(true)
 		actor_node.snap_home()
@@ -4122,7 +5671,8 @@ func _run_enemy_turns() -> void:
 		if battle.is_finished():
 			_finish_battle()
 		_refresh_battle()
-	battle_busy = false
+	if generation == battle_generation:
+		battle_busy = false
 	if battle != null and generation == battle_generation and not battle.is_finished():
 		_refresh_battle()
 
@@ -4139,7 +5689,8 @@ func _play_status_events(events: Array, generation: int) -> void:
 	for event in events:
 		var event_type: String = String(event.get("type", ""))
 		if event_type not in ["status_applied", "status_tick", "stunned",
-				"status_resisted", "status_expired"]:
+				"status_resisted", "status_expired",
+				"fenix_revive", "boss_regen"]:
 			continue
 		var target_node: Control = card_nodes.get(String(event.get("target_uid", "")))
 		if target_node == null or not is_instance_valid(target_node):
@@ -4168,8 +5719,22 @@ func _play_status_events(events: Array, generation: int) -> void:
 			"status_expired":
 				vfx.float_text(target_node.center_global() + Vector2(0, -40),
 					"ESCUDO ACABOU", Color.html("#8ad8ff"), 23)
-	if played:
-		await _wait_fx(0.55, generation)
+			"fenix_revive":
+				vfx.burst(target_node.center_global(),
+					Color.html("#ffb02e"), 30, 380.0, 6.0, 0.6)
+				vfx.ring(target_node.center_global(),
+					Color.html("#ffd23f"), 120.0, 7.0, 0.5)
+				vfx.float_text(target_node.center_global() + Vector2(0, -70),
+					"★ FÊNIX! +%d HP" % int(event.get("amount", 0)),
+					Color.html("#ffd23f"), 30)
+				_play_sound("reviver", -4.0)
+				target_node.play_anim("idle")
+			"boss_regen":
+				vfx.float_text(target_node.center_global() + Vector2(0, -70),
+					"ABSORÇÃO +%d HP" % int(event.get("amount", 0)),
+					Color.html("#5aff8a"), 24)
+				_play_sound("heal", -10.0)
+	if played and await _wait_fx(0.55, generation):
 		_refresh_battle()
 
 
@@ -4252,7 +5817,7 @@ func _set_cinematic_ui(on: bool, duration: float = 0.28) -> void:
 			var is_top: bool = String(bar.get_meta("edge")) == "top"
 			bar.size = Vector2(view.x, bar.size.y)
 			bar.position = Vector2(0, 0 if is_top else view.y - bar.size.y)
-			var tw: Tween = create_tween()
+			var tw: Tween = bar.create_tween()
 			tw.tween_property(bar, "size:y", bar_h, duration) \
 				.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 			if not is_top:
@@ -4294,8 +5859,10 @@ func _set_cinematic_ui(on: bool, duration: float = 0.28) -> void:
 ## Dash com motion trail: enquanto o corpo se move, solta afterimages do
 ## frame atual + rastro de energia. Retorna false se a batalha foi
 ## cancelada (fugir/nova batalha) no meio do caminho.
-func _dash_trail(actor_node: Control, color: Color, element: String,
+func _dash_trail(actor_node: Variant, color: Color, element: String,
 		duration: float, generation: int) -> bool:
+	if actor_node == null or not is_instance_valid(actor_node):
+		return false
 	var steps: int = maxi(2, int(duration / 0.045))
 	var last_feet: Vector2 = actor_node.feet_global()
 	for i in steps:
@@ -4394,10 +5961,12 @@ func _play_events_fx(events: Array, kind: String, generation: int,
 			while vfx.cutin_active():
 				if not await _wait_fx(0.05, generation):
 					vfx.skip_cutin()
-					actor_node.set_body_visible(true)
+					if is_instance_valid(actor_node):
+						actor_node.set_body_visible(true)
 					_camera_reset(0.1)
 					return
-			actor_node.set_body_visible(true)
+			if is_instance_valid(actor_node):
+				actor_node.set_body_visible(true)
 		elif kind == "special":
 			_play_hero_skill(hero_id, "special")
 		# --- Preparacao: agacha, aura sobe, anel nos pes.
@@ -4504,30 +6073,47 @@ func _play_events_fx(events: Array, kind: String, generation: int,
 			tag = "CRÍTICO!"
 			tag_color = Color.html("#ffd23f")
 		elif mult_fx > 1.0:
-			tag = "FRAQUEZA x2"
+			tag = "FRAQUEZA %s" % GameData.element_mult_label(mult_fx)
 			tag_color = Color.html("#ffb02e")
 		elif mult_fx < 1.0:
-			tag = "RESISTÊNCIA x0,5"
+			tag = "RESISTÊNCIA %s" % GameData.element_mult_label(mult_fx)
 			tag_color = Color(0.75, 0.82, 0.95)
 		if kind == "basic":
 			vfx.basic_signature(hero_id,
 				target_node.center_global() + Vector2(0, -8), direction)
+			vfx.damage_number(target_node.center_global() + Vector2(0, -26),
+				int(event["amount"]), bool(event["crit"]), tag, tag_color)
+			vfx.shake(4.0 + (4.0 if bool(event["crit"]) else 0.0))
+			vfx.hit_stop(0.045 + (0.03 if bool(event["crit"]) else 0.0))
 		else:
-			vfx.burst(target_node.center_global(), color,
-				14 + 6 * power, 320.0, 5.5, 0.5)
-			vfx.ring(target_node.center_global(), color,
-				84.0 + 22.0 * float(power), 6.0, 0.4)
-		vfx.damage_number(target_node.center_global() + Vector2(0, -26),
-			int(event["amount"]), bool(event["crit"]), tag, tag_color)
-		vfx.shake(4.0 + 4.0 * float(power - 1) + (4.0 if bool(event["crit"]) else 0.0))
-		vfx.hit_stop(0.045 + 0.03 * float(power - 1)
-			+ (0.03 if bool(event["crit"]) else 0.0))
-		# Som sincronizado no frame de impacto (pool limita empilhamento).
-		_play_sound("explosion" if kind == "ultimate" else "impact",
-			-2.0 if kind == "ultimate" else -4.0)
+			# Impacto elemental da frente VFX (v1.9): numero/shake/
+			# hit-stop dentro da chamada, forma por elemento.
+			vfx.impact_elemental(target_node.center_global(),
+				target_node.feet_global(), color, power,
+				int(event["amount"]), bool(event["crit"]), element,
+				direction, tag, tag_color)
+		# Som por peso/elemento no frame de impacto (frente audio).
+		var impact_key: String = "impact_medio"
+		if kind == "ultimate" or bool(event["crit"]):
+			impact_key = "impact_pesado"
+		elif kind == "basic":
+			impact_key = "impact_leve"
+		elif mult_fx > 1.0:
+			impact_key = "impact_" + element
+		_play_sound(impact_key, -4.0)
+		if mult_fx > 1.0:
+			_play_sound("fraqueza", -6.0)
+		elif mult_fx < 1.0:
+			_play_sound("resistencia", -6.0)
+		if int(event.get("absorbed", 0)) > 0:
+			_play_sound("escudo_hit", -6.0)
 		_play_sound("hurt", -8.0)
 		if bool(event["crit"]):
 			_play_sound("crit", -4.0)
+		if int(event.get("target_energy_gain", 0)) > 0:
+			vfx.float_text(target_node.center_global() + Vector2(0, 44),
+				"+%d energia" % int(event["target_energy_gain"]),
+				Color.html("#7fd4ff"), 22)
 		if int(event.get("absorbed", 0)) > 0:
 			vfx.float_text(target_node.center_global() + Vector2(0, 18),
 				"ESCUDO -%d" % int(event["absorbed"]),
@@ -4580,26 +6166,51 @@ func _play_events_fx(events: Array, kind: String, generation: int,
 			"combo_milestone":
 				var view_c: Vector2 = get_viewport_rect().size
 				var break_pos: Vector2 = Vector2(view_c.x * 0.5, view_c.y - 250.0)
-				vfx.float_text(break_pos, "BREAK! x%d" % int(event["count"]),
-					Color.html("#ff2e3e") if String(event["team"]) == "player"
-					else Color.html("#ff8a8a"), 46)
+				vfx.combo_fx(break_pos, int(event["count"]), true, false)
 				vfx.flash(UiKit.GOLD, 0.16, true)
-				_play_sound("break", -4.0)
+				var combo_count: int = int(event["count"])
+				_play_sound("combo_10" if combo_count <= 10 else (
+					"combo_20" if combo_count <= 20 else "combo_30"), -4.0)
 				if not await _wait_fx(0.30, generation):
 					_abort_choreography(actor_node)
 					return
 			"advantage":
-				var view_a: Vector2 = get_viewport_rect().size
-				vfx.float_text(Vector2(view_a.x * 0.5, view_a.y - 300.0),
-					"VANTAGEM! +%d energia" % int(event["energy_gain"]),
-					UiKit.GOLD, 34)
-				_play_sound("crit", -10.0)
+				# Rodada 4: VANTAGEM no ator (era no centro da tela,
+				# sobre o floater +energia e o QUEBROU do combo).
+				var adv_pos: Vector2 = Vector2(
+					get_viewport_rect().size.x * 0.5,
+					get_viewport_rect().size.y - 340.0)
+				var adv_node: Control = card_nodes.get(
+					String(event.get("actor_uid", "")))
+				if adv_node != null and is_instance_valid(adv_node):
+					adv_pos = adv_node.center_global() + Vector2(0, -96)
+				vfx.advantage_fx(adv_pos, element, int(event["energy_gain"]))
+				_play_sound("fraqueza", -8.0)
+			"adaptation":
+				var adapt_node: Control = card_nodes.get(
+					String(event.get("target_uid", "")))
+				if adapt_node != null and is_instance_valid(adapt_node):
+					vfx.float_text(adapt_node.center_global() + Vector2(0, -72),
+						"ADAPTAÇÃO +%d%% ATK" % int(event["atk_percent"]),
+						Color.html("#ffb02e"), 22)
+				_play_sound("buff", -8.0)
 			"duo":
-				var view_d: Vector2 = get_viewport_rect().size
-				vfx.float_text(Vector2(view_d.x * 0.5, view_d.y - 300.0),
-					"TÉCNICA EM DUPLA! %s + %s" % [String(event["actor_name"]),
-						String(event["partner_name"])],
-					Color.html("#5ee7ff"), 36)
+				var partner_node: Control = card_nodes.get(
+					String(event.get("partner_uid", "")))
+				var duo_text: String = "TÉCNICA EM DUPLA! %s + %s" % [
+					String(event["actor_name"]), String(event["partner_name"])]
+				if partner_node != null and is_instance_valid(partner_node) \
+						and is_instance_valid(actor_node):
+					vfx.duo_fx(actor_node.feet_global(),
+						partner_node.feet_global(), color,
+						HeroSprites.energy_color(String(
+							battle.get_combatant(String(
+								event.get("partner_uid", ""))).get("hero_id", ""))),
+						duo_text)
+				else:
+					vfx.mechanic_fx(event,
+						Vector2(get_viewport_rect().size.x * 0.5,
+							get_viewport_rect().size.y - 300.0), color)
 				vfx.flash(Color.html("#5ee7ff"), 0.14, true)
 				_play_sound("buff", -6.0)
 				if not await _wait_fx(0.30, generation):
@@ -4608,9 +6219,7 @@ func _play_events_fx(events: Array, kind: String, generation: int,
 			"combo_broken":
 				var view_b: Vector2 = get_viewport_rect().size
 				var broken_pos: Vector2 = Vector2(view_b.x * 0.5, view_b.y - 250.0)
-				vfx.float_text(broken_pos,
-					"QUEBROU! x%d" % int(event["lost"]),
-					Color.html("#ff5a5a"), 36)
+				vfx.combo_fx(broken_pos, int(event["lost"]), false, true)
 				_update_combo_hud(false)
 				if not await _wait_fx(0.26, generation):
 					_abort_choreography(actor_node)
@@ -4623,9 +6232,24 @@ func _play_events_fx(events: Array, kind: String, generation: int,
 	for event in phase_events:
 		var boss_node: Control = card_nodes.get(String(event["target_uid"]))
 		if boss_node != null and is_instance_valid(boss_node):
+			var phase: int = int(event.get("phase", 2))
 			vfx.boss_phase_fx(boss_node.center_global(),
 				HeroSprites.energy_color(String(battle.get_combatant(
 					String(event["target_uid"])).get("hero_id", ""))))
+			var trait_name: String = ""
+			for trait_def in GameData.BOSS_TRAITS.values():
+				if String(trait_def.get("id", "")) == String(event.get("trait", "")):
+					trait_name = String(trait_def.get("name", ""))
+			vfx.float_text(boss_node.center_global() + Vector2(0, -110),
+				"FÚRIA FINAL!" if phase >= 3 else (
+					"FASE 2 — " + trait_name.to_upper() if trait_name != ""
+					else "FASE 2!"),
+				Color.html("#ff4a4a") if phase >= 3 else Color.html("#ffd23f"),
+				36 if phase >= 3 else 30)
+			if phase >= 3:
+				vfx.shake(12.0)
+				vfx.flash(Color.html("#ff2e3e"), 0.24, true)
+			_play_sound("sino_chefao", -4.0)
 			_play_sound("explosion", -6.0)
 			boss_node.play_anim("special", _battle_speed())
 	if not phase_events.is_empty():
@@ -4654,7 +6278,8 @@ func _play_events_fx(events: Array, kind: String, generation: int,
 		if String(event.get("type", "")) == "status_applied":
 			applied_events.append(event)
 		elif String(event.get("type", "")) in ["status_tick", "stunned",
-				"status_resisted", "status_expired"]:
+				"status_resisted", "status_expired",
+				"fenix_revive", "boss_regen"]:
 			turn_start_events.append(event)
 	await _play_status_events(applied_events, generation)
 	_refresh_battle()
@@ -4663,7 +6288,10 @@ func _play_events_fx(events: Array, kind: String, generation: int,
 
 ## Cancelamento/interrupcao no meio da coreografia: corpo volta na hora,
 ## camera reseta e o relogio do jogo nunca fica preso no hit-stop.
-func _abort_choreography(actor_node: Control) -> void:
+# Parametro SEM tipo de proposito (Rodada 2): sair da batalha no meio
+# da animacao libera o ator antes da chamada; tipado como Control, a
+# conversao falhava com SCRIPT ERROR e o is_instance_valid nem rodava.
+func _abort_choreography(actor_node: Variant) -> void:
 	Engine.time_scale = 1.0
 	_camera_reset(0.12)
 	if actor_node != null and is_instance_valid(actor_node):
@@ -4706,6 +6334,14 @@ func _finish_battle() -> void:
 				var cleared: Dictionary = _cleared()
 				cleared[node_id] = true
 				save.data["cleared_nodes"] = cleared
+				var fusion: int = int(battle_context.get("fusion_points", 0))
+				if fusion > 0:
+					var frags: Dictionary = (save.data["fragments"] as Dictionary).duplicate()
+					for hero_id in _battle_team_ids():
+						frags[String(hero_id)] = int(frags.get(
+							String(hero_id), 0)) + fusion
+					save.data["fragments"] = frags
+					_last_rewards["fragments_per_hero"] = fusion
 				var next_id: String = GameData.next_node_id(node_id)
 				if next_id != "":
 					_last_rewards["unlocked"] = String(GameData.chapter_node(next_id)["name"])
@@ -4741,6 +6377,11 @@ func _finish_battle() -> void:
 				save.data["tower_best"] = floor_number
 			save.data["tower_floor"] = floor_number + 1
 			_last_rewards["unlocked"] = "Andar %d da Torre" % (floor_number + 1)
+		elif mode == "survival":
+			var wave: int = int(battle_context.get("wave", 1))
+			if wave > int(save.data.get("survival_best", 0)):
+				save.data["survival_best"] = wave
+			_last_rewards["unlocked"] = "Onda %d liberada (cura de 25%%)" % (wave + 1)
 		_last_rewards["crystals"] = crystals
 		save.data["crystals"] = int(save.data["crystals"]) + crystals
 		var xp_result: Dictionary = _grant_xp(_battle_team_ids(),
@@ -4750,12 +6391,30 @@ func _finish_battle() -> void:
 		_last_rewards["objective_xp"] = objective_xp
 	else:
 		save.data["losses"] = int(save.data["losses"]) + 1
+		if String(battle_context.get("mode", "")) == "survival":
+			var survived: int = int(battle_context.get("wave", 1)) - 1
+			if survived > int(save.data.get("survival_best", 0)):
+				save.data["survival_best"] = survived
+			_last_rewards["unlocked"] = "Sobreviveu %d onda%s (recorde %d)" % [
+				survived, "" if survived == 1 else "s",
+				int(save.data.get("survival_best", 0))]
 		var defeat_xp: int = maxi(1, int(round(
 			float(battle_context.get("xp", GameData.QUICK_BATTLE_XP))
 			* GameData.DEFEAT_XP_FACTOR)))
 		var xp_result2: Dictionary = _grant_xp(_battle_team_ids(), defeat_xp, 0)
 		_last_rewards["xp_lines"] = xp_result2["lines"]
 		_last_rewards["level_ups"] = int(xp_result2["level_ups"])
+	if won and EXPANSION_UI_ENABLED:
+		var relics_now: Array = GameData.relics_unlocked(_cleared(),
+			int(save.data["tower_best"]))
+		var new_relics: Array = []
+		for relic_id in relics_now:
+			if not _relics_before.has(String(relic_id)):
+				new_relics.append("%s %s" % [
+					String(GameData.RELICS[String(relic_id)]["icon"]),
+					String(GameData.RELICS[String(relic_id)]["name"])])
+		if not new_relics.is_empty():
+			_last_rewards["new_relics"] = new_relics
 	_persist()
 	if int(_last_rewards.get("level_ups", 0)) > 0:
 		_play_sound("levelup", -2.0)

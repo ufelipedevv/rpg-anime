@@ -140,7 +140,7 @@ func _initialize() -> void:
 	var b9: RefCounted = BattleCore.new()
 	check(b9.from_dict(data) and b9.combo_player == 0,
 		"estado v3 sem combo carrega com zero")
-	# Assinaturas tematicas: os 34 personagens (26 + 8 originais v1.4) tem especial/ultimate
+	# Assinaturas tematicas: os 154 personagens tem especial/ultimate
 	# proprios (estilo ou cor distintos) e modo valido.
 	var seen: Dictionary = {}
 	var all_signed: bool = true
@@ -152,8 +152,8 @@ func _initialize() -> void:
 		seen[key] = true
 		if String(sig["mode_ultimate"]) not in ["ranged", "melee"]:
 			all_signed = false
-	check(all_signed and GameData.HEROES.size() == 33,
-		"os 34 personagens tem assinatura tematica")
+	check(all_signed and GameData.HEROES.size() == 154,
+		"os 154 personagens tem assinatura tematica")
 	check(seen.size() >= 22,
 		"ultimates distintas por estilo/cor (%d combinacoes)" % seen.size())
 	print("RESULTADO COMBO: %d passaram, %d falharam" % [passed, failed])

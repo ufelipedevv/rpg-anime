@@ -1,23 +1,44 @@
 extends Control
 ## VFX exagerado estilo anime com orcamento de performance (moto g05):
-## - Pooling de verdade: particulas/aneis/raios/projeteis sao dados em arrays
-##   com TETO (MAX_PARTICLES etc.), numeros de dano sao Labels reutilizados.
+## - Pooling de verdade: particulas/aneis/raios/projeteis/formas sao dados
+##   em arrays com TETO (MAX_*), numeros de dano sao Labels reutilizados.
 ##   Nada de instanciar/liberar centenas de nos por segundo.
 ## - Efeito mora nesta camada visual separada: nunca mexe em posicao, turno
-##   ou regra de batalha. A tela pede o efeito e segue o fluxo.
+##   ou regra de batalha. A tela pede o efeito e segue o fluxo. O dano
+##   continua aplicado pelo nucleo no frame de impacto (main.gd); aqui so
+##   a apresentacao sincroniza com esse frame.
 ## - Acessibilidade: reduce_fx corta shake/flash/particulas (toggle no hub).
 ##   Flash forte no maximo ~3x/s (limite de fotossensibilidade).
 ## VFX foi isentado de aprovacao previa pelo Felipe (26/12/2026).
+##
+## v1.9 (expansao, frente BATALHA/VFX): identidade propria das ultimates
+## dos 8 novos (antes reusavam estilos de outros personagens), impacto
+## elemental legivel (um numero por alvo, placa pixel atras, tag menor
+## que o numero, sem sobreposicao), formas de particula por elemento e
+## API de apresentacao de mecanicas (mechanic_fx e amigos) para a frente
+## de conteudo ligar eventos novos sem tocar nesta camada. Ganchos
+## precisos p/ main.gd em ~/workspace/jogo-profissional/v1.9/NOTAS-VFX.md.
 
 const ShadowFighter = preload("res://src/ui/shadow_fighter.gd")
 const PixelFont = preload("res://src/ui/pixel_font_data.gd")
 const PixelKit = preload("res://src/ui/pixel_kit.gd")
+const GameData = preload("res://src/data/game_data.gd")
 
 const MAX_PARTICLES: int = 220
 const MAX_PARTICLES_REDUCED: int = 80
 const MAX_RINGS: int = 24
 const MAX_BEAMS: int = 12
+const MAX_SHAPES: int = 28
+const MAX_SLASHES: int = 18
+const MAX_SHOCKWAVES: int = 10
+const MAX_PROJECTILES: int = 12
+const MAX_AFTERIMAGES: int = 12
 const DAMAGE_LABEL_POOL: int = 14
+## Cor canonica de cada elemento (mesma de GameData.ELEMENTS).
+const ELEMENT_COLORS: Dictionary = {
+	"fogo": "#ff5a2e", "vento": "#3ddc97",
+	"terra": "#c98a4b", "agua": "#2e9bff",
+}
 
 var reduce_fx: bool = false # legado: reduz tudo de uma vez
 var reduce_shake: bool = false
@@ -46,6 +67,10 @@ var _cutin_dim: ColorRect
 var _cutin_sprite: AnimatedSprite2D
 var _cutin_shadow: Control = null
 var _cutin_band: ColorRect
+var _cutin_band_line: ColorRect
+var _cutin_plate: ColorRect
+var _cutin_bar_top: ColorRect
+var _cutin_bar_bottom: ColorRect
 var _cutin_title: Label
 var _cutin_subtitle: Label
 var _cutin_hint: Label
@@ -62,13 +87,26 @@ func _ready() -> void:
 		label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
 		label.add_theme_constant_override("outline_size", 8)
-		# Tag + numero em duas linhas sem sobrepor (reauditoria v1.6).
-		label.add_theme_constant_override("line_spacing", 8)
 		if PixelFont.display() != null:
 			label.add_theme_font_override("font", PixelFont.display())
 		add_child(label)
-		_damage_labels.append({"label": label, "pos": Vector2.ZERO,
-			"vel": Vector2.ZERO, "life": 0.0, "max_life": 1.0})
+		# Tag (CRITICO/FRAQUEZA/...) em label proprio MENOR que o numero
+		# (v1.9): antes os dois dividiam o mesmo tamanho e a tag gritava
+		# mais que o dano. Fonte pixel so em multiplos de 8.
+		var tag_label: Label = Label.new()
+		tag_label.visible = false
+		tag_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		tag_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		tag_label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
+		tag_label.add_theme_constant_override("outline_size", 6)
+		tag_label.add_theme_font_size_override("font_size", 16)
+		if PixelFont.display() != null:
+			tag_label.add_theme_font_override("font", PixelFont.display())
+		add_child(tag_label)
+		_damage_labels.append({"label": label, "tag_label": tag_label,
+			"pos": Vector2.ZERO, "vel": Vector2.ZERO,
+			"life": 0.0, "max_life": 1.0, "kind": "float",
+			"accent": Color.WHITE, "plate": false})
 	_build_cutin()
 
 
@@ -80,10 +118,60 @@ func _particle_cap() -> int:
 	return MAX_PARTICLES_REDUCED if (reduce_fx or reduce_particles) else MAX_PARTICLES
 
 
+## Modo reduzido emite metade (nao so baixa o teto): menos desenho por
+## frame no moto g05, mesma silhueta do efeito.
+func _emit_count(count: int) -> int:
+	return maxi(1, count / 2) if (reduce_fx or reduce_particles) else count
+
+
+static func element_color(element: String) -> Color:
+	return Color.html(String(ELEMENT_COLORS.get(element, "#e8e8f2")))
+
+
+## Forma de particula por elemento: 4=chama, 5=chevron de vento,
+## 6=losango de pedra/cristal, 3=gota, 7=raio, 0=bloco pixel.
+static func element_shape(element: String) -> int:
+	match element:
+		"fogo":
+			return 4
+		"vento":
+			return 5
+		"terra":
+			return 6
+		"agua":
+			return 3
+		_:
+			return 0
+
+
+func _emit(pos: Vector2, vel: Vector2, life: float, size: float,
+		color: Color, gravity: float, shape: int) -> bool:
+	if _particles.size() >= _particle_cap():
+		return false
+	_particles.append({"pos": pos, "vel": vel, "life": life,
+		"max_life": life, "size": size, "color": color,
+		"gravity": gravity, "shape": shape})
+	return true
+
+
+## Contadores vivos p/ teste/orcamento de performance (moto g05).
+func stats() -> Dictionary:
+	var labels_alive: int = 0
+	for entry in _damage_labels:
+		if float(entry["life"]) > 0.0:
+			labels_alive += 1
+	return {"particles": _particles.size(), "rings": _rings.size(),
+		"beams": _beams.size(), "shapes": _shapes.size(),
+		"slashes": _slashes.size(), "shockwaves": _shockwaves.size(),
+		"projectiles": _projectiles.size(),
+		"afterimages": _afterimages.size(), "labels": labels_alive,
+		"particle_cap": _particle_cap()}
+
+
 # ------------------------------------------------------------------ emissores
 func burst(pos: Vector2, color: Color, count: int, speed: float = 260.0,
 		size: float = 5.0, life: float = 0.5, gravity: float = 500.0) -> void:
-	for i in count:
+	for i in _emit_count(count):
 		if _particles.size() >= _particle_cap():
 			return
 		var angle: float = _rng.randf_range(0.0, TAU)
@@ -94,7 +182,7 @@ func burst(pos: Vector2, color: Color, count: int, speed: float = 260.0,
 
 
 func sparks(pos: Vector2, color: Color, count: int, speed: float = 520.0) -> void:
-	for i in count:
+	for i in _emit_count(count):
 		if _particles.size() >= _particle_cap():
 			return
 		var angle: float = _rng.randf_range(0.0, TAU)
@@ -113,7 +201,7 @@ func ring(pos: Vector2, color: Color, max_radius: float = 90.0,
 
 
 func aura_burst(pos: Vector2, color: Color, count: int = 26) -> void:
-	for i in count:
+	for i in _emit_count(count):
 		if _particles.size() >= _particle_cap():
 			return
 		var offset: Vector2 = Vector2(_rng.randf_range(-46.0, 46.0), _rng.randf_range(-10.0, 6.0))
@@ -137,6 +225,8 @@ func beam(from_pos: Vector2, to_pos: Vector2, color: Color,
 
 func projectile(from_pos: Vector2, to_pos: Vector2, color: Color,
 		duration: float = 0.32, element: String = "energia") -> void:
+	if _projectiles.size() >= MAX_PROJECTILES:
+		_projectiles.pop_front()
 	_projectiles.append({"from": from_pos, "to": to_pos, "color": color,
 		"t": 0.0, "duration": maxf(duration, 0.05), "element": element})
 
@@ -147,6 +237,8 @@ func projectile(from_pos: Vector2, to_pos: Vector2, color: Color,
 func slash(pos: Vector2, direction: float, color: Color, power: int = 1,
 		element: String = "fisico") -> void:
 	var count: int = 3 if element == "vento" else (2 if power >= 2 else 1)
+	while _slashes.size() + count > MAX_SLASHES:
+		_slashes.pop_front()
 	for i in count:
 		_slashes.append({"pos": pos + Vector2(0, float(i - 1) * 26.0),
 			"dir": direction, "color": color, "t": 0.0,
@@ -158,6 +250,8 @@ func slash(pos: Vector2, direction: float, color: Color, power: int = 1,
 ## Onda de choque achatada no chao (terra/impacto pesado/ultimate).
 func shockwave(pos: Vector2, color: Color, max_radius: float = 170.0,
 		width: float = 9.0, life: float = 0.45) -> void:
+	while _shockwaves.size() >= MAX_SHOCKWAVES:
+		_shockwaves.pop_front()
 	_shockwaves.append({"pos": pos, "radius": 16.0, "max_radius": max_radius,
 		"width": width, "life": life, "max_life": life, "color": color})
 	# Poeira/terra levantando nas bordas da onda.
@@ -194,8 +288,8 @@ func explosion(pos: Vector2, color: Color, power: int = 2) -> void:
 ## da linha, forma conforme o elemento.
 func energy_trail(from_pos: Vector2, to_pos: Vector2, color: Color,
 		element: String = "energia", count: int = 14) -> void:
-	var shape: int = 3 if element == "agua" else (2 if element == "terra" else 0)
-	for i in count:
+	var shape: int = element_shape(element)
+	for i in _emit_count(count):
 		if _particles.size() >= _particle_cap():
 			return
 		var t: float = float(i) / float(maxi(1, count - 1))
@@ -223,7 +317,7 @@ func afterimage(texture: Texture2D, pos: Vector2, draw_scale: float,
 			entry["max_life"] = 0.28
 			break
 	if node == null:
-		if _afterimages.size() >= 14:
+		if _afterimages.size() >= MAX_AFTERIMAGES:
 			return
 		node = Sprite2D.new()
 		node.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
@@ -240,34 +334,92 @@ func afterimage(texture: Texture2D, pos: Vector2, draw_scale: float,
 	node.visible = true
 
 
-func damage_number(pos: Vector2, amount: int, crit: bool,
-		tag: String = "", tag_color: Color = Color.WHITE) -> void:
-	var slot: Dictionary = {}
+## Pega um slot de texto flutuante. Prioridade (v1.9): slot livre ->
+## texto comum mais velho -> dano mais velho. Texto comum (ESCUDO,
+## status, tecnica) NUNCA rouba um numero de dano recem-nascido, que
+## era o bug de legibilidade: o dano sumia no frame em que nascia.
+func _acquire_label(kind: String) -> Dictionary:
 	for entry in _damage_labels:
 		if float(entry["life"]) <= 0.0:
-			slot = entry
+			entry["kind"] = kind
+			return entry
+	var oldest: Dictionary = {}
+	var oldest_frac: float = 2.0
+	for pass_kind in ["float", "damage"]:
+		for entry in _damage_labels:
+			if String(entry.get("kind", "float")) != pass_kind:
+				continue
+			var frac: float = float(entry["life"]) / maxf(float(entry["max_life"]), 0.01)
+			if frac < oldest_frac:
+				oldest_frac = frac
+				oldest = entry
+		if not oldest.is_empty():
 			break
-	if slot.is_empty():
-		slot = _damage_labels[0]
+	if oldest.is_empty():
+		oldest = _damage_labels[0]
+	oldest["kind"] = kind
+	return oldest
+
+
+## Desloca o numero novo p/ cima se ja houver dano vivo no mesmo alvo:
+## um numero legivel por vez, sem dois numeros um sobre o outro.
+func _stack_offset(pos: Vector2) -> float:
+	var lift: float = 0.0
+	for entry in _damage_labels:
+		if float(entry["life"]) <= 0.0 or String(entry.get("kind", "")) != "damage":
+			continue
+		var other: Vector2 = entry["pos"]
+		if absf(other.x - pos.x) < 96.0 and absf(other.y - pos.y) < 120.0:
+			lift = maxf(lift, 52.0)
+	return lift
+
+
+## Numero de dano: placa pixel escura atras (legivel sobre qualquer
+## cenario/VFX), tag pequena acima, numero grande, pop curto que
+## assenta, subida lenta no apice e clamp nas bordas da tela.
+func damage_number(pos: Vector2, amount: int, crit: bool,
+		tag: String = "", tag_color: Color = Color.WHITE) -> void:
+	var slot: Dictionary = _acquire_label("damage")
 	var label: Label = slot["label"]
-	# Pop-up neo-fantasy: CRITICO/FRAQUEZA/RESISTENCIA sobre o numero.
-	label.text = (tag + "\n" if tag != "" else "") \
-		+ (("%d!" % amount) if crit else str(amount))
+	var tag_label: Label = slot["tag_label"]
+	label.text = ("%d!" % amount) if crit else str(amount)
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	label.add_theme_font_size_override("font_size",
-		32 if crit else (24 if tag != "" else 26))
+	label.add_theme_font_size_override("font_size", 32 if crit else 24)
+	var accent: Color = Color.html("#ffd23f") if crit else \
+		(tag_color if tag != "" else Color(1, 1, 1))
 	label.add_theme_color_override("font_color",
-		Color.html("#ffd23f") if crit else (tag_color if tag != "" else Color(1, 1, 1)))
-	slot["pos"] = pos + Vector2(_rng.randf_range(-14.0, 14.0), -10.0)
+		Color.html("#ffd23f") if crit else Color(1, 1, 1))
+	tag_label.text = tag
+	tag_label.add_theme_color_override("font_color", accent)
+	tag_label.visible = tag != ""
+	slot["accent"] = accent
+	slot["plate"] = true
+	slot["pos"] = pos + Vector2(_rng.randf_range(-10.0, 10.0),
+		-14.0 - _stack_offset(pos))
 	# Posiciona ja no spawn: sem isso o label aparece 1 frame no canto (0,0).
 	label.size = label.get_minimum_size()
+	tag_label.size = tag_label.get_minimum_size()
 	label.position = (slot["pos"] as Vector2) - label.size * 0.5
+	_clamp_label_x(label)
+	tag_label.position = Vector2(label.position.x + label.size.x * 0.5
+		- tag_label.size.x * 0.5, label.position.y - tag_label.size.y - 2.0)
+	_clamp_label_x(tag_label)
 	label.visible = true
-	slot["vel"] = Vector2(_rng.randf_range(-30.0, 30.0), -150.0)
-	slot["life"] = 0.85
-	slot["max_life"] = 0.85
+	slot["vel"] = Vector2(_rng.randf_range(-22.0, 22.0), -128.0)
+	slot["life"] = 0.98 if crit else 0.85
+	slot["max_life"] = slot["life"]
 	label.pivot_offset = label.size * 0.5
-	label.scale = Vector2.ONE * (1.25 if crit else 1.0)
+	label.scale = Vector2.ONE
+	label.modulate.a = 1.0
+	tag_label.modulate.a = 1.0
+	queue_redraw()
+
+
+func _clamp_label_x(label: Label) -> void:
+	var view_w: float = get_viewport_rect().size.x
+	if view_w > 0.0:
+		label.position.x = clampf(label.position.x, 8.0,
+			maxf(8.0, view_w - label.size.x - 8.0))
 
 
 func flash(color: Color, alpha: float, strong: bool = false) -> void:
@@ -277,88 +429,116 @@ func flash(color: Color, alpha: float, strong: bool = false) -> void:
 			return
 		_last_strong_flash_msec = now
 	_flash_color = color
-	_flash_alpha = maxf(_flash_alpha, alpha * (0.35 if (reduce_fx or reduce_flash) else 1.0))
+	_flash_alpha = minf(0.34, maxf(_flash_alpha,
+		alpha * (0.35 if (reduce_fx or reduce_flash) else 1.0)))
 
 
 func shake(amount: float) -> void:
-	_shake_amount = maxf(_shake_amount, amount * (0.25 if (reduce_fx or reduce_shake) else 1.0))
+	_shake_amount = minf(14.0, maxf(_shake_amount,
+		amount * (0.25 if (reduce_fx or reduce_shake) else 1.0)))
 
 
 func hit_stop(seconds: float) -> void:
-	var real_seconds: float = seconds * (0.5 if (reduce_fx or reduce_shake) else 1.0)
+	var real_seconds: float = minf(seconds, 0.12) \
+		* (0.5 if (reduce_fx or reduce_shake) else 1.0)
 	Engine.time_scale = 0.05
 	_hitstop_until_msec = Time.get_ticks_msec() + int(real_seconds * 1000.0)
 
 
-## Impacto completo: faisca + anel + flash + numero + shake + hit-stop.
-## power: 1 basico, 2 especial, 3 ultimate.
+## Estrela de impacto pixel: cruz/X curto que marca ONDE o golpe
+## pegou (leitura instantanea) sem esconder o sprite atras de fumaca.
+func impact_star(pos: Vector2, color: Color, power: int = 1,
+		direction: float = 1.0) -> void:
+	_add_shape("impact_star", pos, pos, direction, color,
+		Color(1, 1, 1), 0.26, 0.8 + 0.35 * float(power - 1))
+
+
+## Impacto completo: estrela + faisca + anel + flash + numero + shake
+## + hit-stop, tudo proporcional ao power (1 basico, 2 especial,
+## 3 ultimate) e sem poluir: o numero e o protagonista.
 func impact(pos: Vector2, color: Color, power: int, amount: int, crit: bool) -> void:
 	var scale_factor: float = 1.0 + 0.55 * float(power - 1)
-	burst(pos, color, int(16 * scale_factor), 300.0 * scale_factor, 5.5, 0.5)
-	burst(pos, Color(1, 1, 1), int(8 * scale_factor), 200.0, 4.0, 0.35, 200.0)
-	sparks(pos, color, int(10 * scale_factor), 560.0 * scale_factor)
-	ring(pos, color, 80.0 * scale_factor, 6.0 + 2.0 * float(power), 0.38)
+	impact_star(pos, color, power)
+	burst(pos, color, int(12 * scale_factor), 300.0 * scale_factor, 5.5, 0.45)
+	sparks(pos, color, int(8 * scale_factor), 560.0 * scale_factor)
+	ring(pos, color, 76.0 * scale_factor, 6.0 + 2.0 * float(power), 0.36)
 	if power >= 2:
-		ring(pos, Color(1, 1, 1, 0.8), 55.0 * scale_factor, 4.0, 0.3)
+		ring(pos, Color(1, 1, 1, 0.8), 50.0 * scale_factor, 4.0, 0.28)
 	damage_number(pos, amount, crit)
-	flash(Color(1, 1, 1), 0.10 + 0.11 * float(power - 1), power >= 3)
-	shake(4.0 + 5.0 * float(power - 1) + (4.0 if crit else 0.0))
-	hit_stop(0.045 + 0.03 * float(power - 1) + (0.03 if crit else 0.0))
+	flash(Color(1, 1, 1), 0.08 + 0.09 * float(power - 1), power >= 3)
+	shake(3.5 + 4.5 * float(power - 1) + (3.5 if crit else 0.0))
+	hit_stop(0.04 + 0.025 * float(power - 1) + (0.025 if crit else 0.0))
 
 
-## Impacto com identidade por elemento (v1.1) -- nada de efeito generico:
-## fisico=slash pesado, fogo=explosao/chamas, vento=cortes horizontais,
-## terra=pedras+shockwave no chao, agua=gotas+anel, energia=raio/nucleo.
+## Impacto com identidade por elemento -- nada de efeito generico:
+## fogo=chamas/explosao, vento=cortes+chevrons, terra=pedras+onda no
+## chao, agua=gotas+aneis. Um numero por alvo (tag opcional entra no
+## mesmo numero). E o gancho que main.gd deve chamar no frame de
+## impacto (ver NOTAS-VFX.md); basic_signature/unleash ja carregam o
+## elemento mesmo sem esse gancho.
 func impact_elemental(pos: Vector2, feet_pos: Vector2, color: Color,
 		power: int, amount: int, crit: bool, element: String,
-		direction: float) -> void:
+		direction: float, tag: String = "",
+		tag_color: Color = Color.WHITE) -> void:
+	var elem_color: Color = element_color(element)
+	impact_star(pos, elem_color, power, direction)
+	if power >= 2:
+		# Nucleo elemental solido no ponto do golpe (Rodada 1: impacto
+		# era so anel pontilhado de mira; fogo ganha o SOL, agua a
+		# esfera, terra o cristal, vento a rajada em chevrons).
+		_add_shape("impact_core_" + element, pos, pos, direction,
+			elem_color, Color(1, 1, 1), 0.42,
+			0.85 + 0.45 * float(power - 2))
 	match element:
 		"fogo":
 			explosion(pos, Color.html("#ff5a2e"), power)
-			aura_burst(feet_pos, Color.html("#ff6a2e"), 16 + 8 * power)
+			for i in _emit_count(10 + 5 * power): # chamas subindo do alvo
+				_emit(pos + Vector2(_rng.randf_range(-38.0, 38.0),
+						_rng.randf_range(-6.0, 30.0)),
+					Vector2(_rng.randf_range(-36.0, 36.0),
+						_rng.randf_range(-260.0, -140.0)),
+					_rng.randf_range(0.35, 0.6), _rng.randf_range(5.0, 9.0),
+					Color.html("#ffb02e") if i % 3 else Color.html("#ff5a2e"),
+					-220.0, 4)
 			slash(pos, direction, Color.html("#ffb02e"), power, "fogo")
 		"vento":
 			slash(pos, direction, Color.html("#3ddc97"), power, "vento")
-			sparks(pos, Color(1, 1, 1), 8 + 5 * power, 640.0)
+			sparks(pos, Color(1, 1, 1), 6 + 4 * power, 640.0)
 			energy_trail(pos + Vector2(-direction * 150.0, 6), pos + Vector2(direction * 60.0, -6),
 				Color.html("#3ddc97"), "vento", 12)
 		"terra":
-			shockwave(feet_pos, Color.html("#c98a4b"), 130.0 + 55.0 * float(power), 10.0)
-			for i in 12 + 7 * power: # pedras voando
-				if _particles.size() >= _particle_cap():
-					break
-				_particles.append({"pos": feet_pos + Vector2(_rng.randf_range(-30.0, 30.0), -4),
-					"vel": Vector2(_rng.randf_range(-260.0, 260.0), _rng.randf_range(-430.0, -170.0)),
-					"life": 0.65, "max_life": 0.65, "size": _rng.randf_range(5.0, 11.0),
-					"color": Color.html("#c98a4b") if i % 3 else Color.html("#8a5a30"),
-					"gravity": 900.0, "shape": 2})
+			shockwave(feet_pos, Color.html("#c98a4b"), 125.0 + 50.0 * float(power), 10.0)
+			for i in _emit_count(11 + 6 * power): # pedras voando
+				_emit(feet_pos + Vector2(_rng.randf_range(-30.0, 30.0), -4),
+					Vector2(_rng.randf_range(-260.0, 260.0), _rng.randf_range(-430.0, -170.0)),
+					0.65, _rng.randf_range(5.0, 11.0),
+					Color.html("#c98a4b") if i % 3 else Color.html("#8a5a30"),
+					900.0, 6)
 			slash(pos, direction, Color.html("#e8b06a"), power, "terra")
 		"agua":
-			ring(pos, Color.html("#2e9bff"), 95.0 + 30.0 * float(power), 8.0, 0.45)
-			ring(pos, Color(1, 1, 1, 0.85), 62.0 + 20.0 * float(power), 4.0, 0.36)
-			for i in 16 + 8 * power: # gotas em arco
-				if _particles.size() >= _particle_cap():
-					break
+			ring(pos, Color.html("#2e9bff"), 92.0 + 28.0 * float(power), 8.0, 0.45)
+			ring(pos, Color(1, 1, 1, 0.85), 58.0 + 18.0 * float(power), 4.0, 0.36)
+			for i in _emit_count(14 + 7 * power): # gotas em arco
 				var ang: float = _rng.randf_range(-2.6, -0.5)
-				_particles.append({"pos": pos,
-					"vel": Vector2(cos(ang), sin(ang)) * _rng.randf_range(200.0, 430.0),
-					"life": 0.6, "max_life": 0.6, "size": _rng.randf_range(4.0, 8.0),
-					"color": Color.html("#57c8ff") if i % 3 else Color(1, 1, 1),
-					"gravity": 760.0, "shape": 3})
+				_emit(pos, Vector2(cos(ang), sin(ang)) * _rng.randf_range(200.0, 430.0),
+					0.6, _rng.randf_range(4.0, 8.0),
+					Color.html("#57c8ff") if i % 3 else Color(1, 1, 1),
+					760.0, 3)
 			slash(pos, direction, Color.html("#57c8ff"), power, "agua")
-		_: # fisico / energia: slash na cor do heroi + nucleo
+		_: # fisico/energia: slash na cor do heroi + nucleo
 			slash(pos, direction, color, power, "fisico")
-			burst(pos, color, 12 + 8 * power, 320.0, 5.5, 0.5)
-			sparks(pos, Color(1, 1, 1), 8 + 4 * power, 580.0)
+			burst(pos, color, 10 + 6 * power, 320.0, 5.5, 0.45)
+			sparks(pos, Color(1, 1, 1), 7 + 3 * power, 580.0)
 	# Base comum proporcional (numero, flash, shake, hit-stop).
-	damage_number(pos, amount, crit)
-	flash(Color(1, 1, 1), 0.08 + 0.10 * float(power - 1), power >= 3)
-	shake(4.0 + 5.0 * float(power - 1) + (4.0 if crit else 0.0))
-	hit_stop(0.045 + 0.03 * float(power - 1) + (0.03 if crit else 0.0))
+	damage_number(pos, amount, crit, tag, tag_color)
+	flash(Color(1, 1, 1), 0.07 + 0.09 * float(power - 1), power >= 3)
+	shake(3.5 + 4.5 * float(power - 1) + (3.5 if crit else 0.0))
+	hit_stop(0.04 + 0.025 * float(power - 1) + (0.025 if crit else 0.0))
 	if power >= 3:
-		shockwave(feet_pos, color, 220.0, 11.0, 0.55)
-		ring(pos, color, 150.0, 9.0, 0.5)
-
+		# Rodada 1: aneis menores e solidos -- o raio gigante antigo
+		# lia como alvo de debug cobrindo meio cenario.
+		shockwave(feet_pos, elem_color, 168.0, 11.0, 0.5)
+		ring(pos, elem_color, 104.0, 9.0, 0.48)
 
 
 # ------------------------------------------------- v1.2 VFX tematico
@@ -404,6 +584,135 @@ const SIGNATURES: Dictionary = {
 	"hero_luna": {"special": "spiral", "ultimate": "eclipse", "c1": "#9a8aff", "c2": "#e8e2ff", "mode_special": "ranged", "mode_ultimate": "ranged"},
 	"hero_renzo": {"special": "dash_slash", "ultimate": "crescent_big", "c1": "#ff6a1a", "c2": "#ffd9a8", "mode_special": "melee", "mode_ultimate": "melee"},
 	"hero_kaito": {"special": "spikes", "ultimate": "sword_beam", "c1": "#2ee6a8", "c2": "#eafff4", "mode_special": "ranged", "mode_ultimate": "ranged"},
+	# v1.9: os 8 novos ganham estilo PROPRIO (na v1.8 reusavam eclipse/
+	# blade_dance/demon_tornado/rupture/dragon/captain_slash/shuriken/
+	# stone_fist de outros personagens -- ultimate igual a de outro
+	# heroi nao tem identidade). Modos ranged/melee inalterados.
+	"hero_escanoro": {"special": "mini_sun", "ultimate": "cruel_sun", "c1": "#ff9a1f", "c2": "#ffe9a8", "mode_special": "ranged", "mode_ultimate": "ranged"},
+	"hero_sasuken": {"special": "lightning_blade", "ultimate": "spectral_armor", "c1": "#6a5cff", "c2": "#b8e6ff", "mode_special": "melee", "mode_ultimate": "melee"},
+	"hero_meliodo": {"special": "full_counter", "ultimate": "sin_fury", "c1": "#8a3ffc", "c2": "#3ddc97", "mode_special": "melee", "mode_ultimate": "ranged"},
+	"hero_aizeno": {"special": "light_prison", "ultimate": "absolute_hypnosis", "c1": "#7fd4ff", "c2": "#ffffff", "mode_special": "ranged", "mode_ultimate": "ranged"},
+	"hero_acer": {"special": "flame_columns", "ultimate": "flame_emperor", "c1": "#ff5a2e", "c2": "#ffd23f", "mode_special": "ranged", "mode_ultimate": "ranged"},
+	"hero_erzana": {"special": "requip_blades", "ultimate": "queen_armor", "c1": "#ff4a7a", "c2": "#ffd23f", "mode_special": "melee", "mode_ultimate": "melee"},
+	"hero_killuo": {"special": "lightning_rush", "ultimate": "thunder_god", "c1": "#b8e6ff", "c2": "#ffffff", "mode_special": "melee", "mode_ultimate": "ranged"},
+	"hero_astaro": {"special": "anti_magic_cut", "ultimate": "inner_demon", "c1": "#8a8a9a", "c2": "#ff2e3e", "mode_special": "melee", "mode_ultimate": "melee"},
+	# Vilões por arcos (catalogo aprovado): estilo existente, cor/modo
+	# proprios de cada vilão (VFX nao precisa aprovacao previa).
+	"boss_obiton": {"special": "spiral", "ultimate": "eclipse", "c1": "#b45cff", "c2": "#ff2e3e", "mode_special": "melee", "mode_ultimate": "ranged"},
+	"enemy_orochin": {"special": "shadow_dagger", "ultimate": "dragon", "c1": "#d8d8c8", "c2": "#3f9e4d", "mode_special": "melee", "mode_ultimate": "ranged"},
+	"boss_kaidon": {"special": "flame_wave", "ultimate": "dragon", "c1": "#35d6ff", "c2": "#ff5a2e", "mode_special": "ranged", "mode_ultimate": "ranged"},
+	"enemy_don_flamingo": {"special": "blade_dance_small", "ultimate": "blade_dance", "c1": "#ff7ab0", "c2": "#ffffff", "mode_special": "ranged", "mode_ultimate": "ranged"},
+	"boss_yhwax": {"special": "crescent", "ultimate": "eclipse", "c1": "#7ad8ff", "c2": "#2a2a3a", "mode_special": "ranged", "mode_ultimate": "ranged"},
+	"enemy_grinjo": {"special": "dash_slash", "ultimate": "crescent_big", "c1": "#3fa7ff", "c2": "#eaf7ff", "mode_special": "melee", "mode_ultimate": "melee"},
+	"boss_estaroso": {"special": "flame_wave", "ultimate": "eclipse", "c1": "#ff4a7a", "c2": "#1a1030", "mode_special": "ranged", "mode_ultimate": "ranged"},
+	"enemy_zeldrin": {"special": "dash_slash", "ultimate": "spirit_slash", "c1": "#c93a3a", "c2": "#1a1030", "mode_special": "melee", "mode_ultimate": "melee"},
+	"boss_akazon": {"special": "charged_fist", "ultimate": "impact_ring", "c1": "#ff5a3a", "c2": "#ffd23f", "mode_special": "melee", "mode_ultimate": "melee"},
+	"enemy_susamara": {"special": "shuriken", "ultimate": "ki_rain", "c1": "#ffb02e", "c2": "#ff7ab0", "mode_special": "ranged", "mode_ultimate": "ranged"},
+	"enemy_tojin": {"special": "blade_dance_small", "ultimate": "blade_dance", "c1": "#8a8a9a", "c2": "#2a2a3a", "mode_special": "melee", "mode_ultimate": "melee"},
+	"boss_zamasun": {"special": "ki_orbs", "ultimate": "bio_beam", "c1": "#7ad8c8", "c2": "#eaffea", "mode_special": "ranged", "mode_ultimate": "ranged"},
+	"enemy_jirenon": {"special": "charged_fist", "ultimate": "air_cannon", "c1": "#b8b8c8", "c2": "#ff2e3e", "mode_special": "melee", "mode_ultimate": "ranged"},
+	# 100 do catalogo 20/raridade: estilo existente tematico por
+	# inspiracao, cor/modo proprios (nada de fallback generico).
+	"hero_alibaro": {"special": "flame_wave", "ultimate": "dragon", "c1": "#ff5a2e", "c2": "#ffd9a8", "mode_special": "ranged", "mode_ultimate": "ranged"},
+	"hero_apuru": {"special": "rupture_small", "ultimate": "rupture", "c1": "#ffd23f", "c2": "#fff7d6", "mode_special": "ranged", "mode_ultimate": "ranged"},
+	"hero_bartolo": {"special": "light_prison", "ultimate": "impact_ring", "c1": "#3ddc97", "c2": "#eafff4", "mode_special": "ranged", "mode_ultimate": "ranged"},
+	"hero_blastuga": {"special": "bio_wave", "ultimate": "spiral", "c1": "#3a8aff", "c2": "#d6ecff", "mode_special": "ranged", "mode_ultimate": "ranged"},
+	"hero_erisa": {"special": "crescent", "ultimate": "blade_dance", "c1": "#ff7ab0", "c2": "#ffe3f0", "mode_special": "melee", "mode_ultimate": "melee"},
+	"hero_eujio": {"special": "crescent", "ultimate": "crescent_big", "c1": "#9ad8ff", "c2": "#ffffff", "mode_special": "ranged", "mode_ultimate": "ranged"},
+	"hero_gengaro": {"special": "shadow_dagger", "ultimate": "shadows", "c1": "#8a5cff", "c2": "#e2d6ff", "mode_special": "melee", "mode_ultimate": "ranged"},
+	"hero_hinara": {"special": "barrage", "ultimate": "impact_ring", "c1": "#b8a8ff", "c2": "#ffffff", "mode_special": "melee", "mode_ultimate": "melee"},
+	"hero_inumaro": {"special": "rupture_small", "ultimate": "impact_ring", "c1": "#d8d8e8", "c2": "#ffffff", "mode_special": "ranged", "mode_ultimate": "ranged"},
+	"hero_jaburo": {"special": "charged_fist", "ultimate": "impact_ring", "c1": "#7ad8ff", "c2": "#eaf7ff", "mode_special": "melee", "mode_ultimate": "melee"},
+	"hero_kurino": {"special": "shuriken", "ultimate": "ki_rain", "c1": "#ff8c2e", "c2": "#fff2cc", "mode_special": "ranged", "mode_ultimate": "ranged"},
+	"hero_lenali": {"special": "charged_fist", "ultimate": "quake", "c1": "#2ee6a8", "c2": "#eafff4", "mode_special": "melee", "mode_ultimate": "melee"},
+	"hero_mercuria": {"special": "spiral", "ultimate": "eclipse", "c1": "#57c8ff", "c2": "#eaf7ff", "mode_special": "ranged", "mode_ultimate": "ranged"},
+	"hero_mistaro": {"special": "barrage", "ultimate": "ki_rain", "c1": "#c93a6a", "c2": "#ffd9e8", "mode_special": "ranged", "mode_ultimate": "ranged"},
+	"hero_miwana": {"special": "dash_slash", "ultimate": "spirit_slash", "c1": "#4a7aff", "c2": "#d6e4ff", "mode_special": "melee", "mode_ultimate": "ranged"},
+	"hero_ranmaro": {"special": "barrage", "ultimate": "tornado", "c1": "#ff9a5a", "c2": "#ffe9d6", "mode_special": "melee", "mode_ultimate": "ranged"},
+	"hero_ringoro": {"special": "shuriken", "ultimate": "rupture", "c1": "#c98a4b", "c2": "#ffe9c9", "mode_special": "ranged", "mode_ultimate": "ranged"},
+	"hero_rubina": {"special": "spin_slash", "ultimate": "tornado", "c1": "#ff2e4a", "c2": "#ffd9e0", "mode_special": "melee", "mode_ultimate": "melee"},
+	"hero_videla": {"special": "dash_slash", "ultimate": "spin_slash", "c1": "#ff6a8a", "c2": "#ffe3ec", "mode_special": "melee", "mode_ultimate": "melee"},
+	"hero_yamaro": {"special": "dash_slash", "ultimate": "blade_dance", "c1": "#e8a13c", "c2": "#fff2cc", "mode_special": "melee", "mode_ultimate": "melee"},
+	"hero_aijis": {"special": "barrage", "ultimate": "ki_rain", "c1": "#ffd9a8", "c2": "#fff7e8", "mode_special": "ranged", "mode_ultimate": "ranged"},
+	"hero_anina": {"special": "stone_fist", "ultimate": "quake", "c1": "#e8b06a", "c2": "#fff2d6", "mode_special": "melee", "mode_ultimate": "melee"},
+	"hero_armostrong": {"special": "stone_fist", "ultimate": "transmutation", "c1": "#ffd9a8", "c2": "#fff7e8", "mode_special": "melee", "mode_ultimate": "ranged"},
+	"hero_ayatoro": {"special": "blade_dance_small", "ultimate": "ki_rain", "c1": "#6a5cff", "c2": "#d6d0ff", "mode_special": "melee", "mode_ultimate": "ranged"},
+	"hero_escaro": {"special": "rupture_small", "ultimate": "rupture", "c1": "#8a5a30", "c2": "#ffe9c9", "mode_special": "melee", "mode_ultimate": "ranged"},
+	"hero_hassano": {"special": "shadow_dagger", "ultimate": "blade_dance", "c1": "#6a6a8a", "c2": "#d8d8e8", "mode_special": "melee", "mode_ultimate": "melee"},
+	"hero_jairo": {"special": "spiral", "ultimate": "rupture", "c1": "#c98a4b", "c2": "#ffe9c9", "mode_special": "ranged", "mode_ultimate": "ranged"},
+	"hero_juzoro": {"special": "spin_slash", "ultimate": "blade_dance", "c1": "#e8e8f2", "c2": "#ff9ad8", "mode_special": "melee", "mode_ultimate": "melee"},
+	"hero_kazukio": {"special": "flame_columns", "ultimate": "cruel_sun", "c1": "#ffb02e", "c2": "#fff2cc", "mode_special": "melee", "mode_ultimate": "ranged"},
+	"hero_kloe": {"special": "dash_slash", "ultimate": "requip_blades", "c1": "#ff7ab0", "c2": "#ffe3f0", "mode_special": "melee", "mode_ultimate": "ranged"},
+	"hero_krorio": {"special": "shadow_dagger", "ultimate": "spirit_slash", "c1": "#b45cff", "c2": "#f0e2ff", "mode_special": "melee", "mode_ultimate": "ranged"},
+	"hero_kulana": {"special": "crescent", "ultimate": "rupture", "c1": "#9ad8ff", "c2": "#ffffff", "mode_special": "ranged", "mode_ultimate": "ranged"},
+	"hero_maia_das_chamas": {"special": "flame_wave", "ultimate": "flame_emperor", "c1": "#ff4a2e", "c2": "#ffd9a8", "mode_special": "ranged", "mode_ultimate": "ranged"},
+	"hero_nomuro": {"special": "charged_fist", "ultimate": "impact_ring", "c1": "#5a5a72", "c2": "#c9c9d8", "mode_special": "melee", "mode_ultimate": "melee"},
+	"hero_rafaelo": {"special": "spin_slash", "ultimate": "impact_ring", "c1": "#c93a3a", "c2": "#ffd9d9", "mode_special": "melee", "mode_ultimate": "melee"},
+	"hero_rohano": {"special": "rupture_small", "ultimate": "absolute_hypnosis", "c1": "#3ddc97", "c2": "#eafff4", "mode_special": "ranged", "mode_ultimate": "ranged"},
+	"hero_serpiko": {"special": "crescent", "ultimate": "tornado", "c1": "#7dd87d", "c2": "#eaffea", "mode_special": "melee", "mode_ultimate": "ranged"},
+	"hero_shuno": {"special": "spiral", "ultimate": "eclipse", "c1": "#ff9ad8", "c2": "#ffe3f4", "mode_special": "ranged", "mode_ultimate": "ranged"},
+	"hero_tapiono": {"special": "crescent", "ultimate": "sword_beam", "c1": "#ff7a3c", "c2": "#ffe9d6", "mode_special": "melee", "mode_ultimate": "ranged"},
+	"hero_toruna": {"special": "flame_wave", "ultimate": "dragon", "c1": "#ff8a3c", "c2": "#ffe9d6", "mode_special": "ranged", "mode_ultimate": "ranged"},
+	"hero_akamena": {"special": "dash_slash", "ultimate": "spirit_slash", "c1": "#c9183a", "c2": "#ffd9e0", "mode_special": "melee", "mode_ultimate": "melee"},
+	"hero_bakio": {"special": "barrage", "ultimate": "giant_fist", "c1": "#d94f4f", "c2": "#ffd9d9", "mode_special": "melee", "mode_ultimate": "melee"},
+	"hero_greninjo": {"special": "shuriken", "ultimate": "crescent_big", "c1": "#2e4a8a", "c2": "#9ad8ff", "mode_special": "ranged", "mode_ultimate": "melee"},
+	"hero_gyomeio": {"special": "stone_fist", "ultimate": "quake", "c1": "#a08a6a", "c2": "#f0e6d6", "mode_special": "melee", "mode_ultimate": "melee"},
+	"hero_hakuryo": {"special": "crescent", "ultimate": "dragon", "c1": "#b8d8e8", "c2": "#ffffff", "mode_special": "melee", "mode_ultimate": "ranged"},
+	"hero_hamana": {"special": "ki_rain", "ultimate": "rupture", "c1": "#ff9ad8", "c2": "#ffe3f4", "mode_special": "ranged", "mode_ultimate": "ranged"},
+	"hero_kaitero": {"special": "spin_slash", "ultimate": "rupture", "c1": "#e8b06a", "c2": "#fff2d6", "mode_special": "melee", "mode_ultimate": "ranged"},
+	"hero_lukario": {"special": "spiral", "ultimate": "rupture", "c1": "#3a6aff", "c2": "#d6e4ff", "mode_special": "ranged", "mode_ultimate": "ranged"},
+	"hero_maskaro": {"special": "rupture_small", "ultimate": "eclipse", "c1": "#b8a8ff", "c2": "#e8e2ff", "mode_special": "ranged", "mode_ultimate": "ranged"},
+	"hero_metaro": {"special": "spin_slash", "ultimate": "impact_ring", "c1": "#c93a3a", "c2": "#ffd9d9", "mode_special": "melee", "mode_ultimate": "melee"},
+	"hero_mitsura": {"special": "spin_slash", "ultimate": "tornado", "c1": "#ff9ad8", "c2": "#ffe3f4", "mode_special": "melee", "mode_ultimate": "melee"},
+	"hero_muijiro": {"special": "dash_slash", "ultimate": "blade_dance", "c1": "#9ad8c8", "c2": "#eafff8", "mode_special": "melee", "mode_ultimate": "melee"},
+	"hero_natsuro": {"special": "flame_columns", "ultimate": "dragon", "c1": "#ff6a1a", "c2": "#ffd9a8", "mode_special": "melee", "mode_ultimate": "ranged"},
+	"hero_renjio": {"special": "spin_slash", "ultimate": "dragon", "c1": "#ff5a3a", "c2": "#ffd9c9", "mode_special": "melee", "mode_ultimate": "ranged"},
+	"hero_shishiro": {"special": "flame_wave", "ultimate": "crescent_big", "c1": "#ff7a2e", "c2": "#ffd9a8", "mode_special": "melee", "mode_ultimate": "melee"},
+	"hero_suiryo": {"special": "barrage", "ultimate": "silver", "c1": "#c9b8ff", "c2": "#ffffff", "mode_special": "melee", "mode_ultimate": "melee"},
+	"hero_toumaro": {"special": "charged_fist", "ultimate": "rupture", "c1": "#d8d8e8", "c2": "#ffffff", "mode_special": "melee", "mode_ultimate": "melee"},
+	"hero_ushiwaka": {"special": "dash_slash", "ultimate": "blade_dance", "c1": "#7ad8c8", "c2": "#eafff8", "mode_special": "melee", "mode_ultimate": "melee"},
+	"hero_yujin": {"special": "charged_fist", "ultimate": "impact_ring", "c1": "#ff8a9a", "c2": "#ffe3e8", "mode_special": "melee", "mode_ultimate": "melee"},
+	"hero_yusukio": {"special": "ki_orbs", "ultimate": "beam", "c1": "#57c8ff", "c2": "#eaf7ff", "mode_special": "ranged", "mode_ultimate": "ranged"},
+	"hero_aiorio": {"special": "lightning_rush", "ultimate": "thunder_god", "c1": "#ffd23f", "c2": "#fff7d6", "mode_special": "melee", "mode_ultimate": "ranged"},
+	"hero_arimaro": {"special": "dash_slash", "ultimate": "blade_dance", "c1": "#e8e8f2", "c2": "#b8c8e8", "mode_special": "melee", "mode_ultimate": "melee"},
+	"hero_artura": {"special": "crescent", "ultimate": "sword_beam", "c1": "#3a6aff", "c2": "#ffd23f", "mode_special": "melee", "mode_ultimate": "ranged"},
+	"hero_dezessete": {"special": "ki_orbs", "ultimate": "ki_rain", "c1": "#3ddc97", "c2": "#eafff4", "mode_special": "ranged", "mode_ultimate": "ranged"},
+	"hero_emirio": {"special": "requip_blades", "ultimate": "ki_rain", "c1": "#c93a3a", "c2": "#ffd9a8", "mode_special": "ranged", "mode_ultimate": "ranged"},
+	"hero_hiruzeno": {"special": "spin_slash", "ultimate": "ki_rain", "c1": "#ff8a3c", "c2": "#ffd9a8", "mode_special": "melee", "mode_ultimate": "ranged"},
+	"hero_inuyasho": {"special": "crescent", "ultimate": "crescent_big", "c1": "#ff4a2e", "c2": "#ffd9a8", "mode_special": "melee", "mode_ultimate": "ranged"},
+	"hero_joniro": {"special": "spiral", "ultimate": "rupture", "c1": "#57c8ff", "c2": "#ffd23f", "mode_special": "ranged", "mode_ultimate": "ranged"},
+	"hero_kamuso": {"special": "crescent", "ultimate": "eclipse", "c1": "#9ad8ff", "c2": "#ffffff", "mode_special": "ranged", "mode_ultimate": "ranged"},
+	"hero_kanekio": {"special": "blade_dance_small", "ultimate": "inner_demon", "c1": "#ff2e3e", "c2": "#ffd9d9", "mode_special": "melee", "mode_ultimate": "melee"},
+	"hero_kujoro": {"special": "barrage", "ultimate": "impact_ring", "c1": "#8a5cff", "c2": "#d6c9ff", "mode_special": "melee", "mode_ultimate": "melee"},
+	"hero_leviro": {"special": "spin_slash", "ultimate": "blade_dance", "c1": "#7dd8c8", "c2": "#eafff8", "mode_special": "melee", "mode_ultimate": "melee"},
+	"hero_merlina": {"special": "spiral", "ultimate": "rupture", "c1": "#b45cff", "c2": "#e8d6ff", "mode_special": "ranged", "mode_ultimate": "ranged"},
+	"hero_pikolo": {"special": "barrage", "ultimate": "beam", "c1": "#3f9e4d", "c2": "#d6ffd9", "mode_special": "ranged", "mode_ultimate": "ranged"},
+	"hero_reilei": {"special": "dash_slash", "ultimate": "spirit_slash", "c1": "#d8d8c8", "c2": "#ffffff", "mode_special": "melee", "mode_ultimate": "melee"},
+	"hero_riasa": {"special": "black_orb", "ultimate": "rupture", "c1": "#c9183a", "c2": "#ff9ad8", "mode_special": "ranged", "mode_ultimate": "ranged"},
+	"hero_ryogina": {"special": "dash_slash", "ultimate": "spirit_slash", "c1": "#ff7ab0", "c2": "#ffe3f0", "mode_special": "melee", "mode_ultimate": "melee"},
+	"hero_ryukona": {"special": "spin_slash", "ultimate": "blade_dance", "c1": "#ff2e4a", "c2": "#ffd9e0", "mode_special": "melee", "mode_ultimate": "melee"},
+	"hero_shikiro": {"special": "quake_small", "ultimate": "quake", "c1": "#ffd23f", "c2": "#fff7d6", "mode_special": "melee", "mode_ultimate": "ranged"},
+	"hero_yatoro": {"special": "dash_slash", "ultimate": "sword_beam", "c1": "#57c8ff", "c2": "#eaf7ff", "mode_special": "melee", "mode_ultimate": "ranged"},
+	"hero_acelerato": {"special": "rupture_small", "ultimate": "silver", "c1": "#e8e8f2", "c2": "#ff2e3e", "mode_special": "ranged", "mode_ultimate": "melee"},
+	"hero_adamo": {"special": "barrage", "ultimate": "impact_ring", "c1": "#e8b06a", "c2": "#fff2d6", "mode_special": "melee", "mode_ultimate": "melee"},
+	"hero_baioneta": {"special": "barrage", "ultimate": "shadows", "c1": "#ff2e7a", "c2": "#ffd9ec", "mode_special": "melee", "mode_ultimate": "ranged"},
+	"hero_biruso": {"special": "black_orb", "ultimate": "rupture", "c1": "#b45cff", "c2": "#e8d6ff", "mode_special": "ranged", "mode_ultimate": "ranged"},
+	"hero_champao": {"special": "black_orb", "ultimate": "quake", "c1": "#ff7ab0", "c2": "#ffe3f0", "mode_special": "ranged", "mode_ultimate": "ranged"},
+	"hero_garoro": {"special": "barrage", "ultimate": "inner_demon", "c1": "#ff4a3a", "c2": "#ffd9a8", "mode_special": "melee", "mode_ultimate": "melee"},
+	"hero_gogeto": {"special": "ki_orbs", "ultimate": "beam_wide", "c1": "#57c8ff", "c2": "#ffd23f", "mode_special": "ranged", "mode_ultimate": "ranged"},
+	"hero_kino": {"special": "charged_fist", "ultimate": "queen_armor", "c1": "#ffd9a8", "c2": "#fff7e8", "mode_special": "melee", "mode_ultimate": "melee"},
+	"hero_miutu": {"special": "spiral", "ultimate": "rupture", "c1": "#b8a8ff", "c2": "#e8e2ff", "mode_special": "ranged", "mode_ultimate": "ranged"},
+	"hero_mobu": {"special": "rupture_small", "ultimate": "rupture", "c1": "#9ad8ff", "c2": "#ffffff", "mode_special": "ranged", "mode_ultimate": "ranged"},
+	"hero_obitaro": {"special": "spiral", "ultimate": "eclipse", "c1": "#ff7a2e", "c2": "#b45cff", "mode_special": "melee", "mode_ultimate": "ranged"},
+	"hero_palutina": {"special": "light_prison", "ultimate": "eclipse", "c1": "#ffd9a8", "c2": "#fff7e8", "mode_special": "ranged", "mode_ultimate": "ranged"},
+	"hero_reimuna": {"special": "ki_orbs", "ultimate": "ki_rain", "c1": "#ff4a6a", "c2": "#ffd9e0", "mode_special": "ranged", "mode_ultimate": "ranged"},
+	"hero_rimuro": {"special": "bio_wave", "ultimate": "eclipse", "c1": "#57c8ff", "c2": "#eaf7ff", "mode_special": "ranged", "mode_ultimate": "ranged"},
+	"hero_sagaro": {"special": "rupture_small", "ultimate": "eclipse", "c1": "#ffd23f", "c2": "#b45cff", "mode_special": "ranged", "mode_ultimate": "ranged"},
+	"hero_sebastiano": {"special": "shadow_dagger", "ultimate": "blade_dance", "c1": "#5a5a72", "c2": "#e8e8f2", "mode_special": "melee", "mode_ultimate": "melee"},
+	"hero_tatsuyo": {"special": "ki_orbs", "ultimate": "rupture", "c1": "#2e4a8a", "c2": "#9ad8ff", "mode_special": "ranged", "mode_ultimate": "ranged"},
+	"hero_vejito": {"special": "crescent", "ultimate": "beam", "c1": "#3a6aff", "c2": "#ffd23f", "mode_special": "ranged", "mode_ultimate": "ranged"},
+	"hero_vergilo": {"special": "dash_slash", "ultimate": "blade_dance", "c1": "#57c8ff", "c2": "#d6ecff", "mode_special": "ranged", "mode_ultimate": "melee"},
+	"hero_zenono": {"special": "spikes", "ultimate": "inner_demon", "c1": "#8a5cff", "c2": "#e2d6ff", "mode_special": "ranged", "mode_ultimate": "melee"},
 }
 
 
@@ -422,7 +731,7 @@ static func signature_mode(hero_id: String, kind: String) -> String:
 func _add_shape(kind: String, from_pos: Vector2, to_pos: Vector2,
 		dir: float, c1: Color, c2: Color, life: float,
 		scale_factor: float = 1.0) -> void:
-	if _shapes.size() > 40:
+	while _shapes.size() >= MAX_SHAPES:
 		_shapes.pop_front()
 	_shapes.append({"kind": kind, "from": from_pos, "to": to_pos,
 		"dir": dir, "c1": c1, "c2": c2, "t": 0.0, "life": life,
@@ -435,9 +744,21 @@ func charge_signature(hero_id: String, kind: String, pos: Vector2,
 	var sig: Dictionary = signature_for(hero_id)
 	var c1: Color = Color.html(String(sig["c1"]))
 	var c2: Color = Color.html(String(sig["c2"]))
+	var element: String = GameData.element_of(hero_id)
 	_add_shape("charge", pos, pos, dir, c1, c2, duration,
 		1.35 if kind == "ultimate" else 0.9)
 	aura_burst(pos + Vector2(0, 60), c1, 18 if kind == "ultimate" else 10)
+	# Particulas do elemento convergindo p/ as maos: a carga ja anuncia
+	# fogo/vento/terra/agua antes do disparo (leitura antecipada).
+	for i in _emit_count(14 if kind == "ultimate" else 8):
+		var ang: float = _rng.randf_range(0.0, TAU)
+		var start_pos: Vector2 = pos + Vector2(cos(ang), sin(ang)) \
+			* _rng.randf_range(90.0, 150.0)
+		_emit(start_pos, (pos - start_pos) * 2.6,
+			maxf(duration, 0.3), _rng.randf_range(4.0, 8.0),
+			element_color(element), 0.0, element_shape(element))
+	if kind == "ultimate":
+		ring(pos + Vector2(0, 92), c1, 120.0, 6.0, 0.5)
 
 
 ## Dispara a assinatura do especial/ultimate do personagem.
@@ -470,10 +791,23 @@ func unleash_signature(hero_id: String, kind: String, from_pos: Vector2,
 				0.7 if kind == "ultimate" else 0.5, power_scale)
 		"barrage", "giant_fist", "stone_fist", "stone_fist_big", \
 				"charged_fist", "captain_slash", "dash_slash", "silver_dash", \
-				"shadow_dagger", "blade_dance", "blade_dance_small":
+				"shadow_dagger", "blade_dance", "blade_dance_small", \
+				"mini_sun", "lightning_blade", "full_counter", \
+				"light_prison", "flame_columns", "requip_blades", \
+				"lightning_rush", "anti_magic_cut":
+			# Estilos por alvo (inclui especiais dos 8 novos, v1.9).
 			for t in targets:
 				_add_shape(style, from_pos, t, dir, c1, c2,
-					0.62 if kind == "ultimate" else 0.48, power_scale)
+					0.68 if kind == "ultimate" else 0.52, power_scale)
+		"cruel_sun", "spectral_armor", "sin_fury", "absolute_hypnosis", \
+				"flame_emperor", "queen_armor", "thunder_god", "inner_demon":
+			# Ultimates dos 8 novos (v1.9): uma forma cinematografica
+			# grande no centro do grupo + eco menor em cada alvo extra.
+			_add_shape(style, from_pos, center, dir, c1, c2, 0.85, power_scale)
+			for t in targets:
+				if t != center:
+					_add_shape(style, from_pos, t, dir, c1, c2,
+						0.7, power_scale * 0.62)
 		"tornado", "demon_tornado", "dragon", "shadows", "shrine", \
 				"shrine_cuts_small", "transmutation", "spikes", "rupture", \
 				"rupture_small", "eclipse", "quake", "quake_small", \
@@ -488,16 +822,35 @@ func unleash_signature(hero_id: String, kind: String, from_pos: Vector2,
 		_:
 			_add_shape("beam", from_pos, center + Vector2(dir * 300, 0),
 				dir, c1, c2, 0.5, power_scale)
-	burst(center, c1, 16, 320.0, 5.5, 0.5)
-	sparks(center, c2, 10, 580.0)
+	# Acento elemental em cada alvo (forma/cor do elemento do heroi):
+	# mesmo com assinatura propria, o elemento se le no impacto.
+	var element: String = GameData.element_of(hero_id)
+	for t in targets:
+		for i in _emit_count(7):
+			var ang2: float = _rng.randf_range(0.0, TAU)
+			_emit(t, Vector2(cos(ang2), sin(ang2)) * _rng.randf_range(120.0, 300.0),
+				0.45, _rng.randf_range(4.0, 8.0), element_color(element),
+				260.0 if element in ["terra", "agua"] else -120.0,
+				element_shape(element))
+	burst(center, c1, 12, 320.0, 5.5, 0.45)
+	sparks(center, c2, 8, 580.0)
 
-
-## Rastro do basico na assinatura do personagem (leve).
+## Rastro do basico na assinatura do personagem (leve) + elemento:
+## fogo deixa brasas, vento corta triplo, terra levanta pedra,
+## agua respinga. O basico tambem tem identidade, nao so a ultimate.
 func basic_signature(hero_id: String, pos: Vector2, dir: float) -> void:
 	var sig: Dictionary = signature_for(hero_id)
 	var c1: Color = Color.html(String(sig["c1"]))
-	slash(pos, dir, c1, 1, "fisico")
-	sparks(pos, c1, 7, 520.0)
+	var element: String = GameData.element_of(hero_id)
+	slash(pos, dir, c1, 1, element)
+	impact_star(pos, element_color(element), 1, dir)
+	for i in _emit_count(8):
+		var ang: float = _rng.randf_range(0.0, TAU)
+		_emit(pos, Vector2(cos(ang), sin(ang)) * _rng.randf_range(90.0, 260.0),
+			0.4, _rng.randf_range(4.0, 7.0), element_color(element),
+			420.0 if element in ["terra", "agua"] else -160.0,
+			element_shape(element))
+	sparks(pos, c1, 5, 520.0)
 
 
 # --------------------------------------------------------------------- portal
@@ -530,10 +883,28 @@ func _build_cutin() -> void:
 	_cutin_band = ColorRect.new()
 	_cutin_band.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_cutin_root.add_child(_cutin_band)
+	_cutin_band_line = ColorRect.new()
+	_cutin_band_line.color = Color(1, 1, 1, 0.85)
+	_cutin_band_line.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_cutin_root.add_child(_cutin_band_line)
+	_cutin_plate = ColorRect.new()
+	_cutin_plate.color = Color(0.02, 0.03, 0.10, 0.86)
+	_cutin_plate.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_cutin_root.add_child(_cutin_plate)
 	_cutin_sprite = AnimatedSprite2D.new()
 	_cutin_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	_cutin_sprite.centered = false
 	_cutin_root.add_child(_cutin_sprite)
+	# Letterbox cinematografico (Rodada 1): barras pretas em cima/
+	# embaixo enquadram o splash como cena, nao como popup.
+	_cutin_bar_top = ColorRect.new()
+	_cutin_bar_top.color = Color(0, 0, 0, 0.96)
+	_cutin_bar_top.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_cutin_root.add_child(_cutin_bar_top)
+	_cutin_bar_bottom = ColorRect.new()
+	_cutin_bar_bottom.color = Color(0, 0, 0, 0.96)
+	_cutin_bar_bottom.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_cutin_root.add_child(_cutin_bar_bottom)
 	_cutin_title = Label.new()
 	if PixelFont.display() != null:
 		_cutin_title.add_theme_font_override("font", PixelFont.display())
@@ -557,15 +928,35 @@ func _build_cutin() -> void:
 	_cutin_hint.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
 	_cutin_hint.add_theme_constant_override("outline_size", 6)
 	_cutin_hint.text = "toque para pular ▸▸"
+	_cutin_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_cutin_root.add_child(_cutin_hint)
 
 
 ## Cut-in de ultimate: retrato grande + nome da tecnica, pulavel (clique/tecla
 ## tratados pela tela chamando skip_cutin). Nao trava a batalha.
+## Titulo da tecnica sempre inteiro na tela: fonte desce 32->24->16
+## medindo o texto real contra a largura livre ao lado do heroi.
+func _fit_cutin_title(technique: String, flip: bool) -> void:
+	_cutin_title.text = technique.to_upper()
+	var view_w: float = size.x if size.x > 0.0 else get_viewport_rect().size.x
+	var avail: float = view_w * (0.88 if flip else 0.54)
+	var font: Font = _cutin_title.get_theme_font("font")
+	var chosen: int = 16
+	for px in [32, 24, 16]:
+		if font == null or font.get_string_size(_cutin_title.text,
+				HORIZONTAL_ALIGNMENT_LEFT, -1, px).x <= avail:
+			chosen = px
+			break
+	_cutin_title.add_theme_font_size_override("font_size", chosen)
+
+
 func show_cutin(frames: SpriteFrames, axis: Vector2, sprite_scale: float,
 		flip: bool, hero_name: String, technique: String, color: Color,
 		duration: float = 1.05) -> void:
-	_cutin = {"t": 0.0, "duration": duration, "color": color, "flip": flip}
+	# axis/base_scale guardados: o _update_cutin recalcula a escala a
+	# cada frame, entao resize no meio do splash nao corta o heroi.
+	_cutin = {"t": 0.0, "duration": duration, "color": color, "flip": flip,
+		"axis": axis, "base_scale": sprite_scale}
 	_cutin_root.visible = true
 	_cutin_band.color = Color(color.r, color.g, color.b, 0.85)
 	if _cutin_shadow != null:
@@ -573,22 +964,14 @@ func show_cutin(frames: SpriteFrames, axis: Vector2, sprite_scale: float,
 	_cutin_sprite.visible = true
 	_cutin_sprite.sprite_frames = frames
 	_cutin_sprite.offset = -axis
-	var cut_scale: float = float(maxi(1, int(round(sprite_scale))) * 3) # close-up (v1.6)
-	# Personagem alto nao corta a cabeca no letterbox (v1.7): encolhe
-	# o close-up so o necessario p/ caber na altura util da tela.
-	var view_h: float = size.y if size.y > 0.0 else get_viewport_rect().size.y
-	if axis.y * cut_scale > view_h * 0.84 and axis.y > 0.0:
-		cut_scale = view_h * 0.84 / axis.y
-	_cutin_sprite.scale = Vector2.ONE * cut_scale
+	_cutin_sprite.scale = Vector2.ONE * _cutin_fit_scale(axis, sprite_scale)
 	# Padrao pixel denso (v1.3): sprite grosso suaviza, denso fica nitido.
 	_cutin_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST # v1.4: sem borrao
 	_cutin_sprite.flip_h = flip
 	_cutin_sprite.modulate = Color(1, 1, 1)
 	if frames != null and frames.has_animation("ultimate"):
 		_cutin_sprite.play("ultimate")
-	_cutin_title.text = technique.to_upper()
-	_cutin_title.add_theme_font_size_override("font_size",
-		32 if technique.length() <= 18 else 24)
+	_fit_cutin_title(technique, flip)
 	_cutin_subtitle.text = hero_name
 	_cutin_subtitle.add_theme_color_override("font_color", color)
 	_update_cutin(0.0)
@@ -605,12 +988,14 @@ func show_cutin_shadow(hero: Dictionary, flip: bool, technique: String,
 	if _cutin_shadow == null:
 		_cutin_shadow = ShadowFighter.new()
 		_cutin_root.add_child(_cutin_shadow)
+		# Sombra atras das barras/titulo, junto do sprite normal.
+		_cutin_root.move_child(_cutin_shadow, 5)
 	_cutin_shadow.visible = true
 	_cutin_shadow.display_scale = 2.6
 	_cutin_shadow.size = Vector2(560, 540)
 	_cutin_shadow.set_hero(hero, flip)
 	_cutin_shadow.play_anim("ultimate")
-	_cutin_title.text = technique.to_upper()
+	_fit_cutin_title(technique, flip)
 	_cutin_subtitle.text = String(hero.get("name", ""))
 	_cutin_subtitle.add_theme_color_override("font_color", color)
 	_update_cutin(0.0)
@@ -618,7 +1003,14 @@ func show_cutin_shadow(hero: Dictionary, flip: bool, technique: String,
 
 ## Cura: cruzes verdes subindo + numero verde.
 func heal_fx(pos: Vector2, amount: int) -> void:
-	aura_burst(pos + Vector2(0, 40), Color.html("#3ddc6e"), 22)
+	for i in _emit_count(12): # cruzes verdes subindo
+		_emit(pos + Vector2(_rng.randf_range(-46.0, 46.0),
+				_rng.randf_range(0.0, 44.0)),
+			Vector2(_rng.randf_range(-18.0, 18.0),
+				_rng.randf_range(-170.0, -100.0)),
+			0.7, _rng.randf_range(3.0, 5.0), Color.html("#5aff8a"),
+			-60.0, 8)
+	aura_burst(pos + Vector2(0, 40), Color.html("#3ddc6e"), 14)
 	ring(pos + Vector2(0, 30), Color.html("#3ddc6e"), 80.0, 5.0, 0.45)
 	_float_text(pos, "+%d" % amount, Color.html("#5aff8a"), 34)
 
@@ -643,31 +1035,162 @@ func boss_phase_fx(pos: Vector2, color: Color) -> void:
 	_float_text(pos + Vector2(0, -70), "FASE 2!", Color.html("#ff5a5a"), 44)
 
 
-func _float_text(pos: Vector2, text: String, color: Color, font_size: int) -> void:
-	var slot: Dictionary = {}
-	for entry in _damage_labels:
-		if float(entry["life"]) <= 0.0:
-			slot = entry
-			break
-	if slot.is_empty():
-		slot = _damage_labels[0]
+# ------------------------------------------- apresentacao de mecanicas
+## v1.9 expansao: cada mecanica tem leitura visual propria (nao so texto
+## flutuante generico). A frente de conteudo/integracao chama estas
+## funcoes (ou mechanic_fx com o dicionario do evento) no frame em que
+## a mecanica acontece; nenhuma mexe em regra/estado.
+
+## Vantagem elemental: icone/cor do elemento + energia subindo.
+func advantage_fx(pos: Vector2, element: String, energy_gain: int) -> void:
+	var color: Color = element_color(element)
+	impact_star(pos, color, 2)
+	ring(pos, color, 104.0, 7.0, 0.45)
+	for i in _emit_count(16):
+		var ang: float = _rng.randf_range(0.0, TAU)
+		_emit(pos, Vector2(cos(ang) * 150.0, -_rng.randf_range(120.0, 300.0)),
+			0.55, _rng.randf_range(4.0, 8.0), color, -180.0,
+			element_shape(element))
+	_float_text(pos + Vector2(0, -46),
+		"VANTAGEM! +%d ENERGIA" % energy_gain, Color.html("#ffd23f"), 24, true)
+
+
+## Tecnica em Dupla: duas trilhas convergindo dos parceiros p/ o centro
+## + estrela de fusao. Sem parceiro visivel, usa so o ponto central.
+func duo_fx(pos_a: Vector2, pos_b: Vector2, color_a: Color,
+		color_b: Color, text: String) -> void:
+	var center: Vector2 = (pos_a + pos_b) * 0.5 + Vector2(0, -70)
+	energy_trail(pos_a + Vector2(0, -70), center, color_a, "energia", 16)
+	energy_trail(pos_b + Vector2(0, -70), center, color_b, "energia", 16)
+	_add_shape("duo_star", center, center, 1.0, color_a, color_b, 0.7, 0.92)
+	ring(center, Color.html("#5ee7ff"), 130.0, 7.0, 0.5)
+	flash(Color.html("#5ee7ff"), 0.13, true)
+	_float_text(center + Vector2(0, -30), text, Color.html("#5ee7ff"), 24, true)
+
+
+## Combo: marco = estrela dourada + BREAK; quebra = estilhacos cinza
+## caindo (perda se le sem precisar ler o texto).
+func combo_fx(pos: Vector2, count: int, milestone: bool, broken: bool) -> void:
+	if broken:
+		for i in _emit_count(18):
+			_emit(pos + Vector2(_rng.randf_range(-70.0, 70.0),
+					_rng.randf_range(-40.0, 0.0)),
+				Vector2(_rng.randf_range(-90.0, 90.0),
+					_rng.randf_range(40.0, 160.0)),
+				0.6, _rng.randf_range(4.0, 8.0),
+				Color.html("#9aa0a6"), 620.0, 6)
+		_float_text(pos, "QUEBROU! x%d" % count, Color.html("#ff5a5a"), 32, true)
+	elif milestone:
+		_add_shape("duo_star", pos, pos, 1.0, Color.html("#ffd23f"),
+			Color.html("#ff5a2e"), 0.65, 0.9)
+		ring(pos, Color.html("#ffd23f"), 140.0, 8.0, 0.5)
+		sparks(pos, Color.html("#ffd23f"), 14, 620.0)
+		flash(Color.html("#ffd23f"), 0.15, true)
+		_float_text(pos + Vector2(0, -26), "BREAK! x%d" % count,
+			Color.html("#ff2e3e"), 40, true)
+
+
+## Escudo quebrou: bolha estilhacando em losangos azuis.
+func shield_break_fx(pos: Vector2) -> void:
+	ring(pos, Color.html("#57c8ff"), 104.0, 6.0, 0.4)
+	for i in _emit_count(20):
+		var ang: float = _rng.randf_range(0.0, TAU)
+		_emit(pos + Vector2(cos(ang), sin(ang)) * 62.0,
+			Vector2(cos(ang), sin(ang)) * _rng.randf_range(140.0, 320.0),
+			0.55, _rng.randf_range(4.0, 8.0), Color.html("#8ad8ff"),
+			380.0, 6)
+	_float_text(pos + Vector2(0, -40), "ESCUDO QUEBROU!",
+		Color.html("#8ad8ff"), 24, true)
+
+
+## KO/derrota: anel escuro + alma subindo em blocos na cor do heroi.
+func ko_fx(pos: Vector2, color: Color) -> void:
+	ring(pos + Vector2(0, 60), Color(0.05, 0.04, 0.10, 0.9), 130.0, 10.0, 0.55)
+	aura_burst(pos + Vector2(0, 70), color, 26)
+	_float_text(pos + Vector2(0, -70), "K.O.!", Color.html("#ff2e3e"), 40, true)
+
+
+## Energia cheia / ultimate pronta: pilar curto + anel dourado.
+func ult_ready_fx(pos: Vector2, color: Color) -> void:
+	aura_burst(pos + Vector2(0, 60), Color.html("#ffd23f"), 24)
+	ring(pos + Vector2(0, 62), Color.html("#ffd23f"), 96.0, 6.0, 0.5)
+	beam(pos + Vector2(0, -260), pos + Vector2(0, 40), color, 30.0, 0.45)
+	_float_text(pos + Vector2(0, -80), "ULTIMATE PRONTA!",
+		Color.html("#ffd23f"), 24, true)
+
+
+## Despachante p/ eventos de mecanica da frente de conteudo: evento
+## conhecido ganha apresentacao propria; desconhecido ganha estrela +
+## texto (se houver) -- mecanica nova nunca fica invisivel nem quebra.
+## event: {type, element?, energy_gain?, count?, amount?, text?, color?}
+func mechanic_fx(event: Dictionary, pos: Vector2,
+		color: Color = Color.WHITE) -> void:
+	match String(event.get("type", "")):
+		"advantage":
+			advantage_fx(pos, String(event.get("element", "fogo")),
+				int(event.get("energy_gain", 6)))
+		"duo":
+			duo_fx(pos + Vector2(-180, 60), pos + Vector2(180, 60),
+				color, Color.html("#5ee7ff"),
+				String(event.get("text", "TECNICA EM DUPLA!")))
+		"combo_milestone":
+			combo_fx(pos, int(event.get("count", 10)), true, false)
+		"combo_broken":
+			combo_fx(pos, int(event.get("lost", event.get("count", 0))), false, true)
+		"shield_break":
+			shield_break_fx(pos)
+		"defeated", "ko":
+			ko_fx(pos, color)
+		"heal":
+			heal_fx(pos, int(event.get("amount", 0)))
+		"revive":
+			revive_fx(pos)
+		"boss_phase":
+			boss_phase_fx(pos, color)
+		"ult_ready":
+			ult_ready_fx(pos, color)
+		"status", "status_tick":
+			status_fx(pos, String(event.get("status", "")),
+				int(event.get("amount", 0)))
+		_:
+			impact_star(pos, color, 2)
+			ring(pos, color, 100.0, 6.0, 0.45)
+			var text: String = String(event.get("text", ""))
+			if text != "":
+				_float_text(pos + Vector2(0, -40), text, color, 28, true)
+
+
+func _float_text(pos: Vector2, text: String, color: Color, font_size: int,
+		plate: bool = false) -> void:
+	var slot: Dictionary = _acquire_label("float")
 	var label: Label = slot["label"]
+	(slot["tag_label"] as Label).visible = false
+	slot["accent"] = color
+	slot["plate"] = plate
 	label.text = text
-	label.add_theme_font_size_override("font_size", clampi(int(round(float(font_size) * 0.90 / 8.0)) * 8, 24, 40))
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var fitted_size: int = clampi(int(round(float(font_size) * 0.90 / 8.0)) * 8, 24, 40)
+	label.add_theme_font_size_override("font_size", fitted_size)
+	# Texto longo (dupla com dois nomes) encolhe p/ caber na tela.
+	var view_w_fit: float = get_viewport_rect().size.x
+	while fitted_size > 16 and view_w_fit > 0.0 \
+			and label.get_minimum_size().x > view_w_fit * 0.92:
+		fitted_size -= 8
+		label.add_theme_font_size_override("font_size", fitted_size)
 	label.add_theme_color_override("font_color", color)
 	slot["pos"] = pos + Vector2(0, -60)
 	label.size = label.get_minimum_size()
 	label.position = (slot["pos"] as Vector2) - label.size * 0.5
-	# Texto de dano nunca sai da tela nas bordas (v1.7).
-	var view_w: float = get_viewport_rect().size.x
-	label.position.x = clampf(label.position.x, 8.0,
-		maxf(8.0, view_w - label.size.x - 8.0))
+	# Texto flutuante nunca sai da tela nas bordas (v1.7).
+	_clamp_label_x(label)
 	label.visible = true
-	slot["vel"] = Vector2(0, -110.0)
-	slot["life"] = 1.0
-	slot["max_life"] = 1.0
+	label.modulate.a = 1.0
+	slot["vel"] = Vector2(0, -96.0)
+	slot["life"] = 1.05
+	slot["max_life"] = 1.05
 	label.pivot_offset = label.size * 0.5
-	label.scale = Vector2.ONE * 1.25
+	label.scale = Vector2.ONE
+	queue_redraw()
 
 
 ## Status aplicado/tick (v0.4): cada um com leitura propria.
@@ -676,8 +1199,13 @@ func _float_text(pos: Vector2, text: String, color: Color, font_size: int) -> vo
 func status_fx(pos: Vector2, status_id: String, amount: int = 0) -> void:
 	match status_id:
 		"queimadura":
-			aura_burst(pos + Vector2(0, 46), Color.html("#ff6a2e"), 24)
-			aura_burst(pos + Vector2(0, 46), Color.html("#ffd23f"), 10)
+			for i in _emit_count(18): # chamas, nao blocos genericos
+				_emit(pos + Vector2(_rng.randf_range(-42.0, 42.0), 44.0),
+					Vector2(_rng.randf_range(-30.0, 30.0),
+						_rng.randf_range(-280.0, -160.0)),
+					_rng.randf_range(0.4, 0.65), _rng.randf_range(5.0, 9.0),
+					Color.html("#ffb02e") if i % 3 else Color.html("#ff6a2e"),
+					-200.0, 4)
 			_float_text(pos + Vector2(0, -34),
 				"QUEIMADURA" + (" -%d" % amount if amount > 0 else ""),
 				Color.html("#ff8a4a"), 27)
@@ -692,13 +1220,17 @@ func status_fx(pos: Vector2, status_id: String, amount: int = 0) -> void:
 						_rng.randf_range(-95.0, -55.0)),
 					"life": 0.75, "max_life": 0.75,
 					"size": _rng.randf_range(5.0, 10.0),
-					"color": Color.html("#58d13d"), "gravity": -70.0, "shape": 0})
+					"color": Color.html("#58d13d"), "gravity": -70.0, "shape": 3})
 			_float_text(pos + Vector2(0, -34),
 				"VENENO" + (" -%d" % amount if amount > 0 else ""),
 				Color.html("#7dff5a"), 27)
 		"atordoamento":
 			ring(pos + Vector2(0, -72), Color.html("#ffd23f"), 52.0, 5.0, 0.5)
-			sparks(pos + Vector2(0, -72), Color.html("#ffd23f"), 10, 190.0)
+			for i in 6: # estrelas-losango orbitando a cabeca
+				var ang_s: float = float(i) * TAU / 6.0
+				_emit(pos + Vector2(cos(ang_s) * 52.0, -72.0 + sin(ang_s) * 14.0),
+					Vector2(-sin(ang_s) * 130.0, cos(ang_s) * 36.0),
+					0.55, 6.0, Color.html("#ffd23f"), 0.0, 6)
 			_float_text(pos + Vector2(0, -34), "ATORDOADO!",
 				Color.html("#ffd23f"), 29)
 		"escudo":
@@ -724,6 +1256,15 @@ func set_camera_counter(zoom: float, parent_pos: Vector2, center: Vector2) -> vo
 	_cutin_root.position = -parent_pos / maxf(zoom, 0.01)
 
 
+## Resize no meio do cut-in (Rodada 4): volta o splash p/ o ponto
+## solido (fim da entrada, alpha 1) -- sem heroi fantasma/faixa
+## lavada do fade capturado apos o resize (Game Tester Rodada 3).
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_RESIZED and not _cutin.is_empty():
+		_cutin["t"] = minf(float(_cutin["t"]), 0.18)
+		_update_cutin(0.0)
+
+
 func cutin_active() -> bool:
 	return not _cutin.is_empty()
 
@@ -731,6 +1272,17 @@ func cutin_active() -> bool:
 func skip_cutin() -> void:
 	if not _cutin.is_empty():
 		_cutin["t"] = float(_cutin["duration"])
+
+
+## Escala do close-up cabendo na altura util entre as barras do
+## letterbox (56+56): cabeca e pes inteiros em qualquer proporcao.
+func _cutin_fit_scale(axis: Vector2, sprite_scale: float) -> float:
+	var cut_scale: float = float(maxi(1, int(round(sprite_scale))) * 3)
+	var view_h: float = size.y if size.y > 0.0 else get_viewport_rect().size.y
+	var usable_h: float = maxf(240.0, view_h - 112.0)
+	if axis.y * cut_scale > usable_h * 0.98 and axis.y > 0.0:
+		cut_scale = usable_h * 0.98 / axis.y
+	return cut_scale
 
 
 func _update_cutin(delta: float) -> void:
@@ -743,28 +1295,73 @@ func _update_cutin(delta: float) -> void:
 	if view.x <= 0.0:
 		view = get_viewport_rect().size
 	var slide_in: float = clampf(t / 0.18, 0.0, 1.0)
-	var slide_out: float = clampf((duration - t) / 0.16, 0.0, 1.0)
-	var k: float = minf(slide_in, slide_out)
-	k = 1.0 - (1.0 - k) * (1.0 - k) # ease-out
+	# Rodada 2: a saida deslizando de volta cortava o heroi na borda
+	# (pior com resize no meio) e apagava a faixa. Entrada desliza;
+	# saida e fade com tudo no lugar -- resize nunca corta o splash.
+	var fade_out: float = clampf((duration - t) / 0.16, 0.0, 1.0)
+	var k: float = 1.0 - (1.0 - slide_in) * (1.0 - slide_in) # ease-out
+	var alpha: float = minf(k, fade_out)
 	_cutin_dim.position = Vector2.ZERO
 	_cutin_dim.size = view
+	_cutin_dim.modulate.a = alpha
 	var flip: bool = bool(_cutin["flip"])
+	# Letterbox: barras de 56px entram com o splash.
+	var bar_h: float = 56.0 * alpha
+	_cutin_bar_top.position = Vector2.ZERO
+	_cutin_bar_top.size = Vector2(view.x, bar_h)
+	_cutin_bar_bottom.position = Vector2(0, view.y - bar_h)
+	_cutin_bar_bottom.size = Vector2(view.x, bar_h)
+	var feet_y: float = view.y - 56.0
 	var sprite_x: float = lerpf(-340.0, view.x * 0.27, k)
 	if flip:
 		sprite_x = view.x - sprite_x
-	_cutin_sprite.position = Vector2(sprite_x, view.y * 0.94)
+	_cutin_sprite.position = Vector2(sprite_x, feet_y)
+	_cutin_sprite.modulate.a = alpha
+	if _cutin.has("axis"):
+		_cutin_sprite.scale = Vector2.ONE * _cutin_fit_scale(
+			_cutin["axis"], float(_cutin.get("base_scale", 1.0)))
 	if _cutin_shadow != null and _cutin_shadow.visible:
-		_cutin_shadow.position = Vector2(sprite_x - 280.0, view.y * 0.86 - 520.0)
-	_cutin_band.position = Vector2(0, view.y * 0.68)
-	_cutin_band.size = Vector2(view.x * k, 112)
+		_cutin_shadow.position = Vector2(sprite_x - 280.0, feet_y - 520.0)
+		_cutin_shadow.modulate.a = alpha # fade da saida vale p/ sombra
+	# Faixa da cor do heroi logo acima da barra inferior, com filete
+	# branco no topo: o nome da tecnica mora dentro dela.
+	var band_y: float = view.y - 56.0 - 122.0
+	_cutin_band.position = Vector2(0, band_y)
+	_cutin_band.size = Vector2(view.x * k, 122)
+	_cutin_band.modulate.a = alpha
+	_cutin_band_line.position = Vector2(0, band_y)
+	_cutin_band_line.size = Vector2(view.x * k, 4)
+	_cutin_band_line.modulate.a = alpha
 	# Titulo do lado oposto ao sprite (inimigo entra pela direita).
 	var title_x: float = view.x * 0.06 if flip else view.x * 0.42
-	_cutin_title.position = Vector2(title_x, view.y * 0.695)
-	_cutin_title.modulate.a = k
-	_cutin_subtitle.position = Vector2(title_x + 4, view.y * 0.695 + 58)
-	_cutin_subtitle.modulate.a = k
-	_cutin_hint.position = Vector2(view.x - 230.0, view.y - 44.0)
-	_cutin_hint.modulate.a = k * 0.9
+	_cutin_title.position = Vector2(title_x, band_y + 16.0)
+	_cutin_title.modulate.a = alpha
+	_cutin_subtitle.position = Vector2(title_x + 4, band_y + 72.0)
+	_cutin_subtitle.modulate.a = alpha
+	# Placa escura atras do nome: legivel sobre faixa/sprite/cenario,
+	# largura medida no texto real e clampada na tela (nunca cobre
+	# metade da tela nem esconde o titulo -- Rodada 1).
+	var title_font: Font = _cutin_title.get_theme_font("font")
+	var sub_font: Font = _cutin_subtitle.get_theme_font("font")
+	var title_w: float = _cutin_title.get_minimum_size().x
+	var sub_w: float = _cutin_subtitle.get_minimum_size().x
+	if title_font != null:
+		title_w = title_font.get_string_size(_cutin_title.text,
+			HORIZONTAL_ALIGNMENT_LEFT, -1,
+			_cutin_title.get_theme_font_size("font_size")).x
+	if sub_font != null:
+		sub_w = sub_font.get_string_size(_cutin_subtitle.text,
+			HORIZONTAL_ALIGNMENT_LEFT, -1,
+			_cutin_subtitle.get_theme_font_size("font_size")).x
+	var plate_w: float = minf(maxf(title_w, sub_w) + 36.0,
+		view.x - title_x + 8.0)
+	_cutin_plate.position = Vector2(title_x - 16.0, band_y + 8.0)
+	_cutin_plate.size = Vector2(plate_w * k, 106.0)
+	_cutin_plate.modulate.a = alpha
+	# Dica dentro da barra inferior, inteira e legivel.
+	_cutin_hint.position = Vector2(view.x - 262.0, view.y - 42.0)
+	_cutin_hint.size = Vector2(238, 32)
+	_cutin_hint.modulate.a = alpha * 0.95
 	if t >= duration:
 		_cutin = {}
 		_cutin_root.visible = false
@@ -849,20 +1446,31 @@ func _process(delta: float) -> void:
 		dirty = true
 	for entry in _damage_labels:
 		if float(entry["life"]) > 0.0:
+			dirty = true # placa/tag acompanham o numero
 			entry["life"] = float(entry["life"]) - delta
 			var vel: Vector2 = entry["vel"]
-			vel.y += 260.0 * delta
+			vel.y += 190.0 * delta # apice lento = tempo de ler o numero
 			entry["vel"] = vel
 			entry["pos"] = (entry["pos"] as Vector2) + vel * delta
 			var label: Label = entry["label"]
+			var tag_label: Label = entry["tag_label"]
 			var frac: float = clampf(float(entry["life"]) / float(entry["max_life"]), 0.0, 1.0)
-			label.modulate.a = minf(1.0, frac * 2.0)
-			var pop: float = 1.0 + 0.45 * clampf((float(entry["max_life"]) - float(entry["life"])) / 0.12, 0.0, 1.0) \
-				* clampf(float(entry["life"]) / 0.5, 0.0, 1.0)
+			label.modulate.a = minf(1.0, frac * 2.4)
+			tag_label.modulate.a = label.modulate.a
+			# Pop curto (1,22x) que assenta: impacto sem virar borrao.
+			var age: float = float(entry["max_life"]) - float(entry["life"])
+			var pop: float = 1.0 + 0.22 * sin(clampf(age / 0.16, 0.0, 1.0) * PI)
 			label.scale = Vector2.ONE * pop
-			label.position = (entry["pos"] as Vector2) - label.size * 0.5 * pop
+			label.position = (entry["pos"] as Vector2) - label.size * 0.5
+			_clamp_label_x(label)
+			if tag_label.visible:
+				tag_label.position = Vector2(label.position.x
+					+ label.size.x * 0.5 - tag_label.size.x * 0.5,
+					label.position.y - tag_label.size.y - 2.0)
+				_clamp_label_x(tag_label)
 			if float(entry["life"]) <= 0.0:
 				label.visible = false
+				tag_label.visible = false
 	if _flash_alpha > 0.003:
 		_flash_alpha = lerpf(_flash_alpha, 0.0, clampf(delta * 7.0, 0.0, 1.0))
 		dirty = true
@@ -975,6 +1583,45 @@ func _draw() -> void:
 				var sz3: float = float(p["size"]) * (0.4 + 0.6 * frac)
 				_px_line((p["pos"] as Vector2) - dir3 * sz3 * 1.6, (p["pos"] as Vector2) + dir3 * sz3 * 0.6, color, sz3)
 				_px_disc(p["pos"], sz3 * 0.55, color)
+			4: # chama: gota de fogo apontando p/ cima, tremulando
+				var fh: float = float(p["size"]) * (1.6 + 1.6 * frac)
+				var fw: float = fh * 0.42
+				var sway: float = sin(float(p["life"]) * 26.0) * 3.0
+				_px_polygon(PackedVector2Array([
+					(p["pos"] as Vector2) + Vector2(-fw, fh * 0.4),
+					(p["pos"] as Vector2) + Vector2(sway, -fh),
+					(p["pos"] as Vector2) + Vector2(fw, fh * 0.4)]), color)
+			5: # vento: chevron apontando na direcao do voo
+				var dir5: Vector2 = (p["vel"] as Vector2).normalized()
+				if dir5 == Vector2.ZERO:
+					dir5 = Vector2.RIGHT
+				var perp5: Vector2 = Vector2(-dir5.y, dir5.x)
+				var sz5: float = float(p["size"]) * (0.7 + 0.9 * frac)
+				_px_polyline(PackedVector2Array([
+					(p["pos"] as Vector2) - dir5 * sz5 + perp5 * sz5 * 0.7,
+					(p["pos"] as Vector2) + dir5 * sz5 * 0.6,
+					(p["pos"] as Vector2) - dir5 * sz5 - perp5 * sz5 * 0.7]),
+					color, 3.5)
+			6: # terra/cristal: losango pixel (ornamento da casa)
+				PixelKit.px_diamond(self, p["pos"],
+					maxf(4.0, float(p["size"]) * (0.5 + 0.8 * frac)), color)
+			7: # raio: zigzag curto e duro
+				var dir7: Vector2 = (p["vel"] as Vector2).normalized()
+				if dir7 == Vector2.ZERO:
+					dir7 = Vector2.DOWN
+				var perp7: Vector2 = Vector2(-dir7.y, dir7.x)
+				var sz7: float = float(p["size"]) * (0.8 + 1.1 * frac)
+				_px_polyline(PackedVector2Array([
+					(p["pos"] as Vector2) - dir7 * sz7 + perp7 * sz7 * 0.35,
+					(p["pos"] as Vector2) - perp7 * sz7 * 0.2,
+					(p["pos"] as Vector2) + dir7 * sz7 * 0.4 + perp7 * sz7 * 0.3,
+					(p["pos"] as Vector2) + dir7 * sz7]), color, 3.5)
+			8: # cura: cruz pixel subindo
+				var sz8: float = maxf(4.0, PixelKit.snap(float(p["size"]) * (0.6 + frac)))
+				PixelKit.px_rect(self, Rect2((p["pos"] as Vector2)
+					- Vector2(sz8 * 0.5, sz8 * 1.5), Vector2(sz8, sz8 * 3.0)), color)
+				PixelKit.px_rect(self, Rect2((p["pos"] as Vector2)
+					- Vector2(sz8 * 1.5, sz8 * 0.5), Vector2(sz8 * 3.0, sz8)), color)
 			_: # bloco pixel (v1.4): particula quadrada na grade
 				var bs: float = maxf(4.0, PixelKit.snap(float(p["size"]) * (0.8 + 1.2 * frac)))
 				draw_rect(Rect2(PixelKit.snap2(p["pos"]) - Vector2(bs, bs) * 0.5,
@@ -985,9 +1632,35 @@ func _draw() -> void:
 		for i in 14:
 			var y: float = fmod(float(i) * 97.0 + 30.0, view.y)
 			var x: float = view.x - fmod(float(i) * 173.0 + offset * 3.0, view.x + 240.0)
-			_px_line(Vector2(x, y), Vector2(x + 130.0, y), Color(1, 1, 1, 0.35), 3.0)
+			var cut_color: Color = _cutin.get("color", Color.WHITE)
+			_px_line(Vector2(x, y), Vector2(x + 130.0, y),
+				Color(cut_color.r, cut_color.g, cut_color.b, 0.40), 3.0)
 	for shape in _shapes:
 		_draw_shape(shape)
+	# Placa pixel atras dos numeros/textos importantes: desenhada nesta
+	# camada (atras dos Labels filhos, na frente do VFX) p/ o numero
+	# nunca brigar com cenario, sprite ou explosao.
+	for entry in _damage_labels:
+		if float(entry["life"]) <= 0.0 or not bool(entry.get("plate", false)):
+			continue
+		var plate_label: Label = entry["label"]
+		var plate_tag: Label = entry["tag_label"]
+		var top_y: float = plate_label.position.y
+		var left_x: float = plate_label.position.x
+		var right_x: float = plate_label.position.x + plate_label.size.x
+		if plate_tag.visible:
+			top_y = minf(top_y, plate_tag.position.y)
+			left_x = minf(left_x, plate_tag.position.x)
+			right_x = maxf(right_x, plate_tag.position.x + plate_tag.size.x)
+		var plate_alpha: float = 0.62 * plate_label.modulate.a
+		var plate_rect: Rect2 = Rect2(left_x - 12.0, top_y - 6.0,
+			right_x - left_x + 24.0,
+			plate_label.position.y + plate_label.size.y - top_y + 12.0)
+		PixelKit.px_rect(self, plate_rect, Color(0.02, 0.03, 0.10, plate_alpha))
+		var accent: Color = entry["accent"]
+		PixelKit.px_rect(self, Rect2(plate_rect.position.x,
+			plate_rect.position.y, plate_rect.size.x, 4.0),
+			Color(accent.r, accent.g, accent.b, 0.95 * plate_label.modulate.a))
 	if _flash_alpha > 0.003:
 		draw_rect(Rect2(Vector2.ZERO, view),
 			Color(_flash_color.r, _flash_color.g, _flash_color.b, _flash_alpha))
@@ -996,6 +1669,70 @@ func _draw() -> void:
 # ------------------------------------------------ desenho das assinaturas
 func _shape_alpha(p: float) -> float:
 	return clampf(minf(p / 0.12, (1.0 - p) / 0.25), 0.0, 1.0)
+
+
+
+# ------------------------------------- desenho: helpers das assinaturas
+## Raio pixel em zigzag duro entre dois pontos.
+func _draw_bolt(from_pos: Vector2, to_pos: Vector2, color: Color,
+		thickness: float, seed_v: float, jitter: float = 26.0) -> void:
+	var pts: PackedVector2Array = PackedVector2Array()
+	var segs: int = 7
+	var dir_v: Vector2 = (to_pos - from_pos).normalized()
+	var perp: Vector2 = Vector2(-dir_v.y, dir_v.x)
+	for i in segs + 1:
+		var t: float = float(i) / float(segs)
+		var off: float = 0.0 if i == 0 or i == segs else \
+			sin(seed_v + float(i) * 2.9) * jitter * (1.0 - absf(t - 0.5))
+		pts.append(from_pos.lerp(to_pos, t) + perp * off)
+	_px_polyline(pts, color, thickness)
+	_px_polyline(pts, Color(1, 1, 1, color.a * 0.9), maxf(2.0, thickness * 0.36))
+
+
+## Espada pixel apontando p/ angle: lamina, guarda e cabo.
+func _draw_sword(center: Vector2, angle: float, length: float,
+		blade: Color, accent: Color) -> void:
+	var dir_v: Vector2 = Vector2(cos(angle), sin(angle))
+	var perp: Vector2 = Vector2(-dir_v.y, dir_v.x)
+	var tip: Vector2 = center + dir_v * length * 0.62
+	var base: Vector2 = center - dir_v * length * 0.30
+	var half_w: float = maxf(5.0, length * 0.055)
+	_px_polygon(PackedVector2Array([
+		base + perp * half_w, center + dir_v * length * 0.30 + perp * half_w * 0.8,
+		tip, center + dir_v * length * 0.30 - perp * half_w * 0.8,
+		base - perp * half_w]), blade)
+	_px_line(base, tip - dir_v * length * 0.08, accent, 3.0)
+	_px_line(base + perp * length * 0.11, base - perp * length * 0.11, accent, 7.0)
+	_px_line(base, center - dir_v * length * 0.52, accent, 8.0)
+
+
+## Sol pixel com coroa de raios girando.
+func _draw_sun(center: Vector2, radius: float, c1: Color, c2: Color,
+		p: float, seed_v: float) -> void:
+	for i in 12:
+		var ang: float = seed_v + p * 1.6 + float(i) * TAU / 12.0
+		var inner: Vector2 = center + Vector2(cos(ang), sin(ang)) * radius * 1.08
+		var outer: Vector2 = center + Vector2(cos(ang), sin(ang)) \
+			* radius * (1.42 if i % 2 == 0 else 1.24)
+		_px_line(inner, outer, Color(c1.r, c1.g, c1.b, c1.a * 0.9), 9.0)
+	_px_disc(center, radius, Color(c1.r, c1.g, c1.b, c1.a * 0.55))
+	_px_disc(center, radius * 0.82, c1)
+	_px_disc(center, radius * 0.55, c2)
+	_px_disc(center, radius * 0.30, Color(1, 1, 1, c1.a))
+
+
+## Coluna de chamas pixel subindo do chao.
+func _draw_flame_pillar(base: Vector2, height: float, width: float,
+		c1: Color, c2: Color, p: float, seed_v: float) -> void:
+	var grow: float = ease(clampf(p / 0.35, 0.0, 1.0), -2.0)
+	for layer in [[1.0, c1], [0.58, c2], [0.26, Color(1, 1, 1, c1.a)]]:
+		var w: float = width * float(layer[0])
+		var h: float = height * grow * (0.55 + 0.45 * float(layer[0]))
+		var sway: float = sin(seed_v + p * 20.0 + w) * 10.0
+		_px_polygon(PackedVector2Array([
+			base + Vector2(-w, 0), base + Vector2(-w * 0.55, -h * 0.55),
+			base + Vector2(sway, -h), base + Vector2(w * 0.55, -h * 0.55),
+			base + Vector2(w, 0)]), layer[1])
 
 
 func _draw_shape(shape: Dictionary) -> void:
@@ -1327,6 +2064,312 @@ func _draw_shape(shape: Dictionary) -> void:
 					pts3.append(center2 + Vector2(cos(aa) * dir, sin(aa)) * r5)
 				_px_polyline(pts3, Color(c1.r, c1.g, c1.b, a * 0.9), 10.0)
 				_px_polyline(pts3, Color(1, 1, 1, a * 0.9), 3.5)
+		"impact_core_fogo", "impact_core_agua", "impact_core_terra", \
+				"impact_core_vento":
+			# Nucleo elemental solido do impacto (Rodada 1): forma
+			# cheia que nasce grande e encolhe, nao anel de mira.
+			var core_r: float = 58.0 * sc \
+				* lerpf(0.55, 1.0, ease(clampf(p / 0.30, 0.0, 1.0), -2.0))
+			match kind:
+				"impact_core_fogo":
+					_draw_sun(from_pos, core_r, c1,
+						Color.html("#ffd23f"), p, seed_v)
+				"impact_core_agua":
+					_px_disc(from_pos, core_r,
+						Color(c1.r, c1.g, c1.b, a * 0.55))
+					_px_disc(from_pos, core_r * 0.72, c1)
+					_px_disc(from_pos, core_r * 0.42,
+						Color(1, 1, 1, a * 0.95))
+					_px_ring(from_pos, core_r * 1.18,
+						Color(1, 1, 1, a * 0.8), 6.0)
+				"impact_core_terra":
+					PixelKit.px_diamond(self, from_pos, core_r * 1.05,
+						Color(c1.r, c1.g, c1.b, a * 0.85))
+					PixelKit.px_diamond(self, from_pos, core_r * 0.62,
+						Color.html("#e8b06a"))
+					PixelKit.px_diamond(self, from_pos, core_r * 0.30,
+						Color(1, 1, 1, a))
+				"impact_core_vento":
+					for i in 3:
+						var chev_pos: Vector2 = from_pos \
+							+ Vector2(dir * (float(i) - 1.0) * core_r * 0.55,
+								(float(i) - 1.0) * core_r * 0.30)
+						PixelKit.px_chevron(self, chev_pos, core_r * 0.85,
+							core_r * 1.25,
+							Color(c1.r, c1.g, c1.b,
+								a * (0.95 - 0.22 * float(i))), dir)
+		"impact_star", "duo_star":
+			# Estrela de impacto/fusao: raios duros expandindo e sumindo.
+			var star_r: float = (46.0 if kind == "impact_star" else 78.0) \
+				* sc * ease(clampf(p / 0.45, 0.0, 1.0), -2.2)
+			var rays: int = 8 if kind == "duo_star" else 6
+			for i in rays:
+				var ang_s: float = seed_v + float(i) * TAU / float(rays) \
+					+ (p * 0.9 if kind == "duo_star" else 0.0)
+				var len_s: float = star_r * (1.0 if i % 2 == 0 else 0.55)
+				_px_line(from_pos, from_pos + Vector2(cos(ang_s), sin(ang_s)) * len_s,
+					Color(c1.r, c1.g, c1.b, a * 0.95), 8.0 if i % 2 == 0 else 5.0)
+			_px_disc(from_pos, star_r * 0.34, Color(1, 1, 1, a))
+			PixelKit.px_diamond(self, from_pos, star_r * 0.42,
+				Color(c2.r, c2.g, c2.b, a * 0.9))
+		# ---------------- v1.9: assinaturas proprias dos 8 novos
+		"mini_sun":
+			# Escanoro especial: mini-sol arremessado que cresce no voo.
+			var pos_sun: Vector2 = from_pos.lerp(to_pos, ease(p, -1.5))
+			pos_sun.y -= sin(p * PI) * 60.0
+			_draw_sun(pos_sun, lerpf(24.0, 52.0, p) * sc, c1, c2, p, seed_v)
+			_px_line(from_pos, pos_sun, Color(c1.r, c1.g, c1.b, a * 0.4), 14.0)
+		"cruel_sun":
+			# Escanoro ultimate: o sol do meio-dia DESCE sobre o grupo.
+			var sun_pos: Vector2 = Vector2(to_pos.x,
+				lerpf(to_pos.y - 300.0 * sc, to_pos.y - 84.0 * sc,
+					ease(clampf(p / 0.48, 0.0, 1.0), -1.7)))
+			_draw_sun(sun_pos, 82.0 * sc, c1, c2, p, seed_v)
+			_px_ring(to_pos + Vector2(0, 92), 190.0 * sc * clampf(p / 0.7, 0.0, 1.0),
+				Color(c1.r, c1.g, c1.b, a * 0.9), 9.0, 0.26, 0, TAU)
+			for i in 5:
+				_draw_flame_pillar(to_pos + Vector2((float(i) - 2.0) * 66.0 * sc, 92),
+					104.0 * sc, 26.0 * sc, c1,
+					Color.html("#ff6a1a"), p, seed_v + float(i) * 1.7)
+		"lightning_blade":
+			# Sasuken especial: lamina eletrica + garra de raios no alvo.
+			_draw_bolt(from_pos, to_pos, Color(c2.r, c2.g, c2.b, a), 11.0, seed_v)
+			for i in 3:
+				var off_b: Vector2 = Vector2(0, (float(i) - 1.0) * 44.0 * sc)
+				_draw_bolt(to_pos + off_b - Vector2(dir * 110.0, 30.0),
+					to_pos + off_b + Vector2(dir * 70.0, -18.0),
+					Color(c1.r, c1.g, c1.b, a * 0.9), 7.0, seed_v + float(i) * 2.1, 18.0)
+		"spectral_armor":
+			# Sasuken ultimate: costelas da armadura espectral atras do
+			# heroi + espada gigante cortando o alvo.
+			var armor_c: Vector2 = from_pos + Vector2(-dir * 30.0, -40.0)
+			for i in 4:
+				_px_ring(armor_c, (58.0 + float(i) * 26.0) * sc,
+					Color(c1.r, c1.g, c1.b, a * (0.9 - 0.15 * float(i))),
+					9.0, 1.12, -PI * 0.55, PI * 0.55)
+			_px_disc(armor_c + Vector2(0, -128.0 * sc), 32.0 * sc,
+				Color(c1.r, c1.g, c1.b, a * 0.55))
+			for side in [-1.0, 1.0]: # olhos da armadura
+				_px_disc(armor_c + Vector2(side * 13.0, -132.0 * sc), 6.0,
+					Color(1.0, 0.2, 0.3, a))
+			var slash_p: float = ease(clampf((p - 0.18) / 0.42, 0.0, 1.0), -2.0)
+			if slash_p > 0.0:
+				var sword_ang: float = lerpf(-2.2, 0.7, slash_p) * dir
+				_draw_sword(to_pos + Vector2(-dir * 40.0, -30.0), sword_ang,
+					300.0 * sc, Color(c2.r, c2.g, c2.b, a),
+					Color(c1.r, c1.g, c1.b, a))
+				_px_line(to_pos + Vector2(-dir * 150.0, -130.0) * sc,
+					to_pos + Vector2(dir * 130.0, 90.0) * sc,
+					Color(1, 1, 1, a * slash_p), 6.0)
+		"full_counter":
+			# Meliodo especial: espelho demonico que devolve o golpe.
+			var mirror_c: Vector2 = from_pos + Vector2(dir * 70.0, -10.0)
+			_px_ring(mirror_c, 86.0 * sc, Color(c2.r, c2.g, c2.b, a), 9.0, 1.15, 0, TAU)
+			_px_disc(mirror_c, 74.0 * sc, Color(0.06, 0.10, 0.08, a * 0.72), 1.15)
+			PixelKit.px_diamond(self, mirror_c, 34.0 * sc,
+				Color(c1.r, c1.g, c1.b, a))
+			var counter_p: float = ease(clampf((p - 0.3) / 0.55, 0.0, 1.0), -1.8)
+			if counter_p > 0.0:
+				var orb_c: Vector2 = mirror_c.lerp(to_pos, counter_p)
+				_px_disc(orb_c, 40.0 * sc, Color(c1.r, c1.g, c1.b, a * 0.9))
+				_px_disc(orb_c, 18.0 * sc, Color(1, 1, 1, a))
+				_px_line(mirror_c, orb_c, Color(c2.r, c2.g, c2.b, a * 0.7), 10.0)
+		"sin_fury":
+			# Meliodo ultimate: pilar negro-roxo + asas demonicas.
+			var base_f: Vector2 = to_pos + Vector2(0, 92)
+			for layer in [[104.0, Color(0.10, 0.04, 0.20, a * 0.8)],
+					[66.0, Color(c1.r, c1.g, c1.b, a * 0.75)],
+					[30.0, Color(c2.r, c2.g, c2.b, a * 0.8)]]:
+				var w_f: float = float(layer[0]) * sc
+				var h_f: float = 320.0 * sc * ease(clampf(p / 0.38, 0.0, 1.0), -2.0)
+				var sway_f: float = sin(seed_v + p * 16.0 + w_f) * 12.0
+				_px_polygon(PackedVector2Array([
+					base_f + Vector2(-w_f * 0.5, 0),
+					base_f + Vector2(-w_f * 0.34, -h_f * 0.6),
+					base_f + Vector2(sway_f, -h_f),
+					base_f + Vector2(w_f * 0.34, -h_f * 0.6),
+					base_f + Vector2(w_f * 0.5, 0)]), layer[1])
+			for side in [-1.0, 1.0]: # asas
+				_px_polygon(PackedVector2Array([
+					to_pos + Vector2(side * 30.0, -120.0) * sc,
+					to_pos + Vector2(side * 195.0, -205.0) * sc,
+					to_pos + Vector2(side * 165.0, -55.0) * sc,
+					to_pos + Vector2(side * 90.0, -110.0) * sc]),
+					Color(0.08, 0.03, 0.16, a * 0.9))
+			_px_ring(base_f, 180.0 * sc * p, Color(c1.r, c1.g, c1.b, a), 9.0, 0.26, 0, TAU)
+		"light_prison":
+			# Aizeno especial: gaiola de pilares de luz prendendo o alvo.
+			var base_p: Vector2 = to_pos + Vector2(0, 92)
+			for i in 5:
+				var x_p: float = (float(i) - 2.0) * 52.0 * sc
+				var h_p: float = 280.0 * sc * ease(clampf(p / 0.4, 0.0, 1.0), -2.0)
+				PixelKit.px_rect(self, Rect2(base_p.x + x_p - 9.0,
+					base_p.y - h_p, 18.0, h_p),
+					Color(c1.r, c1.g, c1.b, a * 0.75))
+				PixelKit.px_rect(self, Rect2(base_p.x + x_p - 3.0,
+					base_p.y - h_p, 6.0, h_p), Color(1, 1, 1, a * 0.9))
+			_px_ring(base_p, 140.0 * sc, Color(c1.r, c1.g, c1.b, a), 7.0, 0.26, 0, TAU)
+			_px_ring(base_p + Vector2(0, -280.0 * sc), 140.0 * sc,
+				Color(1, 1, 1, a * 0.8), 6.0, 0.26, 0, TAU)
+		"absolute_hypnosis":
+			# Aizeno ultimate: espelho da hipnose estilhaca e o caixao
+			# negro fecha sobre o grupo com lanças de luz.
+			for i in 9: # estilhacos do espelho voando p/ fora
+				var ang_m: float = seed_v + float(i) * TAU / 9.0
+				var dist_m: float = lerpf(30.0, 230.0, ease(p, -1.6)) * sc
+				var shard_c: Vector2 = to_pos + Vector2(cos(ang_m), sin(ang_m)) * dist_m
+				_px_polygon(PackedVector2Array([
+					shard_c, shard_c + Vector2(cos(ang_m + 0.5), sin(ang_m + 0.5)) * 44.0 * sc,
+					shard_c + Vector2(cos(ang_m - 0.5), sin(ang_m - 0.5)) * 44.0 * sc]),
+					Color(c1.r, c1.g, c1.b, a * 0.75))
+			var close_p: float = ease(clampf((p - 0.15) / 0.42, 0.0, 1.0), -2.0)
+			var box_w: float = lerpf(300.0, 196.0, close_p) * sc
+			var box_h: float = 300.0 * sc
+			var box_c: Vector2 = to_pos + Vector2(0, -40.0)
+			PixelKit.px_rect(self, Rect2(box_c.x - box_w * 0.5,
+				box_c.y - box_h * 0.5, box_w, box_h),
+				Color(0.03, 0.02, 0.08, a * 0.62))
+			var frame_c: Color = Color(0.62, 0.24, 1.0, a)
+			_px_line(Vector2(box_c.x - box_w * 0.5, box_c.y - box_h * 0.5),
+				Vector2(box_c.x + box_w * 0.5, box_c.y - box_h * 0.5), frame_c, 8.0)
+			_px_line(Vector2(box_c.x - box_w * 0.5, box_c.y + box_h * 0.5),
+				Vector2(box_c.x + box_w * 0.5, box_c.y + box_h * 0.5), frame_c, 8.0)
+			_px_line(Vector2(box_c.x - box_w * 0.5, box_c.y - box_h * 0.5),
+				Vector2(box_c.x - box_w * 0.5, box_c.y + box_h * 0.5), frame_c, 8.0)
+			_px_line(Vector2(box_c.x + box_w * 0.5, box_c.y - box_h * 0.5),
+				Vector2(box_c.x + box_w * 0.5, box_c.y + box_h * 0.5), frame_c, 8.0)
+			for i in 5: # lanças atravessando o caixao
+				var y_l: float = box_c.y + (float(i) - 2.0) * 58.0 * sc
+				_px_line(Vector2(box_c.x - box_w * 0.72, y_l),
+					Vector2(box_c.x + box_w * 0.72, y_l),
+					Color(c2.r, c2.g, c2.b, a * close_p), 5.0)
+		"flame_columns":
+			# Acer especial: colunas de chamas erupindo no alvo.
+			for i in 3:
+				_draw_flame_pillar(to_pos + Vector2((float(i) - 1.0) * 78.0 * sc, 92),
+					(240.0 - absf(float(i) - 1.0) * 60.0) * sc, 46.0 * sc,
+					c1, c2, p, seed_v + float(i) * 2.3)
+			_px_ring(to_pos + Vector2(0, 92), 150.0 * sc * p,
+				Color(c1.r, c1.g, c1.b, a * 0.9), 8.0, 0.26, 0, TAU)
+		"flame_emperor":
+			# Acer ultimate: esfera de fogo colossal sobre a cabeca que
+			# cai no grupo (diferente do sol radiante do Escanoro: aqui
+			# e fogo bruto com coroa de chamas, sem raios retos).
+			var grow_e: float = ease(clampf(p / 0.34, 0.0, 1.0), -1.8)
+			var slam_e: float = ease(clampf((p - 0.36) / 0.34, 0.0, 1.0), -2.2)
+			var emp_c: Vector2 = Vector2(from_pos.x, from_pos.y - 158.0 * sc) \
+				.lerp(to_pos + Vector2(0, -60.0), slam_e)
+			var emp_r: float = lerpf(26.0, 92.0, grow_e) * sc
+			for i in 10:
+				var ang_e: float = seed_v + p * 3.0 + float(i) * TAU / 10.0
+				var tip_e: Vector2 = emp_c + Vector2(cos(ang_e), sin(ang_e)) * emp_r * 1.35
+				_px_polygon(PackedVector2Array([
+					emp_c + Vector2(cos(ang_e - 0.3), sin(ang_e - 0.3)) * emp_r * 0.9,
+					tip_e,
+					emp_c + Vector2(cos(ang_e + 0.3), sin(ang_e + 0.3)) * emp_r * 0.9]),
+					Color(c1.r, c1.g, c1.b, a * 0.9))
+			_px_disc(emp_c, emp_r, Color(c1.r, c1.g, c1.b, a * 0.9))
+			_px_disc(emp_c, emp_r * 0.68, c2)
+			_px_disc(emp_c, emp_r * 0.36, Color(1, 1, 1, a))
+			if slam_e > 0.6:
+				_px_ring(to_pos + Vector2(0, 92), 210.0 * sc * slam_e,
+					Color(c1.r, c1.g, c1.b, a), 10.0, 0.26, 0, TAU)
+		"requip_blades":
+			# Erzana especial: espadas orbitam e convergem no alvo.
+			for i in 6:
+				var ang_r: float = seed_v + p * 5.0 + float(i) * TAU / 6.0
+				var dist_r: float = lerpf(150.0, 36.0, ease(p, -1.7)) * sc
+				var sword_c: Vector2 = to_pos + Vector2(cos(ang_r), sin(ang_r) * 0.72) * dist_r
+				_draw_sword(sword_c, ang_r + PI, 104.0 * sc,
+					Color(0.92, 0.95, 1.0, a), Color(c1.r, c1.g, c1.b, a))
+		"queen_armor":
+			# Erzana ultimate: roda de espadas da rainha + asas de luz.
+			for side in [-1.0, 1.0]:
+				_px_polygon(PackedVector2Array([
+					to_pos + Vector2(side * 24.0, -110.0) * sc,
+					to_pos + Vector2(side * 215.0, -220.0) * sc,
+					to_pos + Vector2(side * 185.0, -65.0) * sc,
+					to_pos + Vector2(side * 80.0, -120.0) * sc]),
+					Color(c2.r, c2.g, c2.b, a * 0.55))
+			for i in 12:
+				var ang_q: float = seed_v + p * 2.2 + float(i) * TAU / 12.0
+				var dist_q: float = lerpf(196.0, 112.0, ease(p, -1.6)) * sc
+				var sword_q: Vector2 = to_pos + Vector2(cos(ang_q), sin(ang_q)) * dist_q
+				_draw_sword(sword_q, ang_q + PI, 108.0 * sc,
+					Color(0.92, 0.95, 1.0, a), Color(c1.r, c1.g, c1.b, a))
+			_px_ring(to_pos, 150.0 * sc, Color(c1.r, c1.g, c1.b, a * 0.85),
+				7.0, 1.0, p * 3.0, p * 3.0 + TAU * 0.85)
+		"lightning_rush":
+			# Killuo especial: avanco eletrico em zigzag + garras.
+			for i in 3:
+				var off_r: Vector2 = Vector2(0, (float(i) - 1.0) * 40.0 * sc)
+				_draw_bolt(from_pos + off_r, to_pos + off_r * 0.6,
+					Color(c1.r, c1.g, c1.b, a * (0.95 - 0.25 * float(i))),
+					8.0, seed_v + float(i) * 1.9, 34.0)
+			for i in 4:
+				var y_c: float = (float(i) - 1.5) * 34.0 * sc
+				_px_line(to_pos + Vector2(-dir * 90.0, y_c - 26.0),
+					to_pos + Vector2(dir * 80.0, y_c + 20.0),
+					Color(1, 1, 1, a), 6.0)
+		"thunder_god":
+			# Killuo ultimate: nuvem de tempestade + raios verticais
+			# caindo em sequencia no alvo.
+			var cloud_c: Vector2 = to_pos + Vector2(0, -262.0 * sc)
+			for i in 5:
+				_px_disc(cloud_c + Vector2((float(i) - 2.0) * 62.0 * sc,
+					sin(seed_v + float(i)) * 14.0), 52.0 * sc,
+					Color(0.10, 0.12, 0.24, a * 0.92), 0.62)
+			for i in 3:
+				var strike_p: float = clampf(p * 1.7 - float(i) * 0.28, 0.0, 1.0)
+				if strike_p <= 0.0:
+					continue
+				var x_t: float = (float(i) - 1.0) * 76.0 * sc
+				_draw_bolt(cloud_c + Vector2(x_t, 26.0),
+					to_pos + Vector2(x_t * 0.5, 80.0),
+					Color(c1.r, c1.g, c1.b, a * strike_p), 13.0,
+					seed_v + float(i) * 3.1, 30.0)
+			_px_ring(to_pos + Vector2(0, 92), 170.0 * sc * p,
+				Color(c1.r, c1.g, c1.b, a * 0.9), 8.0, 0.26, 0, TAU)
+		"anti_magic_cut":
+			# Astaro especial: corte negro de borda vermelha que apaga
+			# a magia (anel colorido encolhendo e quebrando em losangos).
+			var null_r: float = lerpf(150.0, 30.0, ease(p, -1.6)) * sc
+			_px_ring(to_pos, null_r, Color(0.62, 0.24, 1.0, a * 0.8),
+				6.0, 1.0, p * 6.0, p * 6.0 + TAU * 0.8)
+			var cut_pts: PackedVector2Array = PackedVector2Array()
+			for i in 21:
+				var ang_a: float = lerpf(-1.3, 1.3, float(i) / 20.0)
+				cut_pts.append(to_pos + Vector2(cos(ang_a) * dir, sin(ang_a)) * 118.0 * sc)
+			_px_polyline(cut_pts, Color(0.04, 0.03, 0.06, a), 30.0 * sc)
+			_px_polyline(cut_pts, Color(c2.r, c2.g, c2.b, a), 7.0)
+			for i in 6:
+				var ang_d: float = seed_v + float(i) * TAU / 6.0
+				PixelKit.px_diamond(self, to_pos + Vector2(cos(ang_d), sin(ang_d))
+					* null_r, 13.0 * sc, Color(0.62, 0.24, 1.0, a * 0.85))
+		"inner_demon":
+			# Astaro ultimate: demonio interior -- asa negra, olho
+			# vermelho e X de espada negra gigante no grupo.
+			for side in [-1.0, 1.0]:
+				_px_polygon(PackedVector2Array([
+					from_pos + Vector2(side * 20.0, -90.0) * sc,
+					from_pos + Vector2(side * 178.0, -215.0) * sc,
+					from_pos + Vector2(side * 155.0, -36.0) * sc,
+					from_pos + Vector2(side * 70.0, -100.0) * sc]),
+					Color(0.04, 0.03, 0.07, a * 0.84))
+			_px_disc(from_pos + Vector2(dir * 26.0, -118.0 * sc), 9.0,
+				Color(1.0, 0.12, 0.2, a))
+			var x_p: float = ease(clampf((p - 0.15) / 0.42, 0.0, 1.0), -2.0)
+			if x_p > 0.0:
+				for diag in [[Vector2(-118, -128), Vector2(118, 92)],
+						[Vector2(118, -128), Vector2(-118, 92)]]:
+					_px_line(to_pos + (diag[0] as Vector2) * sc,
+						to_pos + (diag[1] as Vector2) * sc,
+						Color(0.04, 0.03, 0.06, a * x_p), 34.0 * sc)
+					_px_line(to_pos + (diag[0] as Vector2) * sc,
+						to_pos + (diag[1] as Vector2) * sc,
+						Color(c2.r, c2.g, c2.b, a * x_p), 7.0)
+			_px_ring(to_pos + Vector2(0, 92), 190.0 * sc * p,
+				Color(c2.r, c2.g, c2.b, a * 0.85), 8.0, 0.26, 0, TAU)
 		_:
 			_px_disc(to_pos, 60.0 * sc * p, Color(c1.r, c1.g, c1.b, a * 0.8))
 
