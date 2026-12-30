@@ -2,8 +2,15 @@
 <html lang="pt-BR">
 	<head>
 		<meta charset="utf-8">
-		<!-- v1.6 (shell da v1.2): viewport-fit=cover p/ usar a tela toda (safe areas sao
-		     tratadas dentro do jogo); sem zoom/scroll acidental no toque. -->
+		<!-- v2.2.1 (ordem do gerente Stanley): MUGEN LENDAS e landscape
+		     FIXO -- abre ja virado, sem precisar virar o celular. Em
+		     portrait o palco inteiro (canvas + HUD + botao) gira 90
+		     graus preenchendo a tela, sem tela pedindo para girar e
+		     sem faixas pretas; deitado funciona normal. O shell
+		     dimensiona o canvas sempre em landscape (canvas_resize_
+		     policy=0 no preset) e remapeia os toques p/ as
+		     coordenadas do jogo girado. viewport-fit=cover p/ usar a
+		     tela toda; sem zoom/scroll acidental no toque. -->
 		<meta name="viewport" content="width=device-width, user-scalable=no, initial-scale=1.0, viewport-fit=cover">
 		<meta name="theme-color" content="#050d1e">
 		<!-- Safari iOS: sem Fullscreen API de elemento no iPhone. Como app
@@ -15,8 +22,9 @@
 		<title>$GODOT_PROJECT_NAME</title>
 		<style>
 :root {
-	/* Altura real visivel: o JS atualiza com visualViewport.height
+	/* Tamanho real visivel: o JS atualiza com visualViewport
 	   (barra do Safari aparece/some sem disparar resize confiavel). */
+	--app-width: 100dvw;
 	--app-height: 100dvh;
 }
 html, body {
@@ -55,7 +63,7 @@ html.pseudo-fs body {
    usuario, entao o webkitRequestFullscreen do Safari (iPad/Mac) nao
    e recusado como acontecia chamando via Godot/JavaScriptBridge. */
 #fs-btn {
-	position: fixed;
+	position: absolute;
 	top: calc(10px + env(safe-area-inset-top, 0px));
 	right: calc(10px + env(safe-area-inset-right, 0px));
 	width: 52px;
@@ -77,21 +85,51 @@ html.pseudo-fs body {
 #fs-btn:active {
 	background: rgba(30, 38, 84, 0.95);
 }
-#canvas {
-	/* v1.2: fixo no viewport sem width/height em % competindo com o
-	   canvas_resize_policy do Godot (conflito cortava parte da tela no
-	   fullscreen do celular). Quem dimensiona e o engine. */
-	display: block;
+/* Palco do jogo: deitado ocupa o viewport inteiro. Em pe (html.rotated,
+   classe posta pelo JS) o palco tem o tamanho trocado (largura = altura
+   da tela, altura = largura da tela) e gira 90 graus no centro --
+   preenche a tela toda deitado, sem faixa preta e sem aviso de virar.
+   Canvas, status de carregamento e botao de tela cheia vivem dentro
+   do palco, entao HUD e toques acompanham o giro. */
+#stage {
 	position: fixed;
 	inset: 0;
+	overflow: hidden;
+}
+html.rotated #stage {
+	inset: auto;
+	left: 50%;
+	top: 50%;
+	width: var(--app-height);
+	height: var(--app-width);
+	transform: translate(-50%, -50%) rotate(90deg);
+	transform-origin: center center;
+}
+/* Girado: o topo do palco encosta na borda direita da tela e a direita
+   do palco na borda de baixo -- safe areas trocam de lado junto. */
+html.rotated #fs-btn {
+	top: calc(10px + env(safe-area-inset-right, 0px));
+	right: calc(10px + env(safe-area-inset-bottom, 0px));
+}
+#canvas {
+	/* v2.2.1: quem dimensiona e o shell (canvas_resize_policy=0):
+	   sempre landscape -- deitado e o viewport, em pe e o viewport
+	   trocado dentro do palco girado. O Godot adota o tamanho do
+	   canvas, entao o viewport do jogo nasce deitado nos dois casos
+	   e o aviso "VIRE O CELULAR" nunca aparece. */
+	display: block;
+	position: absolute;
+	left: 0;
+	top: 0;
 	margin: 0;
 }
 #canvas:focus {
 	outline: none;
 }
 :fullscreen #canvas, :-webkit-full-screen #canvas {
-	position: fixed;
-	inset: 0;
+	position: absolute;
+	left: 0;
+	top: 0;
 }
 #status, #status-splash, #status-progress {
 	position: absolute;
@@ -141,23 +179,185 @@ html.pseudo-fs body {
 		$GODOT_HEAD_INCLUDE
 	</head>
 	<body>
-		<canvas id="canvas">
-			Seu navegador não suporta a tag canvas.
-		</canvas>
+		<div id="stage">
+			<canvas id="canvas">
+				Seu navegador não suporta a tag canvas.
+			</canvas>
 
-		<button id="fs-btn" type="button" aria-label="Tela cheia" title="Tela cheia">&#9974;</button>
+			<button id="fs-btn" type="button" aria-label="Tela cheia" title="Tela cheia">&#9974;</button>
+
+			<div id="status">
+				<img id="status-splash" src="$GODOT_SPLASH" alt="">
+				<progress id="status-progress"></progress>
+				<div id="status-notice"></div>
+			</div>
+		</div>
 
 		<noscript>
 			Seu navegador não suporta JavaScript.
 		</noscript>
 
-		<div id="status">
-			<img id="status-splash" src="$GODOT_SPLASH" alt="">
-			<progress id="status-progress"></progress>
-			<div id="status-notice"></div>
-		</div>
-
 		<script>
+// --------------------------------------- landscape fixo (v2.2.1)
+// Ordem do gerente Stanley: abrir ja virado, sem precisar virar o
+// celular. Em portrait o palco gira 90 graus (CSS) e o canvas e
+// dimensionado trocado (largura = altura da tela), entao o Godot
+// enxerga um viewport landscape e joga deitado preenchendo a tela.
+// O preco do giro em CSS: o navegador entrega os toques nas
+// coordenadas da tela em pe e o Godot converte usando o retangulo
+// visual do canvas -- sem remapear, o toque cairia no lugar errado.
+// O remapeamento abaixo (captura, antes dos handlers do Godot)
+// reescreve clientX/clientY p/ o ponto equivalente no jogo girado:
+//   visual (vx, vy) numa tela W x H em pe
+//   -> jogo (x = vy, y = W - vx) num palco H x W girado 90 CW
+//   -> clientX' = vy * W / H, clientY' = (W - vx) * H / W
+// (a escala e a que o Godot aplica: canvas.width/rect.width etc.)
+(function () {
+	var canvas = document.getElementById('canvas');
+	var btn = document.getElementById('fs-btn');
+	var docEl = document.documentElement;
+	var state = {
+		rotated: false, actualW: 0, actualH: 0,
+		gameW: 0, gameH: 0, lastRemap: null
+	};
+	window.__rpgOrient = state;
+
+	function actualSize() {
+		var vv = window.visualViewport;
+		return {
+			w: Math.round((vv && vv.width) || window.innerWidth || 0),
+			h: Math.round((vv && vv.height) || window.innerHeight || 0)
+		};
+	}
+	function apply() {
+		var a = actualSize();
+		if (!a.w || !a.h) { return; }
+		var rotated = a.h > a.w;
+		var gameW = rotated ? a.h : a.w;
+		var gameH = rotated ? a.w : a.h;
+		var changed = rotated !== state.rotated
+			|| gameW !== state.gameW || gameH !== state.gameH;
+		state.rotated = rotated;
+		state.actualW = a.w;
+		state.actualH = a.h;
+		state.gameW = gameW;
+		state.gameH = gameH;
+		docEl.classList.toggle('rotated', rotated);
+		docEl.style.setProperty('--app-width', a.w + 'px');
+		docEl.style.setProperty('--app-height', a.h + 'px');
+		// Canvas sempre landscape: backing store em pixels fisicos
+		// (mesma conta que o Godot fazia com policy=2) e CSS no
+		// tamanho do palco. So escreve quando muda -- mexer no
+		// width/height apaga o buffer WebGL.
+		var dpr = window.devicePixelRatio || 1;
+		var bw = Math.round(gameW * dpr);
+		var bh = Math.round(gameH * dpr);
+		if (canvas.width !== bw || canvas.height !== bh) {
+			canvas.width = bw;
+			canvas.height = bh;
+		}
+		var csw = gameW + 'px';
+		var csh = gameH + 'px';
+		if (canvas.style.width !== csw) { canvas.style.width = csw; }
+		if (canvas.style.height !== csh) { canvas.style.height = csh; }
+		if (changed) {
+			window.dispatchEvent(new Event('resize'));
+		}
+	}
+	state.apply = apply;
+	apply();
+	if (window.visualViewport) {
+		window.visualViewport.addEventListener('resize', apply);
+		window.visualViewport.addEventListener('scroll', apply);
+	}
+	window.addEventListener('resize', apply);
+	window.addEventListener('orientationchange', function () {
+		setTimeout(apply, 60);
+		setTimeout(apply, 300);
+	});
+	document.addEventListener('fullscreenchange', function () {
+		setTimeout(apply, 60);
+	});
+	document.addEventListener('webkitfullscreenchange', function () {
+		setTimeout(apply, 60);
+	});
+
+	function shadow(obj, prop, value) {
+		try {
+			Object.defineProperty(obj, prop, {
+				value: value, configurable: true, enumerable: true
+			});
+		} catch (e) { /* navegador nao deixou: segue sem remapear */ }
+	}
+	function remapPoint(vx, vy) {
+		var W = state.actualW;
+		var H = state.actualH;
+		return { x: vy * W / H, y: (W - vx) * H / W };
+	}
+	function remapEvent(ev) {
+		if (!state.rotated || ev.target === btn) { return; }
+		var W = state.actualW;
+		var H = state.actualH;
+		if (!W || !H) { return; }
+		if (ev.changedTouches || ev.touches) {
+			['changedTouches', 'touches', 'targetTouches'].forEach(function (name) {
+				var list = ev[name];
+				if (!list) { return; }
+				var mapped = [];
+				for (var i = 0; i < list.length; i++) {
+					var t = list[i];
+					var p = remapPoint(t.clientX, t.clientY);
+					mapped.push({
+						identifier: t.identifier, target: t.target,
+						clientX: p.x, clientY: p.y,
+						pageX: p.x, pageY: p.y,
+						screenX: p.x, screenY: p.y
+					});
+					state.lastRemap = {
+						visualX: t.clientX, visualY: t.clientY,
+						gameX: t.clientY, gameY: W - t.clientX
+					};
+				}
+				shadow(ev, name, mapped);
+			});
+			return;
+		}
+		if (typeof ev.clientX === 'number') {
+			var p = remapPoint(ev.clientX, ev.clientY);
+			state.lastRemap = {
+				visualX: ev.clientX, visualY: ev.clientY,
+				gameX: ev.clientY, gameY: W - ev.clientX
+			};
+			shadow(ev, 'clientX', p.x);
+			shadow(ev, 'clientY', p.y);
+			shadow(ev, 'pageX', p.x);
+			shadow(ev, 'pageY', p.y);
+			shadow(ev, 'screenX', p.x);
+			shadow(ev, 'screenY', p.y);
+			if (typeof ev.movementX === 'number') {
+				// Arrasto: eixo x do jogo aponta p/ baixo na tela em
+				// pe; eixo y do jogo aponta p/ a esquerda.
+				var mx = ev.movementY * W / H;
+				var my = -ev.movementX * H / W;
+				shadow(ev, 'movementX', mx);
+				shadow(ev, 'movementY', my);
+			}
+		}
+		if (ev.type === 'wheel') {
+			var dx = ev.deltaY || 0;
+			var dy = -(ev.deltaX || 0);
+			shadow(ev, 'deltaX', dx);
+			shadow(ev, 'deltaY', dy);
+		}
+	}
+	['touchstart', 'touchmove', 'touchend', 'touchcancel',
+	 'mousedown', 'mousemove', 'mouseup',
+	 'pointerdown', 'pointermove', 'pointerup', 'pointercancel',
+	 'wheel'].forEach(function (name) {
+		window.addEventListener(name, remapEvent, { capture: true, passive: true });
+	});
+}());
+
 // ------------------------------------------------- tela cheia (Safari)
 // Android/Chrome: Fullscreen API padrao. iPad/Mac Safari: prefixo
 // webkit, chamado direto no clique do botao DOM (gesto do usuario).
@@ -194,13 +394,17 @@ html.pseudo-fs body {
 		updateAppHeight();
 		syncButton();
 	}
-	function lockLandscape() {
+	function unlockOrientation() {
+		// v2.2.1: NAO travar em landscape. O jogo ja abre virado em
+		// portrait pelo palco girado; travar a orientacao forcaria o
+		// aparelho a deitar e desfaria a ordem do gerente. Destrava
+		// p/ o jogador poder deitar o celular se quiser (ai o palco
+		// volta ao normal sozinho).
 		try {
-			if (screen.orientation && screen.orientation.lock) {
-				var p = screen.orientation.lock('landscape');
-				if (p && p.catch) { p.catch(function () {}); }
+			if (screen.orientation && screen.orientation.unlock) {
+				screen.orientation.unlock();
 			}
-		} catch (e) { /* Safari nao suporta: tela de virar resolve */ }
+		} catch (e) { /* Safari nao suporta: sem trava, sem problema */ }
 	}
 	function enter() {
 		if (realElement()) { return; }
@@ -223,7 +427,7 @@ html.pseudo-fs body {
 		} else {
 			setPseudo(true);
 		}
-		lockLandscape();
+		unlockOrientation();
 		syncButton();
 	}
 	function exit() {
@@ -258,21 +462,11 @@ html.pseudo-fs body {
 
 	// Altura visivel real (barra do Safari): mantem --app-height e
 	// avisa o Godot com resize quando muda de verdade.
-	var lastHeight = 0;
 	function updateAppHeight() {
-		var h = (window.visualViewport && window.visualViewport.height)
-			|| window.innerHeight;
-		if (!h) { return; }
-		// v1.9: visualViewport dispara scroll/resize em rajada no
-		// Safari; so escreve a variavel (recalc de estilo) quando a
-		// altura muda de verdade.
-		if (Math.abs(h - lastHeight) > 1) {
-			docEl.style.setProperty('--app-height', h + 'px');
-			var first = lastHeight === 0;
-			lastHeight = h;
-			if (!first) {
-				window.dispatchEvent(new Event('resize'));
-			}
+		// v2.2.1: quem mede a tela e dimensiona palco/canvas e o
+		// modulo de orientacao acima (visualViewport, com giro).
+		if (window.__rpgOrient && window.__rpgOrient.apply) {
+			window.__rpgOrient.apply();
 		}
 	}
 	if (window.visualViewport) {

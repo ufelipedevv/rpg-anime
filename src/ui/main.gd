@@ -17,8 +17,12 @@ extends Control
 ## - Direcao de arte: arena em camadas por tela, fonte display, botoes
 ##   grandes com brilho, placas enxutas (personagem aparece, nao formulario).
 ## A tela so DESENHA e manda intencao para o nucleo (battle/summon/save).
-## Orientacao web fora do Muse: retrato pede para virar; deitado, tela
-## cheia. SEM rotacao de 90 graus.
+## Orientacao web (v2.2.1, ordem do gerente Stanley): landscape FIXO --
+## abre ja virado. O shell gira o palco inteiro 90 graus em portrait
+## preenchendo a tela (sem tela pedindo para virar, sem faixas pretas)
+## e dimensiona o canvas deitado, entao aqui o viewport e sempre
+## landscape; o overlay abaixo so aparece se o shell nao girar
+## (ex.: janela desktop em pe sem o shell web).
 
 const GameData = preload("res://src/data/game_data.gd")
 const BattleCore = preload("res://src/core/battle_core.gd")
@@ -36,7 +40,7 @@ const CombatantView = preload("res://src/ui/combatant_view.gd")
 const PixelKit = preload("res://src/ui/pixel_kit.gd")
 const AudioDirector = preload("res://src/ui/audio_director.gd")
 
-const VERSION_TEXT: String = "v2.2 — 135 invocáveis · 9 capítulos · Torre em 9 arcos · evolução 50+50+50"
+const VERSION_TEXT: String = "v2.2.1 — 135 invocáveis · 9 capítulos · Torre em 9 arcos · evolução 50+50+50"
 ## Versao grande unica (decisao do gerente Stanley): v1.8 +
 ## expansao juntas. Flag mantida p/ desligar a expansao inteira
 ## se o gerente pedir; viloes/cenarios MUGEN novos so apos o
