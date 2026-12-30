@@ -40,7 +40,7 @@ const CombatantView = preload("res://src/ui/combatant_view.gd")
 const PixelKit = preload("res://src/ui/pixel_kit.gd")
 const AudioDirector = preload("res://src/ui/audio_director.gd")
 
-const VERSION_TEXT: String = "v2.2.2 — 135 invocáveis · 9 capítulos · Torre em 9 arcos · evolução 50+50+50"
+const VERSION_TEXT: String = "v2.2.3 — 135 invocáveis · 9 capítulos · Torre em 9 arcos · evolução 50+50+50"
 ## Versao grande unica (decisao do gerente Stanley): v1.8 +
 ## expansao juntas. Flag mantida p/ desligar a expansao inteira
 ## se o gerente pedir; viloes/cenarios MUGEN novos so apos o

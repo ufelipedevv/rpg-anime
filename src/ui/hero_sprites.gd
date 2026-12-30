@@ -493,8 +493,9 @@ static func fit_scale_base(base: String, box: Vector2,
 		maxf(8.0, box.y - margin * 2.0))
 	var exact: float = minf(avail.x / bounds.size.x,
 		avail.y / bounds.size.y)
-	if exact >= 1.0:
-		return float(maxi(1, int(floor(exact))))
+	# v2.2.3: escala exata, sem floor inteiro -- floor fazia sprite
+	# alto (Mercuria/Erisa/Byakuro) cair p/ 1x minúsculo na carta
+	# enquanto sprite baixo ia p/ 3x. Altura final igual p/ todos.
 	return exact
 
 
