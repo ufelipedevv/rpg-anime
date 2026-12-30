@@ -24,6 +24,8 @@ const ACCOUNT_TEST: String = "teste_donos"
 const SAVE_PATH_TEST: String = "user://save_teste_donos_v1.json"
 const ACTIVE_ACCOUNT_PATH: String = "user://conta_ativa.json"
 const TEST_STARTING_CRYSTALS: int = 999999
+const GRANT_10000_ID: String = "stanley-10000-cristais-2026-12-29"
+const GRANT_10000_AMOUNT: int = 10000
 
 var account_id: String = ACCOUNT_NORMAL
 var data: Dictionary = {}
@@ -61,7 +63,8 @@ static func default_data_for_account(p_account_id: String) -> Dictionary:
 		"team": [], # ate 3 hero_ids
 		"fragments": {}, # hero_id -> quantidade (10 fragmentos = 1 estrela, futuro)
 		"crystals": TEST_STARTING_CRYSTALS if account == ACCOUNT_TEST \
-			else GameData.STARTING_CRYSTALS,
+			else GameData.STARTING_CRYSTALS + GRANT_10000_AMOUNT,
+		"grants": {} if account == ACCOUNT_TEST else {GRANT_10000_ID: true},
 		"pity": SummonCore.default_pity_state(),
 		"wins": 0,
 		"reduce_fx": false, # acessibilidade: reduzir shake/flash/particulas
@@ -140,6 +143,19 @@ func from_dict(raw: Dictionary) -> bool:
 	# Numeros em faixa sa (tipo errado -> padrao do campo).
 	merged["crystals"] = maxi(0, _int_or(merged.get("crystals"),
 		int(default_data_for_account(account_id)["crystals"])))
+	# Bonus unico +10000 cristais (Stanley, 2026-12-29): conta normal
+	# existente ganha uma vez, flag impede duplicar em reload; conta
+	# nova ja nasce com bonus e flag; teste mantem 999999.
+	var grants: Dictionary = {}
+	var raw_grants: Variant = merged.get("grants", {})
+	if typeof(raw_grants) == TYPE_DICTIONARY:
+		for gk in raw_grants.keys():
+			if typeof(gk) == TYPE_STRING and _bool_or(raw_grants[gk], false):
+				grants[String(gk)] = true
+	if account_id == ACCOUNT_NORMAL and not grants.has(GRANT_10000_ID):
+		merged["crystals"] = int(merged["crystals"]) + GRANT_10000_AMOUNT
+		grants[GRANT_10000_ID] = true
+	merged["grants"] = grants
 	merged["wins"] = maxi(0, _int_or(merged.get("wins"), 0))
 	merged["losses"] = maxi(0, _int_or(merged.get("losses"), 0))
 	merged["battle_speed"] = clampi(_int_or(merged.get("battle_speed"), 1), 1, 2)
